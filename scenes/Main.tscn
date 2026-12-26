@@ -1,0 +1,67 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/Arena.gd" id="1"]
+[ext_resource type="Script" path="res://scripts/Player.gd" id="2"]
+[ext_resource type="PackedScene" path="res://assets/models/necromancer-game.glb" id="3"]
+[ext_resource type="PackedScene" path="res://assets/models/revenant-game.glb" id="4"]
+
+[ext_resource type="Script" path="res://scripts/Court.gd" id="5"]
+
+[sub_resource type="BoxShape3D" id="floor"]
+size = Vector3(30, 1, 30)
+
+[sub_resource type="CapsuleShape3D" id="body"]
+radius = 0.42
+height = 2.0
+
+[sub_resource type="Environment" id="env"]
+background_mode = 1
+background_color = Color(0.026, 0.054, 0.082, 1)
+ambient_light_source = 2
+ambient_light_color = Color(0.56, 0.69, 0.85, 1)
+ambient_light_energy = 0.68
+tonemap_mode = 2
+glow_enabled = true
+
+[node name="AshCourt" type="Node3D"]
+script = ExtResource("1")
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("env")
+
+[node name="Moon" type="DirectionalLight3D" parent="."]
+rotation_degrees = Vector3(-52, -34, 0)
+light_color = Color(0.86, 0.92, 1, 1)
+light_energy = 1.65
+shadow_enabled = true
+
+[node name="Floor" type="StaticBody3D" parent="."]
+
+[node name="Collision" type="CollisionShape3D" parent="Floor"]
+position = Vector3(0, -0.5, 0)
+shape = SubResource("floor")
+
+[node name="Player" type="CharacterBody3D" parent="."]
+position = Vector3(0, 0, 2)
+script = ExtResource("2")
+
+[node name="Collision" type="CollisionShape3D" parent="Player"]
+position = Vector3(0, 1, 0)
+shape = SubResource("body")
+
+[node name="Hero" parent="Player" instance=ExtResource("3")]
+
+[node name="Revenant" parent="." instance=ExtResource("4")]
+position = Vector3(2, 0, -4)
+rotation_degrees = Vector3(0, 180, 0)
+
+[node name="Camera3D" type="Camera3D" parent="."]
+position = Vector3(0, 9, 12)
+rotation_degrees = Vector3(-40, 0, 0)
+current = true
+fov = 49
+
+[node name="HUD" type="CanvasLayer" parent="."]
+
+[node name="Court" type="Node3D" parent="."]
+script = ExtResource("5")

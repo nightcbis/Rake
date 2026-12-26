@@ -1,0 +1,9 @@
+[gd_scene format=3]
+
+resource_name="floor_scene"
+resource_type="PackedScene"
+
+[node name="FloorMesh" type="MeshInstance3D"]
+mesh = ExtResource("floor_mesh")
+
+ext_resource "floor_mesh" type="PackedMeshData" path="res://assets/models/floor_mesh.tres"

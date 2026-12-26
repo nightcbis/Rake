@@ -1,0 +1,6 @@
+[gd_scene format=3]
+
+resource_name="room_floor"
+resource_type="PackedMeshData"
+
+data = ResourceFormatLoader.create_resource()

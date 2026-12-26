@@ -1,0 +1,9 @@
+[gd_scene format=3]
+resource_name="Main"
+resource_type="PackedScene"
+[node name="World" type="Node3D"]
+[sub_node name="BoxMesh" type="BoxMesh" parent="World" ]
+data/size = Vector3(10,2,1)
+[sub_node name="Camera" type="Camera3D" parent="World" ]
+position = Vector3(0, 5, -8)
+[sub_node name="DirectionalLight" type="DirectionalLight3D" parent="World" ]

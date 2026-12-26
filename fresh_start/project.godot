@@ -1,0 +1,4 @@
+; Engine configuration file.
+config_version=5
+engine_config_override_0/engine_name="Rake ARPG Fresh"
+main_scene_path="res://Main.tscn"

@@ -1,0 +1,6 @@
+[gd_scene format=3]
+
+resource_name="BoxFloor"
+resource_type="BoxMesh"
+
+data/size = Vector3(10, 0.2, 10)
