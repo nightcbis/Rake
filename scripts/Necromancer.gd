@@ -101,15 +101,13 @@ func collect(amount: int) -> void:
 			_heal(1)
 
 func _heal(amount: int) -> void:
-	if amount > 0 and arena.life > 0:
-		arena.life = mini(5, arena.life+amount)
-		arena._refresh()
+	arena.restore_life(amount)
 
 func take_hit() -> void:
 	if invulnerable_time > 0 or arena.life <= 0:
 		return
 	invulnerable_time = 0.52
-	arena.life -= 1
+	arena.life = maxf(0,arena.life-1)
 	arena._show_damage(hero, 1, Color.RED)
 	arena._refresh()
 

@@ -74,12 +74,14 @@ func choose(choice, class_mana, class_regen):
 	# Load class-specific script after Panels
 	if choice == "Mage":
 		var mage = load("res://scripts/Mage.gd").new()
-		mage.name = "Mage"
-		add_child(mage)
-	elif choice == "Necromancer":
 		$HUD.hide()
-		var controller = load("res://scripts/Necromancer.gd").new()
-		controller.name = "Necromancer"
+		mage.name = "Mage"
+		mage.panels = panels
+		add_child(mage)
+	elif choice in ["Necromancer","Rogue"]:
+		$HUD.hide()
+		var controller = load("res://scripts/%s.gd" % choice).new()
+		controller.name = choice
 		controller.ui = self
 		controller.panels = panels
 		get_parent().add_child(controller)

@@ -1,12 +1,25 @@
 extends CharacterBody3D
 
 signal strike
+signal dash_started(from: Vector3, to: Vector3)
+signal dash_step(from: Vector3, to: Vector3)
 @export var speed := 6.0
 @export var jump_speed := 7.5
 @onready var animator := $Hero.find_child("AnimationPlayer", true, false) as AnimationPlayer
 var cooldown := 0.0
 var hero_model: Node3D
 var cast_animation: StringName
+
+const TRAVEL_RANGE := 4.0
+const TRAVEL_COOLDOWN := 2.0
+const BLINK_TIME := 0.12
+const FOG_TIME := 0.32
+const DASH_TIME := 0.22
+var travel_name := ""
+var travel_cooldown := 0.0
+var travel_time := 0.0
+var travel_start: Vector3
+var travel_end: Vector3
 
 func _ready() -> void:
 	for clip in ["Idle", "Stride"]:
@@ -15,6 +28,11 @@ func _ready() -> void:
 	hero_model = $Hero
 
 func equip_class(choice: String) -> void:
+	match choice:
+		"Mage": travel_name = "Blink"
+		"Necromancer": travel_name = "Mist Form"
+		"Rogue": travel_name = "Dash"
+		_: travel_name = ""
 	var model_path := "res://assets/models/" + choice.to_lower() + "-game.glb"
 	var model_scene := load(model_path) as PackedScene
 	if model_scene != null:
@@ -30,8 +48,7 @@ func equip_class(choice: String) -> void:
 				animator.get_animation(clip).loop_mode = Animation.LOOP_LINEAR
 			animator.play("Idle")
 
-# The mage model has non-looping gestures. Scale each to its spell and
-# restart it even for two consecutive casts of the same kind.
+# Scale each attack gesture to its action and restart it on repeated casts.
 func play_cast(clip: StringName, seconds: float) -> void:
 	if not animator or not animator.has_animation(clip):
 		return
@@ -39,16 +56,48 @@ func play_cast(clip: StringName, seconds: float) -> void:
 	animator.play(clip, 0.06, animator.get_animation(clip).length / seconds)
 	animator.seek(0.0, true)
 
-func _physics_process(delta: float) -> void:
-	var direction := Input.get_vector("left", "right", "forward", "back")
-	velocity.x = direction.x * speed
-	velocity.z = direction.y * speed
-	if is_on_floor() and Input.is_action_just_pressed("jump"):
-		velocity.y = jump_speed
-	else:
-		velocity.y -= 20.0 * delta
-	move_and_slide()
-	# Mouse facing
+func _start_travel(direction: Vector2) -> void:
+	var heading := Vector3(direction.x,0,direction.y).normalized()
+	if heading.is_zero_approx():
+		heading = -hero_model.global_basis.z.slide(Vector3.UP).normalized()
+	# Sweep the whole capsule to the first obstacle. A ray could clip a corner.
+	var motion := heading*TRAVEL_RANGE
+	var hit := KinematicCollision3D.new()
+	if test_move(global_transform,motion,hit):
+		motion = hit.get_travel()
+	if motion.length() < 0.25:
+		return
+	travel_start = global_position
+	travel_end = travel_start+motion
+	travel_cooldown = TRAVEL_COOLDOWN
+	velocity = Vector3.ZERO
+	if travel_name == "Dash":
+		travel_time = DASH_TIME
+		hero_model.rotation.y = atan2(-heading.x,-heading.z)
+		dash_started.emit(travel_start,travel_end)
+		return
+	var fog := travel_name == "Mist Form"
+	travel_time = FOG_TIME if fog else BLINK_TIME
+	# Hide the player node so Lich Form keeps its own visibility when we arrive.
+	hide()
+	if fog:
+		get_parent().necromancer.effect("Mist",travel_start,travel_end,FOG_TIME+0.26)
+
+func _advance_travel(delta: float) -> void:
+	travel_time = maxf(0.0,travel_time-delta)
+	if travel_name == "Dash":
+		var previous := global_position
+		var left := travel_time/DASH_TIME
+		global_position = travel_start.lerp(travel_end,1.0-left*left)
+		dash_step.emit(previous,global_position)
+	elif travel_name == "Mist Form":
+		var t := smoothstep(0.0,1.0,1.0-travel_time/FOG_TIME)
+		global_position = travel_start.lerp(travel_end,t)
+	if travel_time <= 0.0:
+		global_position = travel_end
+		show()
+
+func _face_cursor() -> void:
 	var camera = get_viewport().get_camera_3d()
 	if camera != null:
 		var mouse_pos = get_viewport().get_mouse_position()
@@ -66,6 +115,24 @@ func _physics_process(delta: float) -> void:
 				var angle = atan2(-offset.x, -offset.z)
 				hero_model.rotation.y = angle
 
+func _physics_process(delta: float) -> void:
+	var direction := Input.get_vector("left", "right", "forward", "back")
+	travel_cooldown = maxf(0.0,travel_cooldown-delta)
+	if travel_time > 0.0:
+		_advance_travel(delta)
+		return
+	_face_cursor()
+	if not travel_name.is_empty() and travel_cooldown <= 0 and is_on_floor() and Input.is_action_just_pressed("caster_move"):
+		_start_travel(direction)
+		if travel_time > 0.0:
+			return
+	velocity.x = direction.x * speed
+	velocity.z = direction.y * speed
+	if travel_name.is_empty() and is_on_floor() and Input.is_action_just_pressed("jump"):
+		velocity.y = jump_speed
+	else:
+		velocity.y -= 20.0 * delta
+	move_and_slide()
 	cooldown = maxf(0, cooldown - delta)
 	if animator.is_playing() and animator.current_animation == cast_animation:
 		return

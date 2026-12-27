@@ -22,13 +22,44 @@ func _fireball(camera: Camera3D, target: Vector3) -> void:
 		click.button_index = MOUSE_BUTTON_LEFT
 		click.pressed = down
 		click.position = camera.unproject_position(target)
-		Input.parse_input_event(click)
+		root.push_input(click, true)
 		await process_frame
+	# Allow flight and splash damage before deciding whether to cast again.
+	for i in 36:
+		await physics_frame
+
+func _rogue_key(code: Key) -> void:
+	for down in [true,false]:
+		var press := InputEventKey.new()
+		press.keycode = code
+		press.pressed = down
+		root.push_input(press,true)
+		await process_frame
+
+func _rogue_volley(rogue, camera: Camera3D, target: Vector3) -> void:
+	var move := InputEventMouseMotion.new()
+	move.position = camera.unproject_position(target+Vector3.UP)
+	root.push_input(move,true)
+	# Account for surviving sentries that catch up during a guardian fight.
+	if rogue.cooldowns.E<=0 and not rogue.battle.nearby(rogue.hero.position,2.9).is_empty():
+		await _rogue_key(KEY_E)
+	if rogue.cooldowns.Q<=0:
+		await _rogue_key(KEY_Q)
+	for down in [true,false]:
+		var knife := InputEventMouseButton.new()
+		knife.button_index = MOUSE_BUTTON_RIGHT
+		knife.pressed = down
+		knife.position = move.position
+		root.push_input(knife,true)
+		await process_frame
+	for i in 33:
+		await physics_frame
 
 func run() -> void:
 	var scene := load(ProjectSettings.get_setting("application/run/main_scene")) as PackedScene
 	var args := OS.get_cmdline_user_args()
-	var seed_base := 57315 if args.is_empty() else int(args[0])
+	var seed_base := int(args[0]) if not args.is_empty() and args[0].is_valid_int() else 57315
+	var who := "Rogue" if "rogue" in args else "Mage"
 	for id in 5:
 		var game := scene.instantiate() as Node3D
 		var court := game.get_node("Court")
@@ -37,7 +68,7 @@ func run() -> void:
 		root.add_child(game)
 		current_scene = game
 		for option in game.find_children("*","Button",true,false):
-			if option.text.begins_with("Mage"):
+			if option.text.begins_with(who):
 				option.pressed.emit()
 				break
 		var hero := game.get_node("Player") as CharacterBody3D
@@ -65,11 +96,16 @@ func run() -> void:
 				frames += 1
 				_stop_moving()
 				if game.life <= 0 or frames-start > 520 or hero.position.y < -0.5:
-					push_error("Cave %d blocked at %d: %s to %s, seals %d" % [id,i,hero.position,route[i],game.cleared])
+					push_error("Cave %d failed at %d: %s to %s, seals %d, life %s, movement frames %d" % [id,i,hero.position,route[i],game.cleared,game.life,frames-start])
 					quit(1)
 					return
+				if who=="Rogue" and game.life<=2 and game.rogue.panels.flasks[0].charges>0:
+					await _rogue_key(KEY_1)
 				if game.guarding and hero.position.distance_to(game.foe.position) < 6.0:
-					await _fireball(camera,game.foe.global_position)
+					if who=="Rogue":
+						await _rogue_volley(game.rogue,camera,game.foe.global_position)
+					else:
+						await _fireball(camera,game.foe.global_position)
 					if not game.guarding:
 						kills += 1
 					continue

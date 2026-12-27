@@ -1,93 +1,206 @@
 extends SceneTree
 
-# Exercise real input so this checks the link between the element chain,
-# the mouse ray and the temporary scene created by each successful cast.
 const Effect = preload("res://scripts/SpellEffects.gd")
-const CASTS := {
-	"Fire Blast": [KEY_Q], "Earth Shield": [KEY_E],
-	"Water Stream": [KEY_R], "Wind Gust": [KEY_T],
-	"Fireball": [KEY_Q, KEY_Q], "Stone Wall": [KEY_E, KEY_E]
+const Catalog = preload("res://scripts/SpellCatalog.gd")
+const BASE_DAMAGE := {
+	"Fire Blast":15, "Fireball":25, "Inferno":45,
+	"Earth Shield":0, "Stone Wall":0, "Cataclysm":24,
+	"Healing Waters":0, "Water Stream":8, "Tidal Wave":20, "Wind Gust":5, "Tempest":33
 }
+var failed := false
+var world
+var mage
+var boss
+var start: Vector3
+var target: Vector3
 
 func _initialize() -> void:
 	run.call_deferred()
 
-func _cast(keys: Array, point: Vector2) -> void:
-	for code in keys:
-		for down in [true, false]:
-			var key := InputEventKey.new()
-			key.keycode = code
-			key.pressed = down
-			Input.parse_input_event(key)
-			await process_frame
-	for down in [true, false]:
-		var click := InputEventMouseButton.new()
-		click.button_index = MOUSE_BUTTON_LEFT
-		click.pressed = down
-		click.position = point
-		root.push_input(click, true)
+func check(ok: bool, why: String) -> void:
+	if not ok:
+		failed = true
+		push_error(why)
+
+func frames(count: int) -> void:
+	for i in count:
+		await physics_frame
+
+func key(code: int) -> void:
+	for down in [true,false]:
+		var event := InputEventKey.new()
+		event.keycode = code
+		event.pressed = down
+		root.push_input(event,true)
 		await process_frame
 
+func click(where: Vector2, button := MOUSE_BUTTON_LEFT) -> void:
+	for down in [true,false]:
+		var event := InputEventMouseButton.new()
+		event.button_index = button
+		event.pressed = down
+		event.position = where
+		root.push_input(event,true)
+		await process_frame
+
+func cast(keys: String, point: Vector3) -> void:
+	for letter in keys:
+		await key(letter.unicode_at(0))
+	await click(root.get_camera_3d().unproject_position(point))
+
+func reset_target() -> void:
+	world.player.position = start
+	world.foe.position = target
+	world.life = 3
+	world.enemy_life = 100
+	boss.hp = 100
+	boss.stun = 0
+	boss.delay = 99
+	mage.ui.mana = 100
+	mage.levels.assign([0,0,0,0])
+	mage.clear()
+
 func run() -> void:
-	var world := load("res://scenes/Main.tscn").instantiate() as Node3D
+	world = load("res://scenes/Main.tscn").instantiate()
+	world.get_node("Court").map_id = 0
+	world.get_node("Court").map_seed = 57315
 	root.add_child(world)
 	current_scene = world
-	for option in world.find_children("*", "Button", true, false):
+	for option in world.find_children("*","Button",true,false):
 		if option.text.begins_with("Mage"):
 			option.pressed.emit()
 			break
-	await physics_frame
-	await physics_frame
-	var before := world.get_child_count()
-	var court := world.get_node("Court")
-	var pieces := court.get_child_count()
-	var hero := world.get_node("Player")
-	var target: Vector3 = hero.global_position
-	target += Vector3(2.0, -target.y, -3.0)
-	var count := 0
-	for spell in CASTS:
-		await _cast(CASTS[spell], root.get_camera_3d().unproject_position(target))
-		count += 1
+	await frames(3)
+	mage = world.mage
+	boss = mage.battle.boss
+	start = world.player.position
+	target = start.slide(Vector3.UP)+Vector3.FORWARD*4.2
+	# Keep targets stationary so each test measures only the selected spell.
+	for enemy in mage.battle.enemies:
+		enemy.delay = 9999
+		if enemy != boss:
+			enemy.body.position += Vector3.FORWARD*14
+	var old_size: int = world.get_child_count()
+	var pieces: int = world.get_node("Court").get_child_count()
+	# One key can start the next pair, but must never arm or cast a spell.
+	for letter in Catalog.KEYS:
+		reset_target()
+		await cast(letter,target)
+		check(mage.chain==letter and mage.prepared_spell.is_empty(), "Single key armed a spell: "+letter)
+		check(mage.hud.cost.text.is_empty() and not mage.hud.help.text.contains("Cast"), "Single key showed cast prompt")
+		check(mage.ui.mana==100 and world.life==3 and boss.hp==100 and mage.blocks==0, "Single key changed combat: "+letter)
+		check(mage.casts.is_empty() and world.get_child_count()==old_size, "Single key spawned effects: "+letter)
+		await key(letter.unicode_at(0))
+		check(not mage.prepared_spell.is_empty(), "A repeated key did not finish a pair")
+		await key(KEY_Q)
+		check(mage.chain=="Q" and mage.prepared_spell.is_empty(), "Previous spell stayed armed after starting a new pair")
+	var used := {}
+	for spell in BASE_DAMAGE:
+		reset_target()
+		var data: Dictionary = Catalog.SPELLS[spell]
+		if spell in Catalog.MASTERY:
+			check(not mage.cast_spell(spell,target) and mage.ui.mana==100,"Locked cast charged mana")
+			mage.learn(data.element)
+			mage.learn(data.element)
+		var aim := start.lerp(target,0.5) if spell=="Stone Wall" else target
+		await cast(data["keys"][0],aim)
 		var fx := world.get_child(-1) as Effect
-		if not fx or fx.spell != spell or fx.target.distance_to(target) > 0.05 or fx.age <= 0.0:
-			push_error("Missing or mistargeted effect for " + spell)
+		if not fx or fx.spell != spell:
+			push_error("Missing visual for "+spell)
 			quit(1)
 			return
-		if world.get_child_count() != before+count or fx.surface.get_surface_count() != 1:
-			push_error("Expected one new effect with visible geometry for " + spell)
-			quit(1)
-			return
-		if not hero.animator.current_animation in ["Strike", "Guard", "Channel"]:
-			push_error("Missing casting animation for " + spell)
-			quit(1)
-			return
-		if spell == "Water Stream":
-			var hand := fx.origin
-			hero.position.x += 0.8
-			await process_frame
-			await process_frame
-			if fx.origin.distance_to(hand) < 0.4 or fx.target.distance_to(target) > 0.05:
-				push_error("Water stream lost its source or aim while moving")
-				quit(1)
-				return
-		var time := fx.age
+		var animation: String = world.player.animator.current_animation
+		check(animation=="Magic/"+spell and not used.has(animation),"Missing dedicated gesture "+spell)
+		used[animation] = true
+		check(fx.surface.get_surface_count()==1 and fx.age>0.0, "No animated geometry for "+spell)
+		check(absf(mage.ui.mana-(100-data.mana))<0.7,"Incorrect cost for "+spell)
+		var age := fx.age
 		paused = true
-		await process_frame
-		await process_frame
+		for i in 3:
+			await process_frame
+		check(fx.age==age,"Effect continued while paused")
 		paused = false
-		if fx.age != time:
-			push_error("Animation advanced during pause for " + spell)
-			quit(1)
-			return
-	for i in 160:
-		await process_frame
-	if hero.animator.current_animation != "Idle":
-		push_error("Mage stayed in the last casting pose")
-		quit(1)
-		return
-	if world.get_child_count() != before or court.get_child_count() != pieces:
-		push_error("Cast left behind temporary effects or court geometry")
-		quit(1)
-		return
-	print("PASS: all six mage casts, gestures, moving water source, aim, overlapping effects, pause and cleanup")
-	quit()
+		match spell:
+			"Fireball":
+				check(boss.hp == 100,"Damage before impact")
+			"Earth Shield":
+				check(world.life==5 and mage.blocks==1,"Missing healing or ward")
+				mage.take_hit()
+				check(world.life==5 and mage.blocks==0,"Shield did not absorb damage")
+			"Stone Wall":
+				boss.delay = 0
+				await frames(44)
+				check(world.foe.position.distance_to(target)<0.05,"Enemy walked through barrier")
+			"Healing Waters":
+				check(world.life==5 and mage.blocks==0,"Self heal should cap at maximum life without shielding")
+			"Water Stream":
+				var hand := fx.origin
+				world.player.position.x += 0.8
+				await frames(4)
+				check(fx.origin.distance_to(hand)>0.42 and fx.target.distance_to(target)<0.08,"Stream lost its source or aim")
+			"Wind Gust","Tempest","Cataclysm":
+				await frames(60 if spell=="Wind Gust" else 30)
+				check(boss.stun>0,"No stun from "+spell)
+		await frames(ceili(Effect.LIFETIMES[spell]*60)+12)
+		check(100-boss.hp==BASE_DAMAGE[spell],"%s damage expected %d got %d" % [spell,BASE_DAMAGE[spell],100-boss.hp])
+		if spell=="Tidal Wave":
+			check(world.foe.position.z<target.z-2.2,"Wave failed to push")
+		if spell=="Stone Wall":
+			check(world.foe.position.z>target.z+0.5,"Enemy stayed blocked after wall expired")
+		check(not is_instance_valid(fx) and mage.casts.is_empty(),"Persistent effect "+spell)
+		check(world.player.animator.current_animation=="Idle","Gesture failed to finish "+spell)
+		print("Checked ",spell,"  •  ",100-boss.hp," damage")
+	reset_target()
+	world.life = 1
+	await cast("RR",target)
+	check(world.life==4 and boss.hp==100 and mage.casts.is_empty(),"RR failed to heal the caster for three life")
+	await frames(92)
+	check(world.life==4,"Mage gained life passively")
+	world.life = 5
+	mage.ui.mana = 100
+	await cast("RR",target)
+	check(mage.prepared_spell=="Healing Waters" and mage.ui.mana==100,"Full life wasted RR or mana")
+	check(Catalog.for_chain("RQ")=="Water Stream","RQ lost Water Stream")
+	reset_target()
+	await cast("ER",target)
+	check(mage.ward.lifetime==15.0 and mage.hud.status.text.contains("15 s"),"Shield is not a 15 second ward")
+	await frames(860)
+	check(is_instance_valid(mage.ward) and mage.blocks==1 and mage.ward.light.light_energy>0,"Ward expired early")
+	await frames(45)
+	check(not is_instance_valid(mage.ward) and mage.blocks==0 and mage.hud.status.text.is_empty(),"Ward outlasted 15 seconds")
+	reset_target()
+	await cast("QQ",start+Vector3.RIGHT*3.0)
+	await frames(73)
+	check(boss.hp==100,"A missed Fireball damaged the guardian")
+	for spell in Catalog.SPELLS:
+		for recipe in Catalog.SPELLS[spell]["keys"]:
+			check(recipe.length()==2, "Spellbook lists an incomplete recipe: "+recipe)
+			mage.clear()
+			for k in recipe:
+				await key(k.unicode_at(0))
+			check(mage.prepared_spell==spell,"Wrong spell for "+recipe)
+	await click(Vector2(640,350),MOUSE_BUTTON_RIGHT)
+	check(mage.chain.is_empty(),"Right click failed to clear")
+	await click(mage.hud.slots[0].get_global_rect().get_center())
+	await click(mage.hud.slots[1].get_global_rect().get_center())
+	check(mage.prepared_spell=="Stone Wall" and mage.casts.is_empty(),"Clicking rune slots cast a spell")
+	await key(KEY_X)
+	check(paused and mage.hud.rows.size()==Catalog.SPELLS.size() and mage.hud.selected=="Stone Wall","Book lost the selection")
+	await click(mage.hud.rows["Inferno"].get_global_rect().get_center())
+	check(mage.hud.selected=="Inferno" and mage.casts.is_empty(),"Preview affected gameplay")
+	await key(KEY_ESCAPE)
+	await key(KEY_K)
+	check(paused and mage.hud.page=="Talents","Talent menu did not open")
+	mage.hud._learn(0)
+	check(Catalog.stats("Fireball",mage.levels).damage==30 and mage.points()==1,"Talent did not change live spell stats")
+	await key(KEY_K)
+	check(not paused,"Menu did not close")
+	check(world.get_child_count()==old_size and world.get_node("Court").get_child_count()==pieces,"Leaked geometry")
+	world.life = 2
+	world.intro = false
+	mage.battle.hurt(boss,boss.hp)
+	await frames(125)
+	check(world.cleared==1 and world.life==2,"Mage healed on gate clear or while idle")
+	if not failed:
+		print("PASS: single keys inert, eleven Mage spells, all two-key recipes, cast poses, aim, effects, damage, defenses, talents, menus, pause and cleanup")
+	quit(1 if failed else 0)

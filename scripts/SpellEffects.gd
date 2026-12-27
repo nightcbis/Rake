@@ -6,8 +6,9 @@ const LIGHT_SHADER = preload("res://scripts/SpellLight.gdshader")
 const STONE_SHADER = preload("res://scripts/SpellStone.gdshader")
 const RockBuilder = preload("res://scripts/CaveMesh.gd")
 const LIFETIMES := {
-	"Fire Blast": 0.94, "Fireball": 1.15, "Water Stream": 1.28,
-	"Wind Gust": 1.18, "Earth Shield": 2.45, "Stone Wall": 2.2
+	"Fire Blast": 0.94, "Fireball": 1.15, "Water Stream": 1.28, "Healing Waters": 1.3,
+	"Wind Gust": 1.18, "Earth Shield": 15.0, "Stone Wall": 2.2,
+	"Inferno": 3.14, "Cataclysm": 1.57, "Tidal Wave": 1.42, "Tempest": 1.76
 }
 enum Brush { GLOW, RIBBON, FLAME, ORB, VAPOR, PLATE, WAKE, WATER }
 const EMBER := Color(1.0, 0.105, 0.006)
@@ -52,7 +53,7 @@ func play(which: String, player: Node3D, destination: Vector3) -> void:
 	if spell == "Fireball":
 		origin = _hand_position()
 	_setup_brush()
-	if spell == "Stone Wall" or spell == "Earth Shield":
+	if spell in ["Stone Wall","Earth Shield","Cataclysm"]:
 		_make_rocks(spell == "Stone Wall")
 	sample(0.0)
 
@@ -105,7 +106,12 @@ func _draw_cast() -> void:
 		"Earth Shield": _shield()
 		"Stone Wall": _wall()
 		"Wind Gust": _gust()
+		"Healing Waters": _healing()
 		"Water Stream": _water()
+		"Inferno": _inferno()
+		"Cataclysm": _spires()
+		"Tidal Wave": _tidal()
+		"Tempest": _tempest()
 
 func _shine(p: Vector3, color: Color, strength: float) -> void:
 	light.position = p
@@ -170,7 +176,7 @@ func _sparks(p: Vector3, t: float, speed: float, count: int, color: Color) -> vo
 
 func _blast() -> void:
 	var start := origin.slide(UP)
-	var reach := clampf(start.distance_to(target), 2.8, 6.0)
+	var reach := minf(start.distance_to(target),6.0)
 	var front := smoothstep(-0.06, 0.39, age)
 	var fade := 1.0 - smoothstep(0.39, lifetime, age)
 	_shine(start + direction*reach*front + UP, Color("ff722c"), fade*6.5)
@@ -196,7 +202,7 @@ func _arc(u: float) -> Vector3:
 	return origin.lerp(target + UP*0.72, u) + UP*sin(u*PI)*0.82
 
 func _fireball() -> void:
-	var flight := clampf(origin.distance_to(target)/16.0, 0.30, 0.57)
+	var flight := flight_time()
 	var u := minf(1.0, age / flight)
 	var head := _arc(u)
 	var time := maxf(0.0, age-flight)
@@ -274,7 +280,7 @@ func _water() -> void:
 
 func _gust() -> void:
 	var travel := smoothstep(-0.02, 0.97, age)
-	var center := origin.slide(UP).lerp(target, travel)
+	var center := front_at(age)
 	var fade := smoothstep(-0.09, 0.14, age)*(1.0-smoothstep(0.82, lifetime, age))
 	var swell := 0.62+0.58*travel
 	_shine(center+UP*1.35, Color("c5a5ff"), fade*2.55)
@@ -303,11 +309,14 @@ func _gust() -> void:
 func _make_rocks(wall: bool) -> void:
 	rng.seed = 495
 	stone.shader = STONE_SHADER
+	stone.set_shader_parameter("is_wall",wall)
 	stone.set_shader_parameter("clouds", clouds)
-	stone.set_shader_parameter("seam", Color("ffac38") if wall else Color("beff72"))
-	for i in (21 if wall else 7):
+	stone.set_shader_parameter("seam", Color("ffac38") if spell!="Earth Shield" else Color("beff72"))
+	for i in (7 if spell=="Earth Shield" else 21):
 		var builder := RockBuilder.new(rng)
-		if wall and i < 9:
+		if spell=="Cataclysm":
+			builder.formation(UP*-0.39,Vector3(0.43,rng.randf_range(1.57,3.17),0.42),Color.WHITE,2)
+		elif wall and i < 9:
 			var h := 3.34 - absf(i-4)*0.32 + rng.randf_range(-0.32, 0.32)
 			var lean := Vector3((i-4)*0.092, 0.0, rng.randf_range(-0.18, 0.18))
 			builder.formation(UP*-0.43, Vector3(0.51, h+0.43, 0.54), Color.WHITE, 3, lean)
@@ -318,6 +327,10 @@ func _make_rocks(wall: bool) -> void:
 		rocks.append(get_child(-1) as MeshInstance3D)
 
 func _wall() -> void:
+	var camera := get_viewport().get_camera_3d()
+	if camera:
+		stone.set_shader_parameter("hero_feet",caster.global_position)
+		stone.set_shader_parameter("camera_eye",camera.global_position)
 	var heat := 1.0 - smoothstep(1.7, lifetime, age)
 	stone.set_shader_parameter("heat", heat*(0.86+sin(age*5.0)*0.14))
 	_shine(target+UP*1.55-direction, Color("ff9c4a"), heat*5.1)
@@ -343,9 +356,35 @@ func _wall() -> void:
 		rocks[i].rotation = Vector3(t*4.0, i, t*7.0)
 		rocks[i].visible = t > 0.0 and rocks[i].position.y > 0.0
 
+func _healing() -> void:
+	var feet := to_local(caster.global_position) + UP*0.075
+	var t := age/lifetime
+	var power := smoothstep(-0.06,0.13,t)*(1.0-smoothstep(0.61,1.0,t))
+	var mint := Color(0.08,1.0,0.48)
+	_shine(feet+UP,mint,3.8*power)
+	_ripple(feet,1.2*sqrt(t)+0.26,0.15,FOAM,1.6*power)
+	_ripple(feet,1.35-0.62*t,0.085,mint,1.8*power)
+	# Two streams coil up and inward as water gathers around the caster.
+	for i in 2:
+		var path := PackedVector3Array()
+		for j in 35:
+			var u := j/34.0
+			var a := i*PI+t*6.2+u*5.7
+			var h := (0.32+t*2.35)*u
+			path.append(feet+UP*h+_radial(a)*(1.1-0.51*u))
+		_ribbon(path,0.43,BLUE,0.96*power,true,Brush.WATER)
+		_ribbon(path,0.064,FOAM,1.26*power)
+	for i in 7:
+		var u := fposmod(t*1.14+i/7.0,1.0)
+		var p := feet+_radial(2.4*i+t*0.7)*(0.88+0.29*sin(i))+UP*(0.37+u*2.48)
+		var energy := power*sin(u*PI)
+		_glow(p,0.75,mint,energy*1.42)
+		for axis: Vector3 in [view.x,view.y]:
+			_ribbon(PackedVector3Array([p-axis*0.16,p,p+axis*0.16]),0.135,mint,energy*3.6,false)
+
 func _shield() -> void:
 	var center := to_local(caster.global_position) + UP*1.07
-	var fade := smoothstep(-0.06, 0.23, age)*(1.0-smoothstep(1.98, lifetime, age))
+	var fade := smoothstep(-0.06, 0.23, age)*(1.0-smoothstep(lifetime-0.47, lifetime, age))
 	var radius := (1.36 + sin(5.5*age)*0.04) * (0.65+0.35*fade)
 	var ward := Color(0.53, 1.0, 0.26)
 	stone.set_shader_parameter("heat", fade*1.35)
@@ -383,3 +422,93 @@ func _shield() -> void:
 		var p := center + _radial(i*2.4+age)*1.32 + UP*(t*3.2-1.0)
 		_glow(p, 0.18, ward, sin(t*PI)*fade*3.15)
 	_ripple(center-UP, radius, 0.15, ward, fade)
+
+# The cast controller samples the same front and flight functions for hits.
+func front_at(seconds: float) -> Vector3:
+	var t := smoothstep(-0.02,0.97,seconds) if spell=="Wind Gust" else smoothstep(0.0,1.14,seconds)
+	return origin.slide(UP).lerp(target,t)
+
+func flight_time() -> float:
+	return clampf(origin.distance_to(target)/16.0,0.30,0.57)
+
+func _inferno() -> void:
+	var fade := smoothstep(-0.04,0.2,age)*(1.0-smoothstep(2.64,lifetime,age))
+	var pulse := pow(0.5+0.5*cos((age-0.22)*TAU/0.6),3.0) as float
+	_shine(target+UP,Color("ff5015"),fade*(5.2+3.4*pulse))
+	_ripple(target+UP*0.1,2.8,0.18,EMBER,fade*2.7)
+	for i in 28:
+		var ray := _radial(TAU*i/28.0+age*0.88)
+		var p := target+ray*rng.randf_range(2.1,2.75)
+		var h := (rng.randf_range(1.0,2.2)+pulse*1.1)*fade
+		_billboard(p+view.y*h*0.44,1.25,h,EMBER,fade*1.1,Brush.FLAME)
+		var t := fposmod(age+i*0.481,1.0)
+		_glow(p+UP*t*3.1,0.145,GOLD,fade*2.7*sin(t*PI))
+	for i in 4:
+		var stream := PackedVector3Array()
+		for j in 23:
+			var u := j/22.0
+			stream.append(target+_radial(i*PI*0.5+u*3.7-age*2.65)*2.65*(1.0-u)+UP*(0.14+u*pulse))
+		_ribbon(stream,0.39,EMBER,fade*1.95)
+
+func _spires() -> void:
+	var rise := smoothstep(0.12,0.45,age)*(1.0-smoothstep(1.04,lifetime,age))
+	stone.set_shader_parameter("heat",rise*1.61)
+	_shine(target+UP*1.8,Color("ff9c49"),rise*6.2)
+	_glow(target+UP*0.08,4.0,GOLD,rise)
+	for i in rocks.size():
+		var radial := _radial(i*2.4)
+		var p := target+radial*(0.41+i*0.135)
+		var rock := rocks[i]
+		var height := smoothstep(0.04+i*0.012,0.41+i*0.011,age)*(1.0-smoothstep(1.02,lifetime,age))
+		rock.position = p-UP*(1.0-height)*4.0
+		rock.rotation = Vector3(radial.z*0.36,0,-radial.x*0.36)
+		var seam := PackedVector3Array([target+UP*0.12,p*0.44+target*0.56+radial.cross(UP)*0.38+UP*0.14,p+radial*0.5+UP*0.18])
+		_ribbon(seam,0.16,GOLD,rise*2.5)
+		_billboard(p+UP*0.5,2.0,1.65,GOLD,rise*0.39,Brush.VAPOR)
+	if age>0.37:
+		_sparks(target+UP*0.44,age-0.37,5.4,32,GOLD)
+
+func _tidal() -> void:
+	var middle := front_at(age)+UP*0.16
+	var fade := smoothstep(-0.05,0.23,age)*(1.0-smoothstep(1.05,lifetime,age))
+	_shine(middle+UP*1.32,Color("2cc1fd"),fade*5.7)
+	# Loft a breaking crest across the whole front, with strands of spray.
+	for i in 9:
+		var arc := PackedVector3Array()
+		var v := i/8.0
+		for j in 25:
+			var u := j/24.0
+			var h := (0.6+sin(u*PI)*0.82+0.16*sin(u*24.0+age*12.0))*fade
+			var p := middle+across*(u-0.5)*5.2+UP*h*v*1.53
+			p += direction*(sin(v*4.2)*0.52+sin(u*PI)*0.51)
+			arc.append(p)
+			if i==8:
+				var t := fposmod(age*2.6+j*0.382,1.0)
+				_glow(p+direction*t+UP*t*(1.0-t)*2.4,0.19,FOAM,fade*2.6)
+				_billboard(p,0.79,1.2,FOAM,fade*0.41,Brush.VAPOR)
+		_ribbon(arc,0.47,BLUE,fade*0.65)
+		if i%2==0:
+			_ribbon(arc,0.115,FOAM,fade*(1.34 if i==8 else 0.62))
+
+func _tempest() -> void:
+	var fade := 1.0-smoothstep(1.36,lifetime,age)
+	var storm := Color(0.52,0.22,1.0)
+	var beat := maxf(age-0.22,0.0)
+	var pulse := 1.0-smoothstep(0.0,0.27,fposmod(beat,0.53)) if age>=0.22 and age<1.6 else 0.0
+	var strike := target+_radial(floorf(beat/0.53)*2.4)*0.86
+	_shine(strike+UP*1.4,Color("a591ff"),fade*(1.4+7.0*pulse))
+	_ripple(target+UP*0.1,3.0,0.11,storm,fade*1.72)
+	for i in 12:
+		var p := target+_radial(i*2.4+age*0.9)*rng.randf_range(0.4,2.0)+UP*3.94
+		_billboard(p,3.1,1.7,storm,fade*0.29,Brush.VAPOR)
+		if i>3:
+			continue
+		var arc := PackedVector3Array()
+		var foot := strike+_radial(i*1.57)*i*0.51
+		for j in 15:
+			var u := j/14.0
+			var bend := sin(j*12.67+i+floorf(age*29.0))*0.31
+			arc.append(foot.lerp(target+UP*4.2,u)+Vector3(bend,0,sin(j*2.3)*0.33))
+		_ribbon(arc,0.54,storm,pulse*fade*1.3)
+		_ribbon(arc,0.12,Color("e2eaff"),pulse*fade*3.3)
+		_glow(foot+UP*0.19,2.14,storm,pulse*fade*2.6)

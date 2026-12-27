@@ -1,285 +1,267 @@
-extends CanvasLayer
+extends Node
 
 const SpellEffects = preload("res://scripts/SpellEffects.gd")
-
+const Catalog = preload("res://scripts/SpellCatalog.gd")
+const Encounter = preload("res://scripts/Encounter.gd")
+const MageHUD = preload("res://scripts/MageHUD.gd")
+const UP := Vector3.UP
+const ACTIONS := ["mage_fire","mage_earth","mage_water","mage_wind"]
 @onready var ui = get_parent()
 @onready var arena = ui.get_parent()
+@onready var hero = arena.player
+var panels
+var hud
+var battle := Encounter.new()
+var levels: Array[int] = [0,0,0,0]
+var chain := ""
+var prepared_spell := ""
+var casts: Array[Dictionary] = []
+var ward: SpellEffects
+var blocks := 0
+var invulnerable := 0.0
+var message := ""
+var message_time := 0.0
 
-var spellbook_panel
-var prepared_spell = ""
-var is_open = false
-var element_chain: Array[String] = []
-var chain_label: Label
-var hud_buttons: Array[Button] = []
-var element_colors = [Color("#ff593d"), Color("#c99a5b"), Color("#42b9ff"), Color("#b889ff")]
+func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_PAUSABLE
+	arena.mage = self
+	for hint in arena.hints:
+		hint.hide()
+	_build_gestures()
+	add_child(battle)
+	battle.start(self,40,1)
+	battle.barrier = _blocked
+	hud = MageHUD.new()
+	hud.master = self
+	add_child(hud)
 
-var combination_spells = {
-	"FIRE": "Fire Blast",
-	"EARTH": "Earth Shield",
-	"WATER": "Water Stream",
-	"WIND": "Wind Gust",
-	"EARTH+FIRE": "Fireball",
-	"FIRE+EARTH": "Stone Wall",
-	"FIRE+FIRE": "Fireball",
-	"EARTH+EARTH": "Stone Wall",
-	"WATER+WATER": "Water Stream",
-	"WIND+WIND": "Wind Gust",
-	"WATER+WIND": "Wind Gust"
-}
+# Give each spell a distinct pose, rhythm and release using a local copy
+# of the imported motion. Never change the character's shared GLB clips.
+func _build_gestures() -> void:
+	var animator: AnimationPlayer = hero.animator
+	var library := AnimationLibrary.new()
+	for spell in Catalog.SPELLS:
+		var data: Dictionary = Catalog.SPELLS[spell]
+		var clip := animator.get_animation(data.clip).duplicate(true) as Animation
+		var strength := 0.45 if spell in Catalog.MASTERY else (0.32 if spell in ["Fireball","Stone Wall"] else 0.18)
+		var sweep: float = [-1.0,0.65,1.0,-0.6][data.element]
+		if spell in ["Fireball","Earth Shield","Healing Waters"]:
+			sweep = -sweep
+		for i in clip.get_track_count():
+			if clip.track_get_type(i) != Animation.TYPE_ROTATION_3D:
+				continue
+			var path := clip.track_get_path(i)
+			if not path.get_subname_count():
+				continue
+			var axis: Vector3
+			match path.get_subname(0):
+				"Upper.L": axis = Vector3(sweep,0,1.0)
+				"Upper.R": axis = Vector3(1.0,0,-sweep)
+				"Chest": axis = Vector3(0.0,sweep*0.52,0.0)
+				_: continue
+			for j in clip.track_get_key_count(i):
+				var u := clip.track_get_key_time(i,j)/clip.length
+				var turn := Quaternion(axis.normalized(),strength*axis.length()*sin(u*PI))
+				clip.track_set_key_value(i,j,clip.track_get_key_value(i,j)*turn)
+		library.add_animation(spell,clip)
+	animator.stop()
+	animator.add_animation_library("Magic",library)
+	animator.play("Idle")
 
-# Spell data with element information
-var spell_data = {
-	"Fire Blast": {"damage": 15, "radius": 2.5, "mana": 15, "effect": "Damage", "element": "FIRE"},
-	"Earth Shield": {"damage": 0, "radius": 3.0, "mana": 10, "effect": "Healing", "element": "EARTH"},
-	"Water Stream": {"damage": 8, "radius": 2.0, "mana": 8, "effect": "Damage", "element": "WATER"},
-	"Wind Gust": {"damage": 5, "radius": 1.5, "mana": 5, "effect": "Stun", "element": "WIND"}
-	,"Fireball": {"damage": 25, "radius": 3.2, "mana": 20, "effect": "Damage", "element": "FIRE"}
-	,"Stone Wall": {"damage": 0, "radius": 3.5, "mana": 15, "effect": "Protection", "element": "EARTH"}
-}
+func points() -> int:
+	return 2+battle.guardians_defeated-levels[0]-levels[1]-levels[2]-levels[3]
 
-func _ready():
-	layer = 21
-	process_mode = Node.PROCESS_MODE_ALWAYS
-	
-	# Create spellbook panel
-	spellbook_panel = create_spellbook_panel()
-	spellbook_panel.visible = false
-	add_child(spellbook_panel)
-	
-	# Create HUD with spell buttons
-	var hud_container = HBoxContainer.new()
-	hud_container.position = Vector2(50, 600)
-	hud_container.size = Vector2(400, 50)
-	
-	for i in range(4):
-		var button = Button.new()
-		button.name = "SpellButton" + str(i+1)
-		button.text = ["Q  FIRE", "E  EARTH", "R  WATER", "T  WIND"][i]
-		button.size = Vector2(80, 40)
-		button.position = Vector2(i * 90, 0)
-		button.disabled = false  # Make buttons enabled
-		button.pressed.connect(add_element.bind(["FIRE", "EARTH", "WATER", "WIND"][i]))
-		hud_container.add_child(button)
-		hud_buttons.append(button)
-		button.add_theme_color_override("font_color", element_colors[i])
-	
-	add_child(hud_container)
-	chain_label = Label.new()
-	chain_label.position = Vector2(50, 655)
-	chain_label.text = "ELEMENT CHAIN: —"
-	chain_label.add_theme_font_size_override("font_size", 18)
-	add_child(chain_label)
+func learn(element: int) -> void:
+	if element >= 0 and element < levels.size() and points()>0 and levels[element]<2:
+		levels[element] += 1
 
-func add_element(element: String) -> void:
-	element_chain.append(element)
-	if element_chain.size() > 2:
-		element_chain.pop_front()
-	var key = "+".join(element_chain)
-	if combination_spells.has(key):
-		prepare_spell(combination_spells[key])
-	if chain_label:
-		chain_label.text = "ELEMENT CHAIN: " + key + ("  →  " + prepared_spell if prepared_spell != "" else "")
-	for i in range(hud_buttons.size()):
-		var active = ["FIRE", "EARTH", "WATER", "WIND"][i] == element
-		hud_buttons[i].modulate = Color.WHITE if active else Color(0.55, 0.55, 0.55)
-		hud_buttons[i].text = ("▶ " if active else "") + ["Q  FIRE", "E  EARTH", "R  WATER", "T  WIND"][i]
+func unlocked(spell: String) -> bool:
+	var branch := Catalog.MASTERY.find(spell)
+	return branch < 0 or levels[branch] == 2
 
-func create_spellbook_panel():
-	var panel = Control.new()
-	panel.size = Vector2(600, 500)
-	panel.position = Vector2(340, 110)
-	panel.name = "SpellbookPanel"
-	
-	# Background
-	var bg = ColorRect.new()
-	bg.color = Color(0.1, 0.1, 0.1, 0.95)
-	bg.size = panel.size
-	bg.position = Vector2(0, 0)
-	panel.add_child(bg)
-	
-	# Heading
-	var heading = Label.new()
-	heading.text = "Spellbook"
-	heading.position = Vector2(20, 10)
-	heading.size = Vector2(560, 30)
-	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	heading.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	heading.add_theme_font_size_override("font_size", 24)
-	panel.add_child(heading)
-	
-	# Close button
-	var close_btn = Button.new()
-	close_btn.text = "X"
-	close_btn.position = Vector2(560, 10)
-	close_btn.size = Vector2(30, 30)
-	close_btn.pressed.connect(close_spellbook.bind())
-	panel.add_child(close_btn)
-	
-	# Spell list
-	var spell_list = VBoxContainer.new()
-	spell_list.position = Vector2(20, 50)
-	spell_list.size = Vector2(560, 430)
-	panel.add_child(spell_list)
-	
-	# Add spells to spellbook
-	var spells = [
-		{"name": "Fire Blast", "damage": 15, "radius": 2.5, "mana": 15, "effect": "Damage"},
-		{"name": "Earth Shield", "damage": 0, "radius": 3.0, "mana": 10, "effect": "Healing"},
-		{"name": "Water Stream", "damage": 8, "radius": 2.0, "mana": 8, "effect": "Damage"},
-		{"name": "Wind Gust", "damage": 5, "radius": 1.5, "mana": 5, "effect": "Stun"}
-	]
-	
-	for i in range(spells.size()):
-		var spell_container = HBoxContainer.new()
-		spell_container.size = Vector2(560, 40)
-		
-		var name_label = Label.new()
-		name_label.text = spells[i]["name"]
-		name_label.size = Vector2(150, 30)
-		name_label.position = Vector2(0, 5)
-		spell_container.add_child(name_label)
-		
-		var effect_label = Label.new()
-		effect_label.text = spells[i]["effect"] + " (" + str(spells[i]["damage"]) + ")"
-		effect_label.size = Vector2(100, 30)
-		effect_label.position = Vector2(160, 5)
-		spell_container.add_child(effect_label)
-		
-		var mana_label = Label.new()
-		mana_label.text = "Mana: " + str(spells[i]["mana"])
-		mana_label.size = Vector2(80, 30)
-		mana_label.position = Vector2(270, 5)
-		spell_container.add_child(mana_label)
-		
-		var radius_label = Label.new()
-		radius_label.text = "Radius: " + str(spells[i]["radius"])
-		radius_label.size = Vector2(80, 30)
-		radius_label.position = Vector2(360, 5)
-		spell_container.add_child(radius_label)
-		
-		spell_list.add_child(spell_container)
-	
-	return panel
+func clear() -> void:
+	chain = ""
+	prepared_spell = ""
+	message_time = 0
 
-func _unhandled_input(event):
+func prepare(key: String) -> void:
+	if get_tree().paused or arena.won or arena.life <= 0:
+		return
+	message_time = 0
+	chain = key if chain.length() == 2 else chain+key
+	prepared_spell = Catalog.for_chain(chain)
+
+func _unhandled_input(event: InputEvent) -> void:
+	if arena.won or arena.life <= 0 or get_tree().paused:
+		return
 	if event is InputEventKey and event.pressed and not event.echo:
-		match event.keycode:
-			KEY_X, KEY_ESCAPE:
-				if arena.get_tree().paused:
-					return
-				toggle_spellbook()
+		for i in ACTIONS.size():
+			if event.is_action_pressed(ACTIONS[i]):
+				prepare(Catalog.KEYS.substr(i,1))
 				get_viewport().set_input_as_handled()
-			KEY_Q:
-				add_element("FIRE")
-				get_viewport().set_input_as_handled()
-			KEY_E:
-				add_element("EARTH")
-				get_viewport().set_input_as_handled()
-			KEY_R:
-				add_element("WATER")
-				get_viewport().set_input_as_handled()
-			KEY_T:
-				add_element("WIND")
-				get_viewport().set_input_as_handled()
-
-func toggle_spellbook():
-	is_open = !is_open
-	spellbook_panel.visible = is_open
-
-func close_spellbook():
-	spellbook_panel.visible = false
-	is_open = false
-
-func _input(event):
-	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
-		if not is_open and prepared_spell != "":
-			var camera = get_viewport().get_camera_3d()
-			if camera:
-				var plane = Plane(Vector3(0, 1, 0), 0)
-				var target = plane.intersects_ray(camera.project_ray_origin(event.position), camera.project_ray_normal(event.position))
-				if target != null:
-					cast_spell(prepared_spell, target)
-					prepared_spell = ""
-					element_chain.clear()
-					chain_label.text = "ELEMENT CHAIN: —"
-					for button in hud_buttons:
-						button.modulate = Color.WHITE
 				return
-		if not is_open:
+	if event is InputEventMouseButton and event.pressed:
+		if event.is_action_pressed("mage_clear"):
+			clear()
+		elif event.is_action_pressed("mage_cast") and not prepared_spell.is_empty():
+			if cast_spell(prepared_spell,_aim(event.position)):
+				chain = ""
+				prepared_spell = ""
+		else:
 			return
-			
-		# Check if click is on spell button or outside panel
-		var mouse_pos = get_viewport().get_mouse_position()
-		var rect = Rect2(spellbook_panel.position, spellbook_panel.size)
-		
-		if not rect.has_point(mouse_pos):
-			# Clicked outside panel - close spellbook
-			close_spellbook()
-			
-			# Handle spell casting with ray intersection
-			var camera = get_viewport().get_camera_3d()
-			if camera != null:
-				var ray_origin = camera.project_ray_origin(event.position)
-				var ray_normal = camera.project_ray_normal(event.position)
-				
-				var plane = Plane(Vector3(0, 1, 0), 0)
-				var intersection = plane.intersects_ray(ray_origin, ray_normal)
-				
-				if intersection != null and prepared_spell != "":
-					cast_spell(prepared_spell, intersection)
-					prepared_spell = ""
+		get_viewport().set_input_as_handled()
 
-func cast_spell(spell_name, target_pos):
-	# Spell data
-	if not spell_data.has(spell_name):
+func _aim(cursor: Vector2) -> Vector3:
+	var camera := get_viewport().get_camera_3d()
+	var target = Plane(UP,0).intersects_ray(camera.project_ray_origin(cursor),camera.project_ray_normal(cursor))
+	if target == null:
+		return hero.position+Vector3.FORWARD
+	var best := 32.0
+	for enemy in battle.enemies:
+		var feet := camera.unproject_position(enemy.body.position)
+		var head := camera.unproject_position(enemy.body.position+UP*1.95)
+		var distance := cursor.distance_to(Geometry2D.get_closest_point_to_segment(cursor,feet,head))
+		if distance < best:
+			target = enemy.body.position
+			best = distance
+	return target
+
+func _say(text: String) -> void:
+	message = text
+	message_time = 1.4
+
+func cast_spell(spell: String, aim: Vector3) -> bool:
+	if not Catalog.SPELLS.has(spell) or arena.won or arena.life<=0 or get_tree().paused:
+		return false
+	var data := Catalog.stats(spell,levels)
+	if not unlocked(spell):
+		_say("Learn %s II in Talents   ·   K" % Catalog.ELEMENTS[data.element])
+		return false
+	if spell == "Healing Waters" and arena.life >= arena.MAX_LIFE:
+		_say("Already at full life")
+		return false
+	if ui.mana < data.mana:
+		_say("Need %d mana" % data.mana)
+		return false
+	var start := battle.flat(hero.position)
+	var offset := battle.flat(aim-start)
+	var dir := offset.normalized() if not offset.is_zero_approx() else Vector3.FORWARD
+	var target := start + offset.limit_length(data.range)
+	if spell in ["Tidal Wave","Fire Blast"]:
+		target = start+dir*data.range
+		# Stop the front at the first wall even when the cursor is closer.
+		var ray := PhysicsRayQueryParameters3D.create(start+UP,target+UP,1,[hero.get_rid()])
+		var obstruction := hero.get_world_3d().direct_space_state.intersect_ray(ray) as Dictionary
+		if not obstruction.is_empty():
+			target = battle.flat(obstruction.position)-dir*0.16
+	# Keep the wall away from the caster's feet, even on a self click.
+	if spell == "Stone Wall" and start.distance_to(target)<0.95:
+		target = start + dir*0.95
+	if not battle.clear_path(start,target):
+		_say("Blocked by terrain")
+		return false
+	ui.mana -= data.mana
+	hero.play_cast("Magic/"+spell,data.speed)
+	var fx := SpellEffects.new()
+	arena.add_child(fx)
+	fx.play(spell,hero,target)
+	_say(spell)
+	if data.has("heal"):
+		if data.has("blocks"):
+			if is_instance_valid(ward):
+				ward.queue_free()
+			ward = fx
+			blocks = data.blocks
+		var healed: float = arena.restore_life(data.heal)
+		if healed > 0:
+			_say("%s   •   +%s life" % [spell,String.num(healed,2).trim_suffix(".0")])
+		return true
+	var impact: float = fx.flight_time() if spell=="Fireball" else data.get("delay",0.0)
+	casts.append({"spell":spell,"stats":data,"fx":fx,"start":start,"end":target,"dir":dir,
+		"time":0.0,"next":impact,"remaining":data.get("ticks",1),"hits":[]})
+	return true
+
+func take_hit() -> void:
+	if invulnerable>0.0 or arena.life<=0:
 		return
-	
-	var data = spell_data[spell_name]
-	
-	# Check if player has enough mana
-	if ui.mana < data["mana"]:
+	invulnerable = 0.47
+	if blocks>0 and is_instance_valid(ward):
+		blocks -= 1
+		_say("Shield absorbed a hit")
+		if blocks==0:
+			ward.queue_free()
 		return
-	
-	# Deduct mana
-	ui.mana -= data["mana"]
-	
-	match spell_name:
-		"Earth Shield", "Stone Wall":
-			arena.player.play_cast(&"Guard", 0.95)
-		"Water Stream", "Wind Gust":
-			arena.player.play_cast(&"Channel", 0.85)
-		"Fireball", "Fire Blast":
-			arena.player.play_cast(&"Strike", 0.52)
-	var effect := SpellEffects.new()
-	arena.add_child(effect)
-	effect.play(spell_name, arena.player, target_pos)
+	arena.life = maxf(0,arena.life-1)
+	arena._show_damage(hero,1,Color.RED)
+	arena._refresh()
 
-	# Apply spell effects
-	match data["effect"]:
-		"Damage":
-			if arena.guarding:
-				arena.hit_guardian(data["damage"])
-		"Healing":
-			arena.life = min(5, arena.life + 2) # Healing spell restores 2 HP
-			arena._refresh()
-		"Stun":
-			# Apply stun effect to enemy (not implemented in this basic version)
-			pass
-		"Protection":
-			# Protection effect (not implemented in this basic version)
-			pass
+func _blocked(enemy: Vector3, player: Vector3) -> bool:
+	for cast in casts:
+		if cast.spell!="Stone Wall" or not is_instance_valid(cast.fx):
+			continue
+		var mid: Vector3 = cast.end
+		var side: Vector3 = cast.dir.cross(UP)*cast.stats.width*0.5
+		if Geometry2D.segment_intersects_segment(Vector2(enemy.x,enemy.z),Vector2(player.x,player.z),
+				Vector2(mid.x-side.x,mid.z-side.z),Vector2(mid.x+side.x,mid.z+side.z)) != null:
+			return true
+	return false
 
-func prepare_spell(spell_name):
-	prepared_spell = spell_name
+func _hit(cast: Dictionary, unit: Encounter.Fighter) -> void:
+	var stats: Dictionary = cast.stats
+	if stats.has("stun"):
+		unit.stun = maxf(unit.stun,stats.stun)
+	if stats.has("push"):
+		for i in 12:
+			var dest: Vector3 = unit.body.position + cast.dir*stats.push/12.0
+			if not battle.clear_path(unit.body.position,dest+cast.dir*0.35):
+				break
+			unit.body.position = dest
+	battle.hurt(unit, stats.damage)
 
-func _process(delta):
-	if not is_open and not arena.get_tree().paused:
-		# Update HUD buttons with keyboard shortcuts
-		var hud_container = get_node_or_null("HBoxContainer")
-		if hud_container != null:
-			for i in range(4):
-				var button = hud_container.get_node_or_null("SpellButton" + str(i+1))
-				if button != null:
-					button.text = ["Q", "E", "R", "T"][i]  # Keyboard shortcuts
-					button.set("custom_styles/normal/bg_color", Color(0.2, 0.2, 0.2))
-					button.set("custom_styles/normal/font_color", Color(1, 1, 1))
+func _advance_spell(cast: Dictionary, dt: float) -> void:
+	cast.time += dt
+	if not is_instance_valid(cast.fx):
+		casts.erase(cast)
+		return
+	if cast.spell=="Stone Wall":
+		return
+	var stats: Dictionary = cast.stats
+	if cast.spell in ["Wind Gust","Tidal Wave"]:
+		var front: Vector3 = cast.fx.front_at(cast.time)
+		for unit in battle.enemies.duplicate():
+			if unit in cast.hits:
+				continue
+			var delta: Vector3 = unit.body.position-front
+			var inside := delta.length()<=1.5
+			if cast.spell=="Tidal Wave":
+				inside = absf(delta.dot(cast.dir))<0.7 and absf(delta.dot(cast.dir.cross(UP)))<stats.width*0.5
+			if inside and battle.clear_path(front,unit.body.position):
+				cast.hits.append(unit)
+				_hit(cast,unit)
+		return
+	if cast.time < cast.next:
+		return
+	if cast.spell=="Fire Blast":
+		for unit in battle.nearby(cast.start,cast.start.distance_to(cast.end)):
+			var delta: Vector3 = unit.body.position-cast.start
+			if delta.length()<0.45 or delta.normalized().dot(cast.dir)>=cos(0.47):
+				_hit(cast,unit)
+	else:
+		for unit in battle.nearby(cast.end,stats.radius):
+			_hit(cast,unit)
+	cast.remaining -= 1
+	if cast.remaining <= 0:
+		casts.erase(cast)
+	else:
+		cast.next += stats.interval
+
+func _physics_process(dt: float) -> void:
+	if arena.life<=0 or arena.won:
+		return
+	invulnerable -= dt
+	message_time -= dt
+	if not is_instance_valid(ward):
+		blocks = 0
+	for cast in casts.duplicate():
+		_advance_spell(cast,dt)
+	battle.advance(dt)

@@ -1,0 +1,39 @@
+extends RefCounted
+
+enum Kind { HEALTH, MANA }
+var kind: Kind
+var amount: float
+var percentage: bool
+var charges: int
+
+func _init(type: Kind, strength: float, count: int, relative := true) -> void:
+	kind = type
+	amount = strength
+	percentage = relative
+	charges = count
+
+func title() -> String:
+	return "Health Potion" if kind == Kind.HEALTH else "Mana Potion"
+
+func description() -> String:
+	var resource := "health" if kind == Kind.HEALTH else "mana"
+	if not percentage:
+		return "%s   ·   +%d %s" % [title(),amount,resource]
+	return "%s   ·   +%s%% of max %s" % [title(),String.num(amount*100,2).trim_suffix(".0"),resource]
+
+func can_use(arena, ui) -> bool:
+	if amount <= 0 or charges <= 0 or arena.life <= 0 or arena.won:
+		return false
+	match kind:
+		Kind.HEALTH: return arena.life < arena.MAX_LIFE
+		Kind.MANA: return ui.mana < ui.max_mana
+	return false
+
+func drink(arena, ui) -> bool:
+	if not can_use(arena,ui):
+		return false
+	match kind:
+		Kind.HEALTH: arena.restore_life(amount*arena.MAX_LIFE if percentage else amount)
+		Kind.MANA: ui.mana = minf(ui.max_mana,ui.mana+(amount*ui.max_mana if percentage else amount))
+	charges -= 1
+	return true

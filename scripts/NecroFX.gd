@@ -28,6 +28,26 @@ func start(key: String, player: Node3D, a: Vector3, b: Vector3, seconds: float, 
 				prop.scale = Vector3.ONE*0.62
 	sample(0)
 
+func _mist() -> void:
+	# Leave loose clouds behind the moving player, then dissipate at arrival.
+	var travel: float = caster.FOG_TIME
+	var t := clampf(age/travel,0.0,1.0)
+	var fade := 1.0-smoothstep(travel,lifetime,age)
+	var head := origin.lerp(target,smoothstep(0.0,1.0,t))
+	var vapour := Color(0.14,0.68,0.56)
+	_shine(head+UP*0.9,SOUL,fade*2.7)
+	for i in 32:
+		var lag := rng.randf_range(0.0,0.68)
+		var u := clampf(age/travel-lag,0.0,1.0)
+		var p := origin.lerp(target,smoothstep(0.0,1.0,u))
+		var angle := 2.4*i+age*4.5
+		p += _radial(angle)*(0.18+0.58*lag)+UP*(rng.randf_range(0.32,1.46)+age*0.55)
+		var power := fade*(1.0-lag)
+		var cloud := rng.randf_range(1.05,1.84)+age*0.82
+		_billboard(p,cloud*1.35,cloud,vapour,power*0.56,Brush.VAPOR)
+		if i%4==0:
+			_glow(p,0.18,SOUL,power*1.8)
+
 func _draw_cast() -> void:
 	if following and is_instance_valid(anchor):
 		target = anchor.global_position
@@ -37,6 +57,8 @@ func _draw_cast() -> void:
 	var fade := 1.0-smoothstep(0.7,1.0,t)
 	var p := target+UP*0.115
 	match spell:
+		"Mist":
+			_mist()
 		"Arrow","Spear":
 			var head := origin.lerp(target,t)
 			var dir := origin.direction_to(target)

@@ -29,14 +29,17 @@ func run() -> void:
 		await physics_frame
 	Input.action_release("forward")
 	check(hero.position.z < 1.5, "Movement failed")
-	Input.action_press("jump")
-	for i in 8:
+	var before := hero.position
+	Input.action_press("forward")
+	Input.action_press("caster_move")
+	await physics_frame
+	await physics_frame
+	Input.action_release("forward")
+	Input.action_release("caster_move")
+	check(not hero.visible and hero.position.y<0.1, "Mage did not vanish on the ground")
+	for i in 10:
 		await physics_frame
-	Input.action_release("jump")
-	check(hero.position.y > 0.4, "Jump failed")
-	for i in 55:
-		await physics_frame
-	check(hero.is_on_floor(), "Landing failed")
+	check(hero.visible and hero.position.z < before.z-3.8 and hero.is_on_floor(), "Mage blink failed")
 	var mage := world.find_child("Mage", true, false)
 	check(mage != null, "Mage missing")
 	if mage:
@@ -51,12 +54,14 @@ func run() -> void:
 		var click := InputEventMouseButton.new()
 		click.button_index = MOUSE_BUTTON_LEFT
 		click.pressed = true
-		click.position = Vector2(640, 520)
-		Input.parse_input_event(click)
-		await process_frame
-	check(world.enemy_life < 4 and world.life > 0, "Combat failed")
+		click.position = root.get_camera_3d().unproject_position(world.foe.global_position)
+		root.push_input(click, true)
+		# Wait for the aimed projectile to reach the guardian.
+		for i in 39:
+			await physics_frame
+	check(world.enemy_life < world.guardian_max_life and world.life > 0, "Combat failed")
 	if failed:
 		quit(1)
 		return
-	print("PASS: camera, floor, movement, jump, landing, opening combat")
+	print("PASS: camera, floor, movement, grounded blink, opening combat")
 	quit()

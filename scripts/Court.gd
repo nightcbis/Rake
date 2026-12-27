@@ -56,6 +56,7 @@ var exit_position: Vector3
 var rng := RandomNumberGenerator.new()
 var walls := StaticBody3D.new()
 var surface := ShaderMaterial.new()
+var seal_bars := ShaderMaterial.new()
 var stone: Color
 var soil: Color
 var accent: Color
@@ -139,6 +140,8 @@ func _look() -> void:
 	sun.directional_shadow_max_distance = 36
 	sun.shadow_blur = 2.4
 	sun.shadow_normal_bias = 1.6
+	seal_bars.shader = preload("res://scripts/SealBar.gdshader")
+	seal_bars.set_shader_parameter("tint",Color(LIGHT[map_id]).darkened(0.32))
 	surface.shader = SURFACE
 	surface.set_shader_parameter("biome",map_id)
 	surface.set_shader_parameter("mineral",Color(VEIN[map_id]))
@@ -369,6 +372,12 @@ func _beacon(chunk: CaveMesh, d: int) -> void:
 	_lamp(_at(d+4,-side*(_width(d+4,-side)-2.0))+Vector3.UP*1.9,Color(LIGHT[map_id]),4.1,7.8)
 
 func _process(_delta: float) -> void:
+	var camera := get_viewport().get_camera_3d()
+	if camera:
+		var feet := (get_parent().get_node("Player") as Node3D).global_position
+		for mat in [surface,seal_bars]:
+			mat.set_shader_parameter("hero_feet",feet)
+			mat.set_shader_parameter("camera_eye",camera.global_position)
 	var t := Time.get_ticks_msec()*0.001
 	for lamp in lanterns:
 		var x := t+lamp.position.z
@@ -390,6 +399,7 @@ func _seals() -> void:
 		_solid(gate,Vector3.UP*2,Vector3(13,5,0.68))
 		for j in range(-5,6):
 			var bar := block(gate.position+Vector3(j*0.54,1.08+0.19*sqrt(22.0-j*j*0.84),0),Vector3(0.09,2.16+0.38*sqrt(22.0-j*j*0.84),0.09),Color(LIGHT[map_id]).darkened(0.32),0.68)
+			bar.material_override = seal_bars
 			bar.reparent(gate)
 		_lamp(chamber+Vector3(0,2.7,-5.7),Color("ffba78"),4.8,6.0)
 		_lamp(chamber+Vector3.UP*3.1,Color(LIGHT[map_id]),4.0,9.0)

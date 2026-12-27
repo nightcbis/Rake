@@ -3,10 +3,13 @@ extends Node3D
 @onready var player := $Player as CharacterBody3D
 @onready var foe := $Revenant as Node3D
 @onready var anim := foe.find_child("AnimationPlayer", true, false) as AnimationPlayer
-var life := 5
+const MAX_LIFE := 5.0
+var life := MAX_LIFE
 var enemy_life := 4
 var guardian_max_life := 4
 var necromancer
+var mage
+var rogue
 var hints: Array[Label] = []
 var timer := 1.8
 var status: Label
@@ -15,6 +18,11 @@ var pulse: MeshInstance3D
 var enemy_bar: ProgressBar
 var floating_labels: Array[Dictionary] = []
 var extra_mobs: Array[Node3D] = []
+
+func active_controller():
+	if rogue:
+		return rogue
+	return mage if mage else necromancer
 
 func label_at(pos: Vector2, size: int, color: Color) -> Label:
 	var label := Label.new()
@@ -76,6 +84,14 @@ var won := false
 var guarding := true
 var intro := true
 
+func restore_life(amount: float) -> float:
+	if life <= 0 or won or amount <= 0:
+		return 0.0
+	var before := life
+	life = minf(MAX_LIFE,life+amount)
+	_refresh()
+	return life-before
+
 func _refresh() -> void:
 	if enemy_bar:
 		enemy_bar.value = enemy_life
@@ -87,9 +103,10 @@ func _refresh() -> void:
 		objective = "Guardian   %d / %d" % [enemy_life, guardian_max_life]
 	elif cleared == 5:
 		objective = "Step through the portal"
-	status.text = "Health   %d / 5      •      Seals   %d / 5      •      %s" % [life, cleared, objective]
+	status.text = "Health   %s / %d      •      Seals   %d / 5      •      %s" % [String.num(life,2).trim_suffix(".0"),int(MAX_LIFE),cleared,objective]
 	if life <= 0 or won:
 		result.text = ("Sanctum escaped" if won else "Defeated") + "    ·    Esc for menu"
+		player.show()
 		player.set_physics_process(false)
 		pulse.hide()
 
@@ -99,10 +116,10 @@ func _strike() -> void:
 	if guarding and player.position.distance_to(foe.position) <= 2.85:
 		hit_guardian(10)
 
-func hit_guardian(damage: int) -> void:
+func hit_guardian(damage: int, hp_loss := -1) -> void:
 	if not guarding:
 		return
-	enemy_life = maxi(0, enemy_life - maxi(1, damage / 10))
+	enemy_life = maxi(0, enemy_life - (maxi(1, damage / 10) if hp_loss < 0 else hp_loss))
 	_show_damage(foe, damage, Color.YELLOW)
 	anim.play("Fall" if enemy_life == 0 else "Stagger", 0.08)
 	timer = 0.36
@@ -111,14 +128,19 @@ func hit_guardian(damage: int) -> void:
 		if not intro:
 			$Court.gates[cleared].queue_free()
 			cleared += 1
-			life = mini(5, life+2)
+			if not mage:
+				restore_life(2)
 		intro = false
 	_refresh()
 
 func _show_damage(body: Node3D, amount: int, color: Color) -> void:
 	var label := label_at(Vector2.ZERO, 24, color)
 	label.text = str(amount)
-	floating_labels.append({"label": label, "body": body, "time": 2.0})
+	# Separate consecutive hits from pulsing spells on the same enemy.
+	for entry in floating_labels:
+		if entry.body == body:
+			entry.lift += 19.0
+	floating_labels.append({"label": label, "body": body, "time": 2.0, "lift": 0.0})
 
 func _physics_process(delta: float) -> void:
 	if Input.is_action_just_pressed("restart"):
@@ -152,8 +174,8 @@ func _physics_process(delta: float) -> void:
 		foe.hide()
 		_refresh()
 		return
-	# The Necromancer encounter handles targeting allies and crowd control.
-	if necromancer or timer > 0:
+	# Classes with their own encounter controller handle enemy turns.
+	if active_controller() or timer > 0:
 		return
 	var offset := player.position - foe.position
 	offset.y = 0
@@ -183,7 +205,7 @@ func _process(delta: float) -> void:
 			floating_labels.erase(entry)
 		else:
 			var screen_pos := camera.unproject_position(entry.body.global_position + Vector3.UP*2.7)
-			entry.label.position = screen_pos + Vector2(-12, (entry.time-2.0)*18.0)
+			entry.label.position = screen_pos + Vector2(-12, (entry.time-2.0)*18.0-entry.lift)
 
 func _report_frame() -> void:
 	if get_viewport().get_camera_3d() and player and foe:

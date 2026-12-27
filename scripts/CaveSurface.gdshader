@@ -1,6 +1,8 @@
 shader_type spatial;
 render_mode cull_disabled, diffuse_burley, specular_schlick_ggx;
 
+#include "res://scripts/CameraCutaway.gdshaderinc"
+
 uniform sampler2D grain : repeat_enable, filter_linear_mipmap_anisotropic;
 uniform vec3 mineral : source_color;
 uniform vec3 water : source_color;
@@ -19,14 +21,7 @@ vec3 stone(vec3 p, vec3 w) {
 }
 
 void fragment() {
-	// Cut away only the rock between the follow camera and a nearby hero.
-	vec3 focus = INV_VIEW_MATRIX[3].xyz - vec3(0.0,9.0,10.0);
-	vec3 rel = world_pos-focus;
-	float sight = length(vec2(rel.x,rel.y - 0.9*rel.z - 0.8));
-	if (rel.z>0.3 && world_pos.y>0.65 && sight<1.65) {
-		float stipple = fract(dot(floor(FRAGCOORD.xy),vec2(0.75488,0.56984)));
-		if (stipple > smoothstep(0.86,1.65,sight)) { discard; }
-	}
+	if (UV.x >= 0.5 && cutaway(world_pos,FRAGCOORD.xy)) { discard; }
 	vec3 n = normalize(world_n);
 	vec3 w = pow(abs(n),vec3(5.0));
 	w /= max(dot(w,vec3(1.0)),0.001);

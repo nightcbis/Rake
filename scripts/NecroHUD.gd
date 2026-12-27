@@ -1,84 +1,19 @@
-extends CanvasLayer
+extends "res://scripts/ClassHUD.gd"
 
-const GOLD := Color("efd293")
-const MINT := Color("86f3be")
-const LIGHT := Color("f5efdf")
-const MUTED := Color("b0c2c3")
-const PANEL := Color("10181ff7")
-const EDGE := Color("48605e")
 const HUES := [Color("f6dbab"),Color("ff8097"),Color("bded72"),Color("74f1d0")]
-var master
-var dock: Control
-var overlay: Control
-var page := ""
 var buttons: Array[Button] = []
-var bars: Array[ProgressBar] = []
-var stats: Array[Label] = []
 var prompt: Label
 var costs: Array[Label] = []
 var secondary: Label
 var notice: Label
 
-func _style(bg: Color, edge: Color, radius := 6) -> StyleBoxFlat:
-	var s := StyleBoxFlat.new()
-	s.bg_color = bg
-	s.border_color = edge
-	s.set_border_width_all(1)
-	s.set_corner_radius_all(radius)
-	return s
-
-func _place(parent: Node, child: Control, rect: Rect2) -> void:
-	parent.add_child(child)
-	child.position = rect.position
-	child.size = rect.size
-
-func _panel(parent: Node, rect: Rect2, color := PANEL, edge := EDGE) -> Panel:
-	var panel := Panel.new()
-	panel.add_theme_stylebox_override("panel",_style(color,edge,10))
-	_place(parent,panel,rect)
-	return panel
-
-func _label(parent: Node, text: String, rect: Rect2, size := 16, color := LIGHT, center := false) -> Label:
-	var label := Label.new()
-	label.text = text
-	label.add_theme_font_size_override("font_size",size)
-	label.add_theme_color_override("font_color",color)
-	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	if center:
-		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_place(parent,label,rect)
-	return label
-
-func _button(parent: Node, text: String, rect: Rect2, color: Color, pressed: Callable, size := 16) -> Button:
-	var b := Button.new()
-	b.text = text
-	b.focus_mode = Control.FOCUS_NONE
-	b.add_theme_font_size_override("font_size",size)
-	b.add_theme_color_override("font_color",color)
-	b.add_theme_color_override("font_disabled_color",color.darkened(0.25))
-	b.add_theme_stylebox_override("normal",_style(Color("1d2b33"),color.darkened(0.6)))
-	b.add_theme_stylebox_override("hover",_style(Color("293e43"),color))
-	b.add_theme_stylebox_override("pressed",_style(Color("32464a"),GOLD))
-	b.add_theme_stylebox_override("disabled",_style(Color("111c24"),Color("303b40")))
-	b.pressed.connect(pressed)
-	_place(parent,b,rect)
-	return b
-
-func _meter(x: int, y: int, width: int, tint: Color) -> void:
-	stats.append(_label(dock,"",Rect2(x,y,width,21),15,tint))
-	var bar := ProgressBar.new()
-	bar.show_percentage = false
-	bar.add_theme_stylebox_override("background",_style(Color("060b11"),Color("344249"),3))
-	bar.add_theme_stylebox_override("fill",_style(tint.darkened(0.23),tint,3))
-	_place(dock,bar,Rect2(x,y+24,width,8))
-	bars.append(bar)
-
 func _ready() -> void:
+	school = "NECROMANCER"
+	book_action = "necro_grimoire"
 	layer = 15
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	dock = _panel(self, Rect2(48,579,1184,125))
-	_meter(22,16,188,Color("ff8396"))
-	_meter(22,66,188,Color("78c9ff"))
+	_resources()
 	for i in 4:
 		var key := "QERT".substr(i,1)
 		var spell: Array = master.BOOK[key]
@@ -105,12 +40,9 @@ func _process(_delta: float) -> void:
 
 func _refresh() -> void:
 	var ui = master.ui
-	var values := [master.arena.life, int(ui.mana), master.souls]
-	var caps := [5, ui.max_mana, 100]
-	for i in 3:
-		stats[i].text = "%s     %d / %d" % [["Life","Mana","Souls"][i],values[i],caps[i]]
-		bars[i].max_value = caps[i]
-		bars[i].value = values[i]
+	_refresh_resources()
+	stats[2].text = "Souls     %d / 100" % master.souls
+	bars[2].value = master.souls
 	notice.text = "Skeletons     %d / %d" % [master.battle.allies.size(),master.capacity()]
 	secondary.text = "MOUSE 2     Blood Drain   ·   %d MP" % (0 if master.lich_time > 0 else master.BOOK["M2"][1])
 	prompt.text = master.message if master.message_time > 0 else ""
@@ -124,56 +56,6 @@ func _refresh() -> void:
 			costs[i].text = "%d MP" % mana
 			buttons[i].disabled = ui.mana < mana or (key=="Q" and master.battle.allies.size()>=master.capacity())
 		buttons[i].modulate = Color("acb3bc") if buttons[i].disabled else Color.WHITE
-
-func handle_menu(event: InputEventKey) -> void:
-	if event.is_action_pressed("necro_grimoire"):
-		toggle("Spells")
-	elif event.keycode == KEY_K:
-		toggle("Talents")
-	elif event.keycode == KEY_I:
-		toggle("Bag")
-	elif event.keycode == KEY_ESCAPE:
-		if get_tree().paused:
-			close()
-		else:
-			toggle("Pause")
-	else:
-		return
-	get_viewport().set_input_as_handled()
-
-func close() -> void:
-	if is_instance_valid(overlay):
-		overlay.hide()
-		overlay.queue_free()
-		overlay = null
-	master.panels.close_all_panels()
-	page = ""
-
-func toggle(which: String) -> void:
-	if which != "Pause" and (master.arena.won or master.arena.life <= 0):
-		return
-	var repeat := page == which and get_tree().paused
-	close()
-	if repeat:
-		return
-	page = which
-	if which == "Bag":
-		master.panels.toggle_inventory()
-	elif which == "Pause":
-		master.panels.toggle_pause_menu()
-	else:
-		get_tree().paused = true
-		overlay = ColorRect.new()
-		overlay.color = Color("050b13aa")
-		_place(self,overlay,Rect2(0,0,1280,720))
-		var panel := _panel(overlay,Rect2(73,58,1134,604),PANEL,Color("958768"))
-		_label(panel,"NECROMANCER",Rect2(34,21,250,27),15,MINT)
-		_label(panel,"Grimoire" if page=="Spells" else "Talents",Rect2(33,46,440,47),33,LIGHT)
-		_button(panel,"Close   ×",Rect2(995,28,102,39),GOLD,close)
-		if page == "Spells":
-			_book(panel)
-		else:
-			_tree(panel)
 
 func _book(panel: Panel) -> void:
 	_label(panel,"Aim with the cursor. Each key or mouse button casts immediately.",Rect2(307,55,760,28),16,MUTED)

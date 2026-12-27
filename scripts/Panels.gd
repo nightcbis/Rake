@@ -7,8 +7,9 @@ extends CanvasLayer
 var inventory_panel: Control
 var skill_tree_panel: Control
 var is_open = false
-var health_count := 5
-var mana_count := 3
+const Flask = preload("res://scripts/Flask.gd")
+const FLASK_ACTIONS := ["flask_1","flask_2"]
+var flasks: Array[Flask] = []
 var equipped := false
 var learned := []
 var pause_panel: Control
@@ -16,6 +17,12 @@ var pause_panel: Control
 func _ready():
 	layer = 20
 	process_mode = Node.PROCESS_MODE_ALWAYS
+
+	# One loadout per run. Both the bag and the hotkeys consume these charges.
+	if ui.chosen_class in ["Mage","Necromancer","Rogue"]:
+		flasks = [Flask.new(Flask.Kind.HEALTH,0.25,5), Flask.new(Flask.Kind.MANA,0.25,3)]
+	else:
+		flasks = [Flask.new(Flask.Kind.HEALTH,2,5,false), Flask.new(Flask.Kind.MANA,40,3,false)]
 
 	# Create inventory panel
 	inventory_panel = create_panel("Inventory", 560, 440, Vector2(360, 140))
@@ -43,9 +50,15 @@ func _ready():
 	pause_panel.add_child(change)
 
 func _input(event):
-	if arena.necromancer:
+	var active = arena.active_controller()
+	if active:
 		if event is InputEventKey and event.pressed and not event.echo:
-			arena.necromancer.hud.handle_menu(event)
+			for i in FLASK_ACTIONS.size():
+				if event.is_action_pressed(FLASK_ACTIONS[i]):
+					use_flask(i)
+					get_viewport().set_input_as_handled()
+					return
+			active.hud.handle_menu(event)
 		return
 	if arena.won or arena.life <= 0:
 		return
@@ -139,25 +152,15 @@ func update_inventory():
 
 	inventory_panel.add_child(container)
 
-	# Health Potions
-	var hp_btn = Button.new()
-	hp_btn.text = "Health Potion x%d (+2 life)" % health_count
-	hp_btn.custom_minimum_size = Vector2(200, 50)
-	hp_btn.position = Vector2(10, 10)
-	if arena.life >= 5 or health_count == 0:
-		hp_btn.disabled = true
-	hp_btn.connect("pressed",Callable(self,"use_health_potion"))
-	container.add_child(hp_btn)
-
-	# Mana Potions
-	var mp_btn = Button.new()
-	mp_btn.text = "Mana Potion x%d (+40 mana)" % mana_count
-	mp_btn.custom_minimum_size = Vector2(200, 50)
-	mp_btn.position = Vector2(10, 60)
-	if ui.mana >= ui.max_mana or mana_count == 0:
-		mp_btn.disabled = true
-	mp_btn.connect("pressed",Callable(self,"use_mana_potion"))
-	container.add_child(mp_btn)
+	for i in flasks.size():
+		var flask := flasks[i]
+		var button := Button.new()
+		var key := "%d    " % (i+1) if arena.active_controller() else ""
+		button.text = "%s%s    ×%d" % [key,flask.description(),flask.charges]
+		button.custom_minimum_size = Vector2(200, 50)
+		button.disabled = not flask.can_use(arena,ui)
+		button.pressed.connect(use_flask.bind(i,true))
+		container.add_child(button)
 
 	# Boots
 	var boots_btn = Button.new()
@@ -170,17 +173,15 @@ func update_inventory():
 	boots_btn.connect("pressed",Callable(self,"equip_boots"))
 	container.add_child(boots_btn)
 
-func use_health_potion():
-	if arena.life < 5 and health_count > 0:
-		health_count -= 1
-		arena.life = mini(5, arena.life+2)
-		arena._refresh()
-		update_inventory()
-
-func use_mana_potion():
-	if ui.mana < ui.max_mana and mana_count > 0:
-		mana_count -= 1
-		ui.mana = minf(ui.mana+40, ui.max_mana)
+func use_flask(index: int, from_bag := false) -> void:
+	if get_tree().paused and not (from_bag and inventory_panel.visible):
+		return
+	if not flasks[index].drink(arena,ui):
+		return
+	var active = arena.active_controller()
+	if active:
+		active.hud._refresh()
+	if inventory_panel.visible:
 		update_inventory()
 
 func equip_boots():
