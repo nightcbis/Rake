@@ -5,10 +5,16 @@ extends Node3D
 @onready var anim := foe.find_child("AnimationPlayer", true, false) as AnimationPlayer
 var life := 5
 var enemy_life := 4
+var guardian_max_life := 4
+var necromancer
+var hints: Array[Label] = []
 var timer := 1.8
 var status: Label
 var result: Label
 var pulse: MeshInstance3D
+var enemy_bar: ProgressBar
+var floating_labels: Array[Dictionary] = []
+var extra_mobs: Array[Node3D] = []
 
 func label_at(pos: Vector2, size: int, color: Color) -> Label:
 	var label := Label.new()
@@ -21,47 +27,133 @@ func label_at(pos: Vector2, size: int, color: Color) -> Label:
 	return label
 
 func _ready() -> void:
+	if DisplayServer.get_name() != "headless":
+		RenderingServer.frame_post_draw.connect(_report_frame, CONNECT_ONE_SHOT)
 	for clip in ["Stride","Idle"]:
 		anim.get_animation(clip).loop_mode = Animation.LOOP_LINEAR
 	anim.play("Idle")
 	player.strike.connect(_strike)
+	player.position = $Court.spawn_points[0]
+	foe.position = $Court.spawn_points[1]
+	$Camera3D.position = player.position + Vector3(0,9,10)
+	for i in range(3):
+		var mob := foe.duplicate() as Node3D
+		add_child(mob)
+		mob.position = $Court.spawn_points[i+2]
+		extra_mobs.append(mob)
 	pulse = $Court.ring(2.85, Color("41ffcf"), 2.5)
 	pulse.hide()
-	label_at(Vector2(32,22), 24, Color("ffd093")).text = "RAKE    /    ASH COURT"
+	heading = label_at(Vector2(32,22), 24, Color("ffd093"))
 	status = label_at(Vector2(32,58), 18, Color("cafff6"))
-	label_at(Vector2(32,662), 18, Color.WHITE).text = "WASD   Move      SPACE   Jump      F   Soul pulse      R   Restart"
+	enemy_bar = ProgressBar.new()
+	enemy_bar.size = Vector2(90, 8)
+	enemy_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	for part in ["background","fill"]:
+		var shape := StyleBoxFlat.new()
+		shape.bg_color = Color("20171a") if part == "background" else Color("cd5139")
+		shape.set_corner_radius_all(3)
+		shape.set_border_width_all(1)
+		shape.border_color = Color("362626")
+		enemy_bar.add_theme_stylebox_override(part,shape)
+	enemy_bar.show_percentage = false
+	enemy_bar.max_value = 4
+	enemy_bar.value = enemy_life
+	$HUD.add_child(enemy_bar)
+	var movement := label_at(Vector2(50,690), 14, Color.WHITE)
+	movement.text = "WASD  Move    Space  Jump"
+	var shortcuts := label_at(Vector2(890,663), 15, Color.WHITE)
+	hints.assign([movement, shortcuts])
+	shortcuts.text = "I  Inventory     K  Skill tree     XP  •  Seals"
 	result = label_at(Vector2(0,280), 38, Color("ffe6aa"))
 	result.size.x = 1280
 	result.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_refresh()
+	add_child(load("res://scripts/GameUI.gd").new())
+
+var heading: Label
+var cleared := 0
+var won := false
+var guarding := true
+var intro := true
 
 func _refresh() -> void:
-	status.text = "Health   %d / 5      •      Revenant   %d / 4" % [life, enemy_life]
-	if life <= 0 or enemy_life <= 0:
-		result.text = ("Victory" if life > 0 else "Defeated") + "    ·    R to restart"
+	if enemy_bar:
+		enemy_bar.value = enemy_life
+	var zone: int = $Court.map_id
+	heading.text = "%02d   /   %s" % [zone+1,$Court.NAMES[zone].to_upper()]
+	heading.modulate = Color($Court.LIGHT[zone])
+	var objective := "Follow the lanterns to the next seal"
+	if guarding:
+		objective = "Guardian   %d / %d" % [enemy_life, guardian_max_life]
+	elif cleared == 5:
+		objective = "Step through the portal"
+	status.text = "Health   %d / 5      •      Seals   %d / 5      •      %s" % [life, cleared, objective]
+	if life <= 0 or won:
+		result.text = ("Sanctum escaped" if won else "Defeated") + "    ·    Esc for menu"
 		player.set_physics_process(false)
 		pulse.hide()
 
 func _strike() -> void:
-	pulse.position = player.position + Vector3.UP*0.12
+	pulse.position = player.position + Vector3(-player.hero_model.global_basis.z.x, 0.12, -player.hero_model.global_basis.z.z) * 1.25
 	pulse.show()
-	if player.position.distance_to(foe.position) <= 2.85:
-		enemy_life -= 1
-		anim.play("Fall" if enemy_life == 0 else "Stagger", 0.08)
-		timer = 0.36
-		_refresh()
+	if guarding and player.position.distance_to(foe.position) <= 2.85:
+		hit_guardian(10)
+
+func hit_guardian(damage: int) -> void:
+	if not guarding:
+		return
+	enemy_life = maxi(0, enemy_life - maxi(1, damage / 10))
+	_show_damage(foe, damage, Color.YELLOW)
+	anim.play("Fall" if enemy_life == 0 else "Stagger", 0.08)
+	timer = 0.36
+	if enemy_life == 0:
+		guarding = false
+		if not intro:
+			$Court.gates[cleared].queue_free()
+			cleared += 1
+			life = mini(5, life+2)
+		intro = false
+	_refresh()
+
+func _show_damage(body: Node3D, amount: int, color: Color) -> void:
+	var label := label_at(Vector2.ZERO, 24, color)
+	label.text = str(amount)
+	floating_labels.append({"label": label, "body": body, "time": 2.0})
 
 func _physics_process(delta: float) -> void:
 	if Input.is_action_just_pressed("restart"):
 		get_tree().reload_current_scene()
 		return
-	if life <= 0 or enemy_life <= 0:
+	if life <= 0 or won:
 		return
 	$Camera3D.position = Vector3(player.position.x, 9, player.position.z+10)
 	if player.cooldown < 0.35:
 		pulse.hide()
 	timer -= delta
-	if timer > 0:
+	if cleared == 5:
+		if player.position.distance_to($Court.exit_position) < 2.4:
+			won = true
+			_refresh()
+		return
+	if not guarding:
+		var target: Vector3 = $Court.path[(cleared+1)*5]
+		if player.position.distance_to(target) < 10:
+			foe.position = target
+			foe.show()
+			enemy_life = guardian_max_life
+			guarding = true
+			timer = 0.5
+			anim.play("Idle")
+			_refresh()
+		return
+	if intro and player.position.z < -14:
+		guarding = false
+		intro = false
+		foe.hide()
+		_refresh()
+		return
+	# The Necromancer encounter handles targeting allies and crowd control.
+	if necromancer or timer > 0:
 		return
 	var offset := player.position - foe.position
 	offset.y = 0
@@ -74,4 +166,25 @@ func _physics_process(delta: float) -> void:
 		timer = 1.25
 		if player.position.y < 0.7:
 			life -= 1
+			_show_damage(player, 1, Color.RED)
 			_refresh()
+
+func _process(delta: float) -> void:
+	var camera := get_viewport().get_camera_3d()
+	if not camera:
+		return
+	enemy_bar.visible = guarding and not camera.is_position_behind(foe.global_position)
+	if enemy_bar.visible:
+		enemy_bar.position = camera.unproject_position(foe.global_position+Vector3.UP*2.36)-enemy_bar.size*0.5
+	for entry in floating_labels.duplicate():
+		entry.time -= delta
+		if entry.time <= 0 or not is_instance_valid(entry.body):
+			entry.label.queue_free()
+			floating_labels.erase(entry)
+		else:
+			var screen_pos := camera.unproject_position(entry.body.global_position + Vector3.UP*2.7)
+			entry.label.position = screen_pos + Vector2(-12, (entry.time-2.0)*18.0)
+
+func _report_frame() -> void:
+	if get_viewport().get_camera_3d() and player and foe:
+		print("RAKE_READY: dungeon rendered")

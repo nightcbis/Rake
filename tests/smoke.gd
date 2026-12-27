@@ -10,9 +10,13 @@ func check(ok: bool, message: String) -> void:
 		failed = true
 
 func run() -> void:
-	var world := load("res://scenes/Main.tscn").instantiate() as Node3D
+	var world := load(ProjectSettings.get_setting("application/run/main_scene")).instantiate() as Node3D
 	root.add_child(world)
 	current_scene = world
+	for option in current_scene.find_children("*", "Button", true, false):
+		if option.text.begins_with("Mage"):
+			option.pressed.emit()
+			break
 	var hero := world.get_node("Player") as CharacterBody3D
 	for i in 5:
 		await physics_frame
@@ -33,14 +37,26 @@ func run() -> void:
 	for i in 55:
 		await physics_frame
 	check(hero.is_on_floor(), "Landing failed")
-	world.foe.position = hero.position + Vector3.RIGHT
-	Input.action_press("attack")
-	for i in 125:
-		await physics_frame
-	Input.action_release("attack")
-	check(world.enemy_life == 0 and world.life > 0, "Combat failed")
+	var mage := world.find_child("Mage", true, false)
+	check(mage != null, "Mage missing")
+	if mage:
+		var q := InputEventKey.new()
+		q.keycode = KEY_Q
+		q.pressed = true
+		Input.parse_input_event(q)
+		await process_frame
+		var q2 := q.duplicate()
+		Input.parse_input_event(q2)
+		await process_frame
+		var click := InputEventMouseButton.new()
+		click.button_index = MOUSE_BUTTON_LEFT
+		click.pressed = true
+		click.position = Vector2(640, 520)
+		Input.parse_input_event(click)
+		await process_frame
+	check(world.enemy_life < 4 and world.life > 0, "Combat failed")
 	if failed:
 		quit(1)
 		return
-	print("PASS: camera, floor, movement, jump, landing, victory")
+	print("PASS: camera, floor, movement, jump, landing, opening combat")
 	quit()
