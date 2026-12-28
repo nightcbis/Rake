@@ -76,9 +76,12 @@ func setup_run(w, who: String) -> void:
 	match who:
 		"Mage":
 			a.learn(0)
+			ui.mana = 70
 			check(a.cast_spell("Fire Shield",w.player.position),"Could not prepare shield")
-			a._arcane_bolt(c._at(6*c.stride+3))
-			check(a.casts.size()==1,"No bolt in flight before save")
+			a.prepare("Q")
+			a.prepare("Q")
+			a.cast_primary(c._at(6*c.stride+3))
+			check(a.casts.size()==1,"No Fireball in flight before save")
 			a.prepare("Q")
 			a.prepare("Q")
 		"Necromancer":
@@ -198,7 +201,7 @@ func run() -> void:
 				check(a.battle.enemies[i].hp==data.enemies[i].hp,who+" changed enemy HP")
 		match who:
 			"Mage":
-				check(a.casts.size()==1 and data.actions.size()==1,"Missing bolt after load %d %d" % [a.casts.size(),data.actions.size()])
+				check(a.casts.size()==1 and data.actions.size()==1,"Missing Fireball after load %d %d" % [a.casts.size(),data.actions.size()])
 				check(a.levels[0]==1 and a.prepared_spell=="Fireball" and a.fire_time()>59,"Mage shield, recipe or talent")
 			"Necromancer":
 				check(a.shots.size()==1 and a.fields.size()==1 and a.battle.allies.size()==1 and a.battle.allies[0].hp==3 and a.knows("Legion") and a.souls==83,"Minion or souls")
@@ -217,7 +220,7 @@ func run() -> void:
 		for i in 45:
 			await physics_frame
 		match who:
-			"Mage": check(a.casts.is_empty() and a.fire_time()>57,"Bolt or shield stopped after loading")
+			"Mage": check(a.casts.is_empty() and a.fire_time()>57,"Fireball or shield stopped after loading")
 			"Necromancer": check(a.shots.is_empty() and a.fields.size()==1,"Spear or storm stopped after loading")
 			"Warrior": check(a.strikes.is_empty(),"Ground Slam stopped after loading")
 			"Druid": check(a.shots.is_empty() and a.bark_time>6,"Druid stopped after loading")

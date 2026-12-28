@@ -45,16 +45,13 @@ func verify_level(who: String, active) -> void:
 			check(not active.cast_spell(id,active.arena.foe.position),"Early cast "+id)
 		elif who=="Necromancer":
 			check(not active.cast(id,active.arena.foe.position),"Early Necromancer "+id)
-			if id=="M2":
-				check(hud.secondary.text.contains("Lv 2"),"Blood Drain label")
-			else:
-				check(hud.buttons["QERT".find(id)].disabled,"Early Necromancer dock "+id)
+			check(hud.buttons[id].disabled and hud.costs[id].text=="Lv %d" % battle.level_for(id),"Early Necromancer dock "+id)
 		else:
 			check(not active.attack(id,active.arena.foe.position),who+" early attack "+id)
 			check(hud.buttons[id].disabled and hud.costs[id].text=="Lv %d" % battle.level_for(id),who+" locked dock "+id)
 	check(available==battle.level,who+" did not unlock one ability per level")
 	check(hud.xp_label.text.begins_with("Level %d " % battle.level),who+" level HUD")
-	check(battle.unlocked("M1"),who+" basic attack missing")
+	check(battle.unlocked("M1")==(who!="Mage"),who+" incorrect basic attack availability")
 	check(not battle.unlocked("unknown"),"Unrecognised skill allowed")
 
 func check_opening(who: String, active) -> void:
@@ -85,20 +82,20 @@ func check_opening(who: String, active) -> void:
 		await key(KEY_E)
 		await key(KEY_Q)
 		await click(target)
-		check(active.fire_time()==0 and active.ui.mana==100 and hud.cost.text=="Level 2","Early EQ")
+		check(active.fire_time()==0 and active.ui.mana==100 and hud.costs.M1.text=="Lv 2" and hud.buttons.M1.disabled,"Early EQ")
 		await click(target,MOUSE_BUTTON_RIGHT)
 		await click(target)
 		for i in 30:
 			await physics_frame
-		check(world.enemy_life==32 and active.ui.mana==100,"Free Arcane Bolt")
+		check(world.enemy_life==40 and active.ui.mana==100 and active.casts.is_empty() and hud.buttons.M1.disabled,"Empty Mage click after clearing elements")
 		await key(KEY_Q)
 		await key(KEY_Q)
 		await click(target)
 		for i in 40:
 			await physics_frame
-		check(world.enemy_life==7 and active.ui.mana==80,"Level 1 QQ Fireball")
+		check(world.enemy_life==15 and active.ui.mana==80 and hud.buttons.M1.disabled,"Level 1 QQ Fireball")
 	else:
-		var button: Button = hud.buttons[0] if who=="Necromancer" else hud.buttons.Q
+		var button: Button = hud.buttons.Q
 		await click(button.get_global_rect().get_center())
 		await key(KEY_Q)
 		await click(target,MOUSE_BUTTON_RIGHT)
@@ -160,7 +157,7 @@ func run() -> void:
 			await click(Vector2(640,350))
 			check(active.fire_time()>59 and active.ui.mana==60,"EQ did not unlock at level 2")
 		elif who=="Necromancer":
-			check(not hud.secondary.text.contains("Lv 2"),"Blood Drain stayed locked")
+			check(not hud.buttons.M2.disabled and hud.costs.M2.text=="9 MP","Blood Drain stayed locked")
 		elif who=="Druid":
 			check(not hud.buttons.Q.disabled and hud.buttons.M2.disabled,"Wolf Form should unlock before Entangle")
 			await key(KEY_Q)

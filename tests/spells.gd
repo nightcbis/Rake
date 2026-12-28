@@ -83,12 +83,19 @@ func run() -> void:
 			enemy.body.position += Vector3.FORWARD*14
 	var old_size: int = world.get_child_count()
 	var pieces: int = world.get_node("Court").get_child_count()
+	# Empty world clicks must be inert even at maximum level.
+	var screen := root.get_camera_3d().unproject_position(target+Vector3.UP)
+	for i in 3:
+		await click(screen)
+		check(mage.casts.is_empty() and world.get_child_count()==old_size,"Unprepared click spawned a spell")
+	await frames(36)
+	check(boss.hp==40 and mage.ui.mana==100 and mage.hud.buttons.M1.disabled,"Empty primary attack affected combat")
 	# One key can start the next pair, but must never arm or cast a spell.
 	for letter in Catalog.KEYS:
 		reset_target()
 		await cast(letter,target)
 		check(mage.chain==letter and mage.prepared_spell.is_empty(), "Single key armed a spell: "+letter)
-		check(mage.hud.cost.text.is_empty() and not mage.hud.help.text.contains("Cast"), "Single key showed cast prompt")
+		check(mage.hud.buttons.M1.disabled and mage.hud.costs.M1.text.is_empty() and not mage.hud.help.text.contains("Cast"), "Single key showed cast prompt")
 		check(mage.ui.mana==100 and world.life==world.MAX_LIFE-2 and boss.hp==100 and mage.blocks==0, "Single key changed combat: "+letter)
 		check(mage.casts.is_empty() and world.get_child_count()==old_size, "Single key spawned effects: "+letter)
 		await key(letter.unicode_at(0))
@@ -204,8 +211,8 @@ func run() -> void:
 			check(mage.prepared_spell==spell,"Wrong spell for "+recipe)
 	await click(Vector2(640,350),MOUSE_BUTTON_RIGHT)
 	check(mage.chain.is_empty(),"Right click failed to clear")
-	await click(mage.hud.slots[0].get_global_rect().get_center())
-	await click(mage.hud.slots[1].get_global_rect().get_center())
+	await click(mage.hud.buttons.Q.get_global_rect().get_center())
+	await click(mage.hud.buttons.E.get_global_rect().get_center())
 	check(mage.prepared_spell=="Stone Wall" and mage.casts.is_empty(),"Clicking rune slots cast a spell")
 	await key(KEY_X)
 	check(paused and mage.hud.rows.size()==Catalog.SPELLS.size() and mage.hud.selected=="Stone Wall","Book lost the selection")

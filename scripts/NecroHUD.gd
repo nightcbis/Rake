@@ -1,37 +1,31 @@
 extends "res://scripts/ClassHUD.gd"
 
+const Glyph = preload("res://scripts/CasterGlyph.gd")
 const HUES := [Color("f6dbab"),Color("ff8097"),Color("bded72"),Color("74f1d0")]
-var buttons: Array[Button] = []
 var prompt: Label
-var costs: Array[Label] = []
-var secondary: Label
-var notice: Label
+var army: Label
 
 func _ready() -> void:
 	school = "NECROMANCER"
 	book_action = "necro_grimoire"
-	layer = 15
-	process_mode = Node.PROCESS_MODE_ALWAYS
-	dock = _panel(self, Rect2(48,579,1184,125))
-	_resources()
-	for i in 4:
-		var key := "QERT".substr(i,1)
+	backdrop = Color("101e23fa")
+	trim = Color("79b69c")
+	key_color = Color("1b3338")
+	mouse_color = Color("302736")
+	_build_dock("X   Spells")
+	for i in DOCK_KEYS.size():
+		var key: String = DOCK_KEYS[i]
 		var spell: Array = master.BOOK[key]
-		var b := _button(dock,"",Rect2(235+i*179,14,170,66),HUES[i],master.dock_cast.bind(key))
-		b.tooltip_text = spell[2]
-		_label(b,key,Rect2(13,2,34,29),20,HUES[i])
-		costs.append(_label(b,"",Rect2(63,4,103,24),14,MUTED,true))
-		_label(b,spell[0],Rect2(3,30,164,29),16,LIGHT,true)
-		buttons.append(b)
-	_label(dock,"MOUSE 1     Bone Spear",Rect2(237,84,310,31),15,HUES[0],true)
-	secondary = _label(dock,"MOUSE 2     Blood Drain   ·   9 MP",Rect2(565,84,374,31),15,HUES[1],true)
-	_meter(971,16,189,MINT)
-	notice = _label(dock,"",Rect2(971,59,189,42),16,GOLD)
-	prompt = _label(self,"",Rect2(315,530,650,40),18,LIGHT,true)
-	prompt.add_theme_constant_override("outline_size",7)
+		var hue: Color = HUES[i%4]
+		_add_slot(key,spell[0],hue,Glyph.new(key,hue),master.dock_cast.bind(key))
+		buttons[key].tooltip_text = spell[2]
+	var counters := _panel(self,Rect2(290,526,335,46),backdrop,trim)
+	_meter(14,6,137,MINT,counters)
+	_place(counters,Glyph.new("Q",HUES[0]),Rect2(163,6,34,34))
+	army = _label(counters,"",Rect2(201,1,132,44),15,LIGHT)
+	prompt = _label(self,"",Rect2(285,487,580,36),18,LIGHT,true)
+	prompt.add_theme_constant_override("outline_size",6)
 	prompt.add_theme_color_override("font_outline_color",Color("071218"))
-	for i in 3:
-		_button(self,["X   Spells","K   Talents","I   Bag"][i],_shortcut_rect(i),LIGHT,toggle.bind(["Spells","Talents","Bag"][i]),15)
 	_refresh()
 
 func _process(_delta: float) -> void:
@@ -42,31 +36,38 @@ func _ability_name(key: String) -> String:
 	return key+"   ·   "+master.BOOK[key][0]
 
 func _refresh() -> void:
-	var ui = master.ui
 	_refresh_resources()
-	stats[2].text = "Souls     %d / 100" % master.souls
+	stats[2].text = "Souls   %d / 100" % master.souls
 	bars[2].value = master.souls
-	notice.text = "Skeletons     %d / %d" % [master.battle.allies.size(),master.capacity()]
-	if master.battle.unlocked("M2"):
-		secondary.modulate = Color.WHITE
-		secondary.text = "MOUSE 2     Blood Drain   ·   %d MP" % (0 if master.lich_time > 0 else master.BOOK["M2"][1])
-	else:
-		secondary.modulate = Color("acb3bc")
-		secondary.text = "MOUSE 2     Blood Drain   ·   Lv %d" % master.battle.level_for("M2")
-	prompt.text = master.message if master.message_time > 0 else ""
-	for i in 4:
-		var key := "QERT".substr(i,1)
-		var mana: int = master.BOOK[key][1] if master.lich_time <= 0 else 0
+	army.text = "Skeletons  %d / %d" % [master.battle.allies.size(),master.capacity()]
+	prompt.text = master.message if master.message_time>0 else ""
+	for key in buttons:
+		var b: Button = buttons[key]
+		var cost: Label = costs[key]
+		var mana: int = 0 if master.lich_time>0 else master.BOOK[key][1]
+		var hue := STEEL
 		if not master.battle.unlocked(key):
-			costs[i].text = "Lv %d" % master.battle.level_for(key)
-			buttons[i].disabled = true
-		elif key == "T":
-			costs[i].text = "%.1f s" % master.lich_time if master.lich_time>0 else ("Ready" if master.souls==100 else "100 souls")
-			buttons[i].disabled = master.souls < 100 or master.lich_time > 0
+			cost.text = "Lv %d" % master.battle.level_for(key)
+			hue = GOLD
+			b.disabled = true
+			timers[key].value = 0
+		elif key=="M1":
+			b.disabled = master.spear_cooldown>0
+			cost.text = "Free"
+			timers[key].value = 1.0-master.spear_cooldown/master.SPEAR_COOLDOWN
+		elif key=="T":
+			b.disabled = master.souls<100 or master.lich_time>0
+			cost.text = "%.1f s" % master.lich_time if master.lich_time>0 else ("100 souls" if b.disabled else "Ready")
+			hue = MINT
+			timers[key].value = master.lich_time/15.0 if master.lich_time>0 else master.souls/100.0
 		else:
-			costs[i].text = "%d MP" % mana
-			buttons[i].disabled = ui.mana < mana or (key=="Q" and master.battle.allies.size()>=master.capacity())
-		buttons[i].modulate = Color("acb3bc") if buttons[i].disabled else Color.WHITE
+			var full: bool = key=="Q" and master.battle.allies.size()>=master.capacity()
+			b.disabled = master.ui.mana<mana or full
+			cost.text = "Full" if full else ("%d MP" % mana if mana>0 else "Free")
+			hue = RED if b.disabled else STEEL
+			timers[key].value = 0 if b.disabled else 1
+		b.modulate = Color("acb3bc") if b.disabled else Color.WHITE
+		cost.add_theme_color_override("font_color",hue)
 
 func _book(panel: Panel) -> void:
 	_label(panel,"Aim with the cursor. Each key or mouse button casts immediately.",Rect2(307,55,760,28),16,MUTED)

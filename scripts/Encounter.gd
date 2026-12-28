@@ -59,8 +59,8 @@ var xp_per_level: int:
 		return FIRST_LEVEL_XP+(level-1)*LEVEL_XP_STEP
 
 func level_for(key: String) -> int:
-	# All classes have a basic attack, including the Mage alongside Fireball.
-	return 1 if key=="M1" else unlocks.find(key)+1
+	# The Mage unlocks recipes. Other classes unlock a dedicated M1 attack.
+	return unlocks.find(key)+1
 
 func unlocked(key: String) -> bool:
 	var required := level_for(key)

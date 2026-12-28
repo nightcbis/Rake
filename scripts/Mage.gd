@@ -19,6 +19,7 @@ var casts: Array[Dictionary] = []
 var ward: SpellEffects
 var fire_ward: SpellEffects
 var blocks := 0
+# Old saves can contain a bolt that was already in flight.
 var bolt_cooldown := 0.0
 var invulnerable := 0.0
 var message := ""
@@ -106,14 +107,27 @@ func _unhandled_input(event: InputEvent) -> void:
 		if event.is_action_pressed("mage_clear"):
 			clear()
 		elif event.is_action_pressed("mage_cast"):
-			if chain.is_empty():
-				_arcane_bolt(_aim(event.position))
-			elif not prepared_spell.is_empty() and cast_spell(prepared_spell,_aim(event.position)):
-				chain = ""
-				prepared_spell = ""
+			if not prepared_spell.is_empty():
+				cast_primary(_aim(event.position))
 		else:
 			return
 		get_viewport().set_input_as_handled()
+
+func dock_cast() -> void:
+	# The pointer is over the HUD. Use a visible nearby enemy for targeted spells.
+	if prepared_spell.is_empty():
+		return
+	var reach: float = Catalog.SPELLS[prepared_spell].range
+	var enemy := battle.nearest(hero.position,reach)
+	var aim: Vector3 = enemy.body.position if enemy else hero.position-hero.hero_model.global_basis.z*reach
+	cast_primary(aim)
+
+func cast_primary(aim: Vector3) -> void:
+	if chain.length()!=2 or prepared_spell.is_empty():
+		return
+	if cast_spell(prepared_spell,aim):
+		chain = ""
+		prepared_spell = ""
 
 func _aim(cursor: Vector2) -> Vector3:
 	var camera := get_viewport().get_camera_3d()
@@ -133,22 +147,6 @@ func _aim(cursor: Vector2) -> Vector3:
 func _say(text: String) -> void:
 	message = text
 	message_time = 1.4
-
-# A bare click is a free single-target attack. An incomplete recipe never fires it.
-func _arcane_bolt(aim: Vector3) -> void:
-	if bolt_cooldown > 0:
-		return
-	var start := battle.flat(hero.position)
-	var target := start + battle.flat(aim-start).limit_length(10.0)
-	if not battle.clear_path(start,target):
-		_say("Blocked by terrain")
-		return
-	bolt_cooldown = 0.42
-	hero.play_cast("Strike",0.38)
-	var fx := SpellEffects.new()
-	arena.add_child(fx)
-	fx.play("Arcane Bolt",hero,target)
-	casts.append({"spell":"Arcane Bolt","fx":fx,"end":target,"time":0.0,"next":fx.flight_time()})
 
 func cast_spell(spell: String, aim: Vector3) -> bool:
 	if not Catalog.SPELLS.has(spell) or arena.won or arena.life<=0 or get_tree().paused:

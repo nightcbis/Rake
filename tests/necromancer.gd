@@ -63,7 +63,7 @@ func mouse(button: int, point: Vector2) -> void:
 
 func run() -> void:
 	await start()
-	check(necro.BOOK.keys() == ["Q","E","R","T","M1","M2"] and necro.hud.buttons.size()==4, "Expected exactly six actions and four dock slots")
+	check(necro.BOOK.keys() == ["Q","E","R","T","M1","M2"] and necro.hud.buttons.keys()==necro.BOOK.keys(), "Expected dedicated slots for all six actions")
 	await key(KEY_X)
 	check(paused and necro.hud.page == "Spells", "Grimoire did not pause")
 	await key(KEY_Q)
@@ -90,6 +90,9 @@ func run() -> void:
 	necro.ui.mana = 0
 	await mouse(MOUSE_BUTTON_LEFT,screen)
 	check(necro.shots.size()==1,"Mouse 1 needs a prepared spell or mana")
+	necro.dock_cast("M1")
+	check(necro.shots.size()==1 and necro.hud.buttons.M1.disabled,"Dock bypassed Bone Spear cooldown")
+	check(not necro.cast("M1",target),"Repeated spear before cooldown")
 	await frames(36)
 	check(battle.boss.hp==8 and spare.hp==1 and necro.souls==6, "Spear failed to pierce or charge souls")
 	necro.ui.mana = 80
@@ -112,7 +115,7 @@ func run() -> void:
 	await frames(99)
 	check(battle.boss.hp<10 and battle.boss.plague>0,"Moving storm missed its aim or did not infect")
 	await start()
-	await mouse(MOUSE_BUTTON_LEFT,necro.hud.buttons[0].get_global_rect().get_center())
+	await mouse(MOUSE_BUTTON_LEFT,necro.hud.buttons.Q.get_global_rect().get_center())
 	check(battle.allies.size()==1 and necro.shots.is_empty(), "Dock click failed or fired a spear")
 	await key(KEY_Q)
 	await key(KEY_Q)

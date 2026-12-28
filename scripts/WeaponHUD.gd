@@ -2,82 +2,36 @@ extends "res://scripts/ClassHUD.gd"
 
 var skills: GDScript
 var glyph_type: GDScript
-var backdrop := Color("1b1116f7")
-var trim := Color("ae7950")
-var key_color := Color("301b21")
-var mouse_color := Color("22212b")
 var book_help := ""
 var space_help := ""
 var flask_help := ""
-const RED := Color("ff9387")
-const STEEL := Color("b1ddec")
-var buttons := {}
-var costs := {}
-var timers := {}
 var details := {}
 var notice: Label
-var titles := {}
-var icons := {}
 
 func _stats(key: String) -> Dictionary:
 	return skills.stats(key,master.ranks)
 
-func _glyph(parent: Control, key: String, rect: Rect2) -> Control:
+func _make_icon(key: String) -> Control:
 	var icon: Control = glyph_type.new()
 	var data := _stats(key)
 	icon.key = data.get("id",key)
 	icon.tint = Color(data.tint)
+	return icon
+
+func _glyph(parent: Control, key: String, rect: Rect2) -> Control:
+	var icon := _make_icon(key)
 	_place(parent,icon,rect)
 	return icon
 
 func _ready() -> void:
-	layer = 15
 	book_title = "Techniques"
-	process_mode = Node.PROCESS_MODE_ALWAYS
-	dock = _panel(self,Rect2(48,579,1184,125),backdrop,trim)
-	_resources()
-	travel.add_theme_stylebox_override("panel",_style(backdrop,trim,7))
-	travel_bar.add_theme_stylebox_override("fill",_style(GOLD,GOLD,2))
-	travel_status.add_theme_color_override("font_color",GOLD)
-	for i in 2:
-		var b := flask_buttons[i]
-		b.add_theme_stylebox_override("normal",_style(key_color,trim,5))
-		b.add_theme_stylebox_override("disabled",_style(key_color.darkened(0.25),trim.darkened(0.45),5))
-	var i := 0
+	_build_dock("X   Skills")
 	for key in skills.BOOK:
 		var data: Dictionary = skills.BOOK[key]
-		var hue := Color(data.tint)
-		var x := 236+i*155+(8 if i>=4 else 0)
-		var b := _button(dock,"",Rect2(x,12,146,101),hue,master.dock_attack.bind(key))
-		var bg := key_color if i<4 else mouse_color
-		b.add_theme_stylebox_override("normal",_style(bg,hue.darkened(0.48),5))
-		b.add_theme_stylebox_override("disabled",_style(bg.darkened(0.35),trim.darkened(0.51),5))
-		b.add_theme_stylebox_override("hover",_style(bg.lightened(0.1),hue,5))
-		buttons[key] = b
-		var cap := _panel(b,Rect2(7,7,34,25),backdrop,hue.darkened(0.54))
-		cap.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		_label(cap,key,Rect2(0,0,34,24),15,hue,true)
-		var icon := Rect2(50,16,46,46) if school=="WARRIOR" else Rect2(46,8,54,54)
-		icons[key] = _glyph(b,key,icon)
-		costs[key] = _label(b,"",Rect2(87,7,58,24),12,STEEL,true)
-		titles[key] = _label(b,data.title,Rect2(0,60,146,28),16,LIGHT,true)
-		var line := ProgressBar.new()
-		line.show_percentage = false
-		line.max_value = 1.0
-		line.step = 0.005
-		line.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		line.add_theme_stylebox_override("background",_style(backdrop,Color("120c0e"),2))
-		line.add_theme_stylebox_override("fill",_style(hue,hue,2))
-		_place(b,line,Rect2(10,91,126,3))
-		timers[key] = line
-		i += 1
+		_add_slot(key,data.title,Color(data.tint),_make_icon(key),master.dock_attack.bind(key))
 	notice = _label(self,"",Rect2(301,527,678,44),19,GOLD,true)
 	notice.add_theme_constant_override("outline_size",6)
 	notice.add_theme_color_override("font_outline_color",Color("130b11"))
-	for j in 3:
-		var menu := _button(self,["X   Skills","K   Talents","I   Bag"][j],_shortcut_rect(j),
-			LIGHT,toggle.bind(["Spells","Talents","Bag"][j]),15)
-		menu.add_theme_stylebox_override("normal",_style(backdrop,trim,6))
 	_update_details()
 	_refresh()
 

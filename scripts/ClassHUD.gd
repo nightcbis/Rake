@@ -9,6 +9,18 @@ const LIGHT := Color("f5efdf")
 const MUTED := Color("b0c2c3")
 const PANEL := Color("10181ff7")
 const EDGE := Color("48605e")
+const DOCK_KEYS := ["Q","E","R","T","M1","M2"]
+var backdrop := Color("1b1116f7")
+var trim := Color("ae7950")
+var key_color := Color("301b21")
+var mouse_color := Color("22212b")
+const RED := Color("ff9387")
+const STEEL := Color("b1ddec")
+var buttons := {}
+var costs := {}
+var timers := {}
+var titles := {}
+var icons := {}
 var master
 var dock: Control
 var overlay: Control
@@ -78,13 +90,61 @@ func _button(parent: Node, text: String, rect: Rect2, color: Color, pressed: Cal
 	_place(parent,b,rect)
 	return b
 
-func _meter(x: int, y: int, width: int, tint: Color) -> void:
-	stats.append(_label(dock,"",Rect2(x,y,width,21),15,tint))
+func _build_dock(shortcut: String) -> void:
+	layer = 15
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	dock = _panel(self,Rect2(48,579,1184,125),backdrop,trim)
+	_resources()
+	travel.add_theme_stylebox_override("panel",_style(backdrop,trim,7))
+	travel_bar.add_theme_stylebox_override("fill",_style(GOLD,GOLD,2))
+	travel_status.add_theme_color_override("font_color",GOLD)
+	for i in 2:
+		var b := flask_buttons[i]
+		b.add_theme_stylebox_override("normal",_style(key_color,trim,5))
+		b.add_theme_stylebox_override("disabled",_style(key_color.darkened(0.25),trim.darkened(0.45),5))
+	for j in 3:
+		var menu := _button(self,[shortcut,"K   Talents","I   Bag"][j],_shortcut_rect(j),
+			LIGHT,toggle.bind(["Spells","Talents","Bag"][j]),15)
+		menu.add_theme_stylebox_override("normal",_style(backdrop,trim,6))
+
+# All classes share the same six positions, regardless of skill unlocks or form.
+func _add_slot(key: String, title: String, hue: Color, icon: Control, pressed: Callable) -> void:
+	var i := DOCK_KEYS.find(key)
+	var x := 236+i*155+(8 if i>=4 else 0)
+	var b := _button(dock,"",Rect2(x,12,146,101),hue,pressed)
+	var bg := key_color if i<4 else mouse_color
+	b.add_theme_stylebox_override("normal",_style(bg,hue.darkened(0.48),5))
+	b.add_theme_stylebox_override("disabled",_style(bg.darkened(0.35),trim.darkened(0.51),5))
+	b.add_theme_stylebox_override("hover",_style(bg.lightened(0.1),hue,5))
+	buttons[key] = b
+	b.name = key
+	if key=="M2":
+		b.button_mask |= MOUSE_BUTTON_MASK_RIGHT
+	var cap := _panel(b,Rect2(7,7,34,25),backdrop,hue.darkened(0.54))
+	cap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_label(cap,key,Rect2(0,0,34,24),15,hue,true)
+	var rect := Rect2(50,16,46,46) if school=="WARRIOR" else Rect2(46,8,54,54)
+	icons[key] = icon
+	_place(b,icon,rect)
+	costs[key] = _label(b,"",Rect2(87,7,58,24),12,STEEL,true)
+	titles[key] = _label(b,title,Rect2(0,60,146,28),16,LIGHT,true)
+	var line := ProgressBar.new()
+	line.show_percentage = false
+	line.max_value = 1.0
+	line.step = 0.005
+	line.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	line.add_theme_stylebox_override("background",_style(backdrop,Color("120c0e"),2))
+	line.add_theme_stylebox_override("fill",_style(hue,hue,2))
+	_place(b,line,Rect2(10,91,126,3))
+	timers[key] = line
+
+func _meter(x: int, y: int, width: int, tint: Color, parent: Control = dock) -> void:
+	stats.append(_label(parent,"",Rect2(x,y,width,21),15,tint))
 	var bar := ProgressBar.new()
 	bar.show_percentage = false
 	bar.add_theme_stylebox_override("background",_style(Color("060b11"),Color("344249"),3))
 	bar.add_theme_stylebox_override("fill",_style(tint.darkened(0.23),tint,3))
-	_place(dock,bar,Rect2(x,y+24,width,8))
+	_place(parent,bar,Rect2(x,y+24,width,8))
 	bars.append(bar)
 
 func _build_space() -> void:
@@ -102,13 +162,12 @@ func _build_space() -> void:
 	_place(travel,travel_bar,Rect2(12,37,208,3))
 
 func _build_xp() -> void:
-	var trim := GOLD
 	var fill := Color("327f79")
 	match school:
 		"ROGUE": fill = Color("97413b")
 		"WARRIOR": fill = Color("315984")
 		"NECROMANCER": fill = Color("337054")
-	var frame := _panel(self,Rect2(872,526,360,46),PANEL,trim.darkened(0.35))
+	var frame := _panel(self,Rect2(872,526,360,46),PANEL,GOLD.darkened(0.35))
 	xp_bar = ProgressBar.new()
 	xp_bar.name = "XPBar"
 	xp_bar.show_percentage = false

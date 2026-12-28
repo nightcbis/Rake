@@ -4,10 +4,8 @@ const Catalog = preload("res://scripts/SpellCatalog.gd")
 const Glyph = preload("res://scripts/ElementGlyph.gd")
 const Preview = preload("res://scripts/SpellPreview.gd")
 const FX = preload("res://scripts/SpellEffects.gd")
-var slots: Array[Button] = []
-var slot_order: Array[Label] = []
-var summary: Label
-var cost: Label
+const CasterGlyph = preload("res://scripts/CasterGlyph.gd")
+var prepared_icon := Glyph.new()
 var recipe: Label
 var help: Label
 var status: Label
@@ -24,32 +22,34 @@ func _glyph(parent: Control, element: int, x: int, y: int, diameter: int) -> voi
 	_place(parent,icon,Rect2(x,y,diameter,diameter))
 
 func _ready() -> void:
-	layer = 15
 	school = "MAGE"
 	book_action = "mage_book"
-	process_mode = Node.PROCESS_MODE_ALWAYS
-	dock = _panel(self, Rect2(48,579,1184,125))
-	_resources()
+	backdrop = Color("101b2cfa")
+	trim = Color("a99b78")
+	key_color = Color("1c3041")
+	mouse_color = Color("282541")
+	_build_dock("X   Spells")
 	for i in 4:
 		var key := Catalog.KEYS.substr(i,1)
-		var hue: Color = Catalog.COLORS[i]
-		var b := _button(dock,"",Rect2(234+122*i,13,113,99),hue,master.prepare.bind(key))
-		slots.append(b)
-		_label(b,key,Rect2(11,5,21,25),18,hue)
-		_glyph(b,i,31,11,52)
-		_label(b,Catalog.ELEMENTS[i],Rect2(0,63,113,27),16,LIGHT,true)
-		slot_order.append(_label(b,"",Rect2(73,5,34,26),13,GOLD,true))
-	recipe = _label(dock,"",Rect2(740,11,390,25),15,GOLD)
-	summary = _label(dock,"",Rect2(739,36,284,37),23,LIGHT)
-	cost = _label(dock,"",Rect2(1011,42,154,29),16,MUTED,true)
-	help = _label(dock,"",Rect2(740,79,428,27),15,MUTED)
+		var icon := Glyph.new()
+		icon.element = i
+		_add_slot(key,Catalog.ELEMENTS[i],Catalog.COLORS[i],icon,master.prepare.bind(key))
+		costs[key].add_theme_color_override("font_color",GOLD)
+	var cast := Color("bdacff")
+	var clear := Color("91dff6")
+	_add_slot("M1","No spell",cast,CasterGlyph.new("Empty",cast),master.dock_cast)
+	_add_slot("M2","Clear spell",clear,CasterGlyph.new("Clear",clear),master.clear)
+	_place(buttons.M1,prepared_icon,icons.M1.get_rect())
+	buttons.M2.tooltip_text = "Clear the selected elements without casting."
+	costs.M2.text = "Free"
+	var pair := _panel(self,Rect2(290,526,572,46),backdrop,trim)
+	recipe = _label(pair,"",Rect2(6,1,128,44),17,GOLD,true)
+	help = _label(pair,"",Rect2(144,1,419,44),16,LIGHT)
 	status = _label(self,"",Rect2(32,87,850,28),16,GOLD)
-	notice = _label(self,"",Rect2(315,530,650,40),18,LIGHT,true)
+	notice = _label(self,"",Rect2(285,487,580,36),18,LIGHT,true)
 	for label in [status,notice]:
 		label.add_theme_constant_override("outline_size",6)
 		label.add_theme_color_override("font_outline_color",Color("08151a"))
-	for i in 3:
-		_button(self,["X   Spells","K   Talents","I   Bag"][i],_shortcut_rect(i),LIGHT,toggle.bind(["Spells","Talents","Bag"][i]),15)
 	_refresh()
 
 func _process(_delta: float) -> void:
@@ -70,7 +70,6 @@ func _usable_rune(key: String, chain: String) -> bool:
 	return false
 
 func _refresh() -> void:
-	var ui = master.ui
 	_refresh_resources()
 	status.text = ""
 	if master.blocks > 0 and is_instance_valid(master.ward):
@@ -85,36 +84,71 @@ func _refresh() -> void:
 	if chain != last_chain or master.battle.level != last_level:
 		last_level = master.battle.level
 		last_chain = chain
-		for i in 4:
-			var key := Catalog.KEYS.substr(i,1)
-			var hue: Color = Catalog.COLORS[i]
-			var active := key in chain
-			slots[i].modulate = Color.WHITE if active or _usable_rune(key,chain) else Color("838c99")
-			var bg := hue.darkened(0.73) if active else Color("1d2b33")
-			slots[i].add_theme_stylebox_override("normal",_style(bg,hue if active else hue.darkened(0.6)))
-			slot_order[i].text = ("1·2" if chain==key+key else str(chain.find(key)+1)) if active else ""
-	cost.text = ""
-	if chain.is_empty():
-		recipe.text = "MOUSE 1     ·     FREE"
-		summary.text = "Arcane Bolt"
-		help.text = "Q → Q   Fireball       X   All spell recipes"
-	elif master.prepared_spell.is_empty():
-		recipe.text = chain + "    →    ?"
-		summary.text = "Choose the second"
-		help.text = "Repeat or mix        Mouse 2   Clear"
+		_show_pair(chain)
+	_refresh_primary(chain)
+
+func _show_pair(chain: String) -> void:
+	for i in 4:
+		var key := Catalog.KEYS.substr(i,1)
+		var hue: Color = Catalog.COLORS[i]
+		var active := key in chain
+		var usable := active or _usable_rune(key,chain)
+		buttons[key].modulate = Color.WHITE if usable else Color("939bab")
+		var bg := hue.darkened(0.69) if active else key_color
+		buttons[key].add_theme_stylebox_override("normal",_style(bg,hue if active else hue.darkened(0.48),5))
+		costs[key].text = ("1·2" if chain==key+key else str(chain.find(key)+1)) if active else ""
+		timers[key].value = 1 if usable else 0
+	var empty := chain.is_empty()
+	var ready: bool = not master.prepared_spell.is_empty()
+	buttons.M2.disabled = empty
+	buttons.M2.modulate = Color("a9b0bc") if empty else Color.WHITE
+	timers.M2.value = 0 if empty else 1
+	icons.M1.visible = not ready
+	prepared_icon.visible = ready
+	if ready:
+		var spell: String = master.prepared_spell
+		prepared_icon.element = Catalog.SPELLS[spell].element
+		prepared_icon.queue_redraw()
+		titles.M1.text = spell
+		buttons.M1.tooltip_text = Catalog.SPELLS[spell].summary
+		recipe.text = "   →   ".join(chain.split(""))
 	else:
-		recipe.text = "    →    ".join(chain.split(""))
-		summary.text = master.prepared_spell
-		help.text = "Mouse 1   Cast        Mouse 2   Clear"
-		var data: Dictionary = Catalog.SPELLS[master.prepared_spell]
-		var learned: bool = master.unlocked(master.prepared_spell)
-		cost.text = "%d MP" % data.mana if learned else "Level %d" % master.battle.level_for(master.prepared_spell)
-		cost.add_theme_color_override("font_color",MINT if learned and ui.mana>=data.mana else Color("ff9c89"))
+		icons.M1.key = "Empty" if empty else "Pair"
+		icons.M1.queue_redraw()
+		titles.M1.text = "No spell" if empty else "Spell pending"
+		buttons.M1.tooltip_text = "Select two elements to prepare a spell." if empty else "Choose a second element before casting."
+		recipe.text = "Elements" if empty else chain+"   →   ?"
+
+func _refresh_primary(chain: String) -> void:
+	var spell: String = master.prepared_spell
+	var hue := STEEL
+	if spell.is_empty():
+		buttons.M1.disabled = true
+		costs.M1.text = ""
+		timers.M1.value = 0
+		help.text = "Q → Q   Fireball       ·       X   All spell recipes" if chain.is_empty() else "Choose a second element or press M2 to clear."
+	else:
+		var mana: int = Catalog.SPELLS[spell].mana
+		var learned: bool = master.unlocked(spell)
+		var enough: bool = master.ui.mana>=mana
+		var full: bool = spell=="Healing Waters" and master.arena.life>=master.arena.MAX_LIFE
+		buttons.M1.disabled = not learned or not enough or full
+		costs.M1.text = "%d MP" % mana if learned else "Lv %d" % master.battle.level_for(spell)
+		hue = GOLD if not learned else (STEEL if enough else RED)
+		timers.M1.value = 0 if buttons.M1.disabled else 1
 		if not learned:
-			help.text = "Locked        Mouse 2   Clear"
+			help.text = "%s unlocks at level %d" % [spell,master.battle.level_for(spell)]
+		elif full:
+			help.text = "Already at full health       ·       M2   Clear"
+		elif not enough:
+			help.text = "%s requires %d mana" % [spell,mana]
+		else:
+			help.text = "M1   Cast %s       ·       M2   Clear" % spell
+	costs.M1.add_theme_color_override("font_color",hue)
+	buttons.M1.modulate = Color("a9b0bc") if buttons.M1.disabled else Color.WHITE
 
 func _book(panel: Panel) -> void:
-	_label(panel,"M1   Arcane Bolt or cast prepared pair        M2   Clear        Space   Blink · Lv %d" % master.battle.level_for("Space"),Rect2(308,52,674,32),16,MUTED)
+	_label(panel,"Choose two elements   ·   M1   Cast     M2   Clear     Space   Blink · Lv %d" % master.battle.level_for("Space"),Rect2(308,52,674,32),16,MUTED)
 	rows.clear()
 	if not master.prepared_spell.is_empty():
 		selected = master.prepared_spell

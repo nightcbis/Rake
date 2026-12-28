@@ -3,6 +3,7 @@ const Battle = preload("res://scripts/NecroBattle.gd")
 const Undead = preload("res://scripts/Undead.gd")
 const FX = preload("res://scripts/NecroFX.gd")
 const HUD = preload("res://scripts/NecroHUD.gd")
+const SPEAR_COOLDOWN := 0.2
 const UP := Vector3.UP
 # These are direct actions. Only the Mage owns an element chain.
 const ACTIONS := {
@@ -15,7 +16,7 @@ const BOOK := {
 	"E": ["Corpse Explosion",8,"Burst remains near the cursor. Each blast hits\nenemies within 4 metres."],
 	"R": ["Plague Storm",18,"Send a poisonous cloud toward the cursor.\nInfected enemies spread the plague."],
 	"T": ["Lich Form",0,"For 15 seconds, cast freely, double your army\ncapacity and raise nearby dead automatically."],
-	"M1": ["Bone Spear",0,"Fire a piercing spear through enemies in a line.\nYour basic attack always costs zero mana."],
+	"M1": ["Bone Spear",0,"Fire a piercing spear through enemies in a line.\nFree to cast. 200 ms cooldown."],
 	"M2": ["Blood Drain",9,"Target an enemy to steal one life.\nAim at its head, body or feet."]
 }
 const BRANCHES := ["Lord of Bones", "Blood Ritualist", "Plaguebringer"]
@@ -44,6 +45,7 @@ var lich: Node3D
 var talents: Array[String] = []
 var raised := 0
 var harvested := 0
+var spear_cooldown := 0.0
 var invulnerable_time := 0.0
 var shots: Array[Dictionary] = []
 var fields: Array[Dictionary] = []
@@ -211,6 +213,9 @@ func cast(key: String, aim: Vector3) -> bool:
 	var muzzle: Vector3 = hero.position+UP*1.28+dir*0.36
 	match key:
 		"M1":
+			if spear_cooldown>0:
+				return false
+			spear_cooldown = SPEAR_COOLDOWN
 			var end := start+dir*12.0+UP
 			var seconds := end.distance_to(muzzle)/21.0
 			var visual := effect("Spear", muzzle, end, seconds)
@@ -301,6 +306,9 @@ func _physics_process(dt: float) -> void:
 		return
 	message_time -= dt
 	invulnerable_time -= dt
+	spear_cooldown = move_toward(spear_cooldown,0.0,dt)
+	if is_zero_approx(spear_cooldown):
+		spear_cooldown = 0.0
 	if lich_time > 0:
 		lich.rotation.y = hero.hero_model.rotation.y
 		lich_time -= dt
