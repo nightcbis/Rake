@@ -31,12 +31,15 @@ func _ready() -> void:
 	prompt.add_theme_constant_override("outline_size",7)
 	prompt.add_theme_color_override("font_outline_color",Color("071218"))
 	for i in 3:
-		_button(self,["X   Spells","K   Talents","I   Bag"][i],Rect2(894+115*i,25,109,38),LIGHT,toggle.bind(["Spells","Talents","Bag"][i]),15)
+		_button(self,["X   Spells","K   Talents","I   Bag"][i],_shortcut_rect(i),LIGHT,toggle.bind(["Spells","Talents","Bag"][i]),15)
 	_refresh()
 
 func _process(_delta: float) -> void:
 	if not get_tree().paused:
 		_refresh()
+
+func _ability_name(key: String) -> String:
+	return key+"   ·   "+master.BOOK[key][0]
 
 func _refresh() -> void:
 	var ui = master.ui
@@ -44,12 +47,20 @@ func _refresh() -> void:
 	stats[2].text = "Souls     %d / 100" % master.souls
 	bars[2].value = master.souls
 	notice.text = "Skeletons     %d / %d" % [master.battle.allies.size(),master.capacity()]
-	secondary.text = "MOUSE 2     Blood Drain   ·   %d MP" % (0 if master.lich_time > 0 else master.BOOK["M2"][1])
+	if master.battle.unlocked("M2"):
+		secondary.modulate = Color.WHITE
+		secondary.text = "MOUSE 2     Blood Drain   ·   %d MP" % (0 if master.lich_time > 0 else master.BOOK["M2"][1])
+	else:
+		secondary.modulate = Color("acb3bc")
+		secondary.text = "MOUSE 2     Blood Drain   ·   Lv %d" % master.battle.level_for("M2")
 	prompt.text = master.message if master.message_time > 0 else ""
 	for i in 4:
 		var key := "QERT".substr(i,1)
 		var mana: int = master.BOOK[key][1] if master.lich_time <= 0 else 0
-		if key == "T":
+		if not master.battle.unlocked(key):
+			costs[i].text = "Lv %d" % master.battle.level_for(key)
+			buttons[i].disabled = true
+		elif key == "T":
 			costs[i].text = "%.1f s" % master.lich_time if master.lich_time>0 else ("Ready" if master.souls==100 else "100 souls")
 			buttons[i].disabled = master.souls < 100 or master.lich_time > 0
 		else:
@@ -67,11 +78,12 @@ func _book(panel: Panel) -> void:
 		var hue: Color = HUES[i] if i<4 else HUES[i-4]
 		var badge := _panel(row,Rect2(17,26,62,62),hue.darkened(0.82),hue.darkened(0.4))
 		_label(badge,key,Rect2(0,0,62,62),22,hue,true)
-		_label(row,info[0],Rect2(98,12,270,33),20,LIGHT)
+		_label(row,info[0],Rect2(98,12,270,33),20,LIGHT if master.battle.unlocked(key) else MUTED)
+		_label(row,"Lv %d" % master.battle.level_for(key),Rect2(17,89,62,20),13,GOLD,true)
 		_label(row,cost,Rect2(391,13,129,30),16,GOLD,true)
 		_label(row,info[2],Rect2(98,47,425,55),15,MUTED)
 		i += 1
-	_label(panel,"M1    Left click          M2    Right click",Rect2(34,499,880,33),18,MINT)
+	_label(panel,"M1    Left click          M2    Right click          Space    Mist Form   ·   Lv %d" % master.battle.level_for("Space"),Rect2(34,499,880,33),18,MINT)
 	_label(panel,"Pick up green souls and wound guardians to charge Lich Form. Press K to spend talent points.",Rect2(34,541,1090,28),16,LIGHT)
 
 func _tree(panel: Panel) -> void:

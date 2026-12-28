@@ -12,14 +12,20 @@ const FLASK_ACTIONS := ["flask_1","flask_2"]
 var flasks: Array[Flask] = []
 var equipped := false
 var learned := []
+const Style = preload("res://scripts/MenuStyle.gd")
+const RunSave = preload("res://scripts/RunSave.gd")
 var pause_panel: Control
+var save_button: Button
+var save_status: Label
 
 func _ready():
 	layer = 20
 	process_mode = Node.PROCESS_MODE_ALWAYS
 
 	# One loadout per run. Both the bag and the hotkeys consume these charges.
-	if ui.chosen_class in ["Mage","Necromancer","Rogue"]:
+	if ui.chosen_class=="Warrior":
+		flasks = [Flask.new(Flask.Kind.HEALTH,0.25,5), Flask.new(Flask.Kind.RAGE,0.25,3)]
+	elif ui.chosen_class in ["Mage","Necromancer","Rogue"]:
 		flasks = [Flask.new(Flask.Kind.HEALTH,0.25,5), Flask.new(Flask.Kind.MANA,0.25,3)]
 	else:
 		flasks = [Flask.new(Flask.Kind.HEALTH,2,5,false), Flask.new(Flask.Kind.MANA,40,3,false)]
@@ -33,21 +39,42 @@ func _ready():
 	skill_tree_panel = create_panel("Skill Tree", 560, 440, Vector2(360, 140))
 	skill_tree_panel.visible = false
 	add_child(skill_tree_panel)
-	pause_panel = create_panel("Pause Menu", 420, 260, Vector2(430, 220))
-	pause_panel.visible = false
-	add_child(pause_panel)
-	var restart = Button.new()
-	restart.text = "Restart Game"
-	restart.position = Vector2(80, 90)
-	restart.size = Vector2(260, 50)
-	restart.pressed.connect(func(): get_tree().reload_current_scene())
-	pause_panel.add_child(restart)
-	var change = Button.new()
-	change.text = "Change Character"
-	change.position = Vector2(80, 155)
-	change.size = Vector2(260, 50)
-	change.pressed.connect(func(): get_tree().reload_current_scene())
-	pause_panel.add_child(change)
+	_build_pause()
+
+func _build_pause() -> void:
+	pause_panel = ColorRect.new()
+	pause_panel.name = "PauseMenu"
+	pause_panel.color = Color("030910a8")
+	Style.place(self,pause_panel,Rect2(0,0,1280,720))
+	pause_panel.hide()
+	var frame := Panel.new()
+	frame.add_theme_stylebox_override("panel",Style.box(Style.INK,Color("947c50"),10))
+	Style.place(pause_panel,frame,Rect2(422,142,436,436))
+	Style.label(frame,"Paused",Rect2(0,24,436,60),37,Style.IVORY,true)
+	Style.ornament(frame,Vector2(218,97),250)
+	save_button = Style.button(frame,"Save Game",Rect2(50,129,336,56),_save_game,true)
+	Style.button(frame,"Main Menu",Rect2(50,197,336,56),_main_menu)
+	Style.button(frame,"Exit Game",Rect2(50,265,336,56),get_tree().quit)
+	save_status = Style.label(frame,"",Rect2(8,332,420,39),15,Style.SILVER)
+	Style.button(frame,"Esc   ·   Close",Rect2(137,379,162,36),_close_pause).add_theme_font_size_override("font_size",15)
+
+func _close_pause() -> void:
+	var active = arena.active_controller()
+	if active:
+		active.hud.close()
+	else:
+		close_all_panels()
+
+func _save_game() -> void:
+	if not pause_panel.visible or save_button.disabled:
+		return
+	var result := RunSave.write_run(ui)
+	save_status.text = "Game saved" if result==OK else "Save failed. Your previous save is unchanged."
+	save_status.add_theme_color_override("font_color",Color("8ce5b5") if result==OK else Color("ffaa96"))
+
+func _main_menu() -> void:
+	if get_tree().reload_current_scene()!=OK:
+		save_status.text = "Unable to open the main menu."
 
 func _input(event):
 	var active = arena.active_controller()
@@ -60,19 +87,27 @@ func _input(event):
 					return
 			active.hud.handle_menu(event)
 		return
-	if arena.won or arena.life <= 0:
-		return
 	if event is InputEventKey and event.pressed and not event.echo:
+		if event.keycode==KEY_ESCAPE:
+			if get_tree().paused:
+				close_all_panels()
+			else:
+				toggle_pause_menu()
+			get_viewport().set_input_as_handled()
+			return
+		if arena.won or arena.life <= 0 or pause_panel.visible:
+			return
 		match event.keycode:
 			KEY_I:
 				toggle_inventory()
 			KEY_K:
 				toggle_skill_tree()
-			KEY_ESCAPE:
-				toggle_pause_menu()
 
 func toggle_pause_menu():
 	pause_panel.visible = not pause_panel.visible
+	save_button.disabled = arena.life<=0 or arena.won
+	save_status.add_theme_color_override("font_color",Style.SILVER)
+	save_status.text = "This run has ended" if save_button.disabled else ("Saving replaces your previous save" if FileAccess.file_exists(RunSave.slot) else "Save your run before leaving")
 	get_tree().paused = pause_panel.visible
 	inventory_panel.visible = false
 	skill_tree_panel.visible = false

@@ -13,6 +13,7 @@ var help: Label
 var status: Label
 var notice: Label
 var last_chain := "!"
+var last_level := 0
 var selected := "Fireball"
 var detail: Control
 var rows := {}
@@ -42,18 +43,31 @@ func _ready() -> void:
 	summary = _label(dock,"",Rect2(739,36,284,37),23,LIGHT)
 	cost = _label(dock,"",Rect2(1011,42,154,29),16,MUTED,true)
 	help = _label(dock,"",Rect2(740,79,428,27),15,MUTED)
-	status = _label(self,"",Rect2(32,87,582,28),16,GOLD)
+	status = _label(self,"",Rect2(32,87,850,28),16,GOLD)
 	notice = _label(self,"",Rect2(315,530,650,40),18,LIGHT,true)
 	for label in [status,notice]:
 		label.add_theme_constant_override("outline_size",6)
 		label.add_theme_color_override("font_outline_color",Color("08151a"))
 	for i in 3:
-		_button(self,["X   Spells","K   Talents","I   Bag"][i],Rect2(894+115*i,25,109,38),LIGHT,toggle.bind(["Spells","Talents","Bag"][i]),15)
+		_button(self,["X   Spells","K   Talents","I   Bag"][i],_shortcut_rect(i),LIGHT,toggle.bind(["Spells","Talents","Bag"][i]),15)
 	_refresh()
 
 func _process(_delta: float) -> void:
 	if not get_tree().paused:
 		_refresh()
+
+func _ability_name(key: String) -> String:
+	return Catalog.SPELLS[key]["keys"][0]+"   ·   "+key
+
+func _usable_rune(key: String, chain: String) -> bool:
+	if chain.length()==1:
+		return master.unlocked(Catalog.for_chain(chain+key))
+	for spell in Catalog.SPELLS:
+		if master.unlocked(spell):
+			for pair in Catalog.SPELLS[spell]["keys"]:
+				if pair.begins_with(key):
+					return true
+	return false
 
 func _refresh() -> void:
 	var ui = master.ui
@@ -62,22 +76,28 @@ func _refresh() -> void:
 	if master.blocks > 0 and is_instance_valid(master.ward):
 		var seconds := ceili(master.ward.lifetime-master.ward.age)
 		status.text = "Earth Shield    •    %d s    •    %d hit%s left" % [seconds,master.blocks,"s" if master.blocks>1 else ""]
+	if master.fire_time()>0:
+		if not status.text.is_empty():
+			status.text += "     |     "
+		status.text += "Fire Shield    •    %d s    •    −50%% damage" % ceili(master.fire_time())
 	notice.text = master.message if master.message_time>0 else ""
 	var chain: String = master.chain
-	if chain != last_chain:
+	if chain != last_chain or master.battle.level != last_level:
+		last_level = master.battle.level
 		last_chain = chain
 		for i in 4:
 			var key := Catalog.KEYS.substr(i,1)
 			var hue: Color = Catalog.COLORS[i]
 			var active := key in chain
+			slots[i].modulate = Color.WHITE if active or _usable_rune(key,chain) else Color("838c99")
 			var bg := hue.darkened(0.73) if active else Color("1d2b33")
 			slots[i].add_theme_stylebox_override("normal",_style(bg,hue if active else hue.darkened(0.6)))
 			slot_order[i].text = ("1·2" if chain==key+key else str(chain.find(key)+1)) if active else ""
 	cost.text = ""
 	if chain.is_empty():
-		recipe.text = "ELEMENTS"
-		summary.text = "Choose two elements"
-		help.text = "Use Q, E, R or T in order"
+		recipe.text = "MOUSE 1     ·     FREE"
+		summary.text = "Arcane Bolt"
+		help.text = "Q → Q   Fireball       X   All spell recipes"
 	elif master.prepared_spell.is_empty():
 		recipe.text = chain + "    →    ?"
 		summary.text = "Choose the second"
@@ -88,25 +108,27 @@ func _refresh() -> void:
 		help.text = "Mouse 1   Cast        Mouse 2   Clear"
 		var data: Dictionary = Catalog.SPELLS[master.prepared_spell]
 		var learned: bool = master.unlocked(master.prepared_spell)
-		cost.text = "%d MP" % data.mana if learned else "Locked"
+		cost.text = "%d MP" % data.mana if learned else "Level %d" % master.battle.level_for(master.prepared_spell)
 		cost.add_theme_color_override("font_color",MINT if learned and ui.mana>=data.mana else Color("ff9c89"))
 		if not learned:
-			help.text = "K   Learn %s II        Mouse 2   Clear" % Catalog.ELEMENTS[data.element]
+			help.text = "Locked        Mouse 2   Clear"
 
 func _book(panel: Panel) -> void:
-	_label(panel,"Enter two keys in order. Left click casts. Right click clears. No cooldown.",Rect2(308,52,674,32),16,MUTED)
+	_label(panel,"M1   Arcane Bolt or cast prepared pair        M2   Clear        Space   Blink · Lv %d" % master.battle.level_for("Space"),Rect2(308,52,674,32),16,MUTED)
 	rows.clear()
 	if not master.prepared_spell.is_empty():
 		selected = master.prepared_spell
 	var i := 0
-	for spell in Catalog.SPELLS:
+	for spell in Catalog.UNLOCKS:
+		if spell=="Space":
+			continue
 		var data: Dictionary = Catalog.SPELLS[spell]
 		var hue: Color = Catalog.COLORS[data.element]
-		var b := _button(panel,"",Rect2(30,102+i*43,330,40),hue,_select.bind(panel,spell))
+		var b := _button(panel,"",Rect2(30,102+i*39.5,330,37),hue,_select.bind(panel,spell))
 		rows[spell] = b
-		_glyph(b,data.element,8,4,32)
-		_label(b,spell,Rect2(52,0,181,40),16,LIGHT if master.unlocked(spell) else MUTED)
-		_label(b,data["keys"][0] if master.unlocked(spell) else "Locked",Rect2(240,0,83,40),14,hue,true)
+		_glyph(b,data.element,8,3,30)
+		_label(b,spell,Rect2(52,0,181,37),16,LIGHT if master.unlocked(spell) else MUTED)
+		_label(b,data["keys"][0] if master.unlocked(spell) else "Lv %d" % master.battle.level_for(spell),Rect2(240,0,83,37),14,hue,true)
 		i += 1
 	_select(panel,selected)
 
@@ -136,10 +158,10 @@ func _select(panel: Panel, spell: String) -> void:
 	_label(detail,"     /     ".join(recipes),Rect2(24,55,383,30),18,LIGHT)
 	var unlock := "Available"
 	if not master.unlocked(spell):
-		unlock = "Requires %s II  ·  K" % Catalog.ELEMENTS[info.element]
-	elif spell in Catalog.MASTERY:
+		unlock = "Unlocks at level %d" % master.battle.level_for(spell)
+	elif spell in Catalog.MASTERY and master.levels[info.element]==2:
 		unlock = "Mastered"
-	elif master.levels[info.element]>0:
+	elif spell not in Catalog.MASTERY and master.levels[info.element]>0:
 		unlock = "%s I active" % Catalog.ELEMENTS[info.element]
 	_label(detail,unlock,Rect2(456,54,252,31),15,MINT if master.unlocked(spell) else GOLD,true)
 	var canvas := _panel(detail,Rect2(23,98,352,208),Color("09141d"),hue.darkened(0.61))
@@ -167,13 +189,16 @@ func _attributes(spell: String, data: Dictionary) -> Array:
 		result.append(["Life restored","+%d" % data.heal])
 	if data.has("blocks"):
 		result.append(["Protection","%d hit%s" % [data.blocks,"s" if data.blocks>1 else ""]])
+	if data.has("reduction"):
+		result.append(["Damage taken","−%d%%" % (data.reduction*100)])
+		result.append(["Time lost per hit","%d s" % data.hit_penalty])
 	if data.has("stun"):
 		result.append(["Stun",str(data.stun)+" s per hit"])
 	if data.has("push"):
 		result.append(["Push",str(data.push)+" m"])
 	if data.has("interval"):
 		result.append(["Pulse interval",str(data.interval)+" s"])
-	elif spell in ["Earth Shield","Stone Wall","Wind Gust","Tidal Wave"]:
+	elif spell in ["Earth Shield","Fire Shield","Stone Wall","Wind Gust","Tidal Wave"]:
 		result.append(["Duration",str(FX.LIFETIMES[spell])+" s"])
 	elif data.has("delay"):
 		result.append(["Impact","After "+str(data.delay)+" s"])
@@ -199,12 +224,12 @@ func _tree(panel: Panel) -> void:
 			if owned:
 				b.add_theme_stylebox_override("disabled",_style(Color("1d3935"),MINT))
 			_label(b,title+(" I" if tier==0 else " II")+("   ✓" if owned else ""),Rect2(2,12,255,36),19,hue,true)
-			var line: String = Catalog.BENEFITS[branch] if tier==0 else "Learn %s\n%s" % [ability," → ".join(Catalog.SPELLS[ability]["keys"][0].split(""))]
+			var line: String = Catalog.BENEFITS[branch] if tier==0 else "+%d damage per hit\n%s  ·  Lv %d" % [Catalog.MASTERY_DAMAGE[branch],ability,master.battle.level_for(ability)]
 			var text := _label(b,"",Rect2(13,50,233,73),16,LIGHT,true)
 			text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 			text.size = Vector2(233,73)
 			text.text = line
-	_label(panel,"Learn the first talent in a column to unlock its second. Press X to preview every spell.",Rect2(27,530,1080,37),16,MUTED,true)
+	_label(panel,"Level up to unlock spells. Talents improve them. Press X to preview every spell.",Rect2(27,530,1080,37),16,MUTED,true)
 
 func _learn(branch: int) -> void:
 	master.learn(branch)

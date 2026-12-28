@@ -1,5 +1,11 @@
 extends CanvasLayer
 
+const RunSave = preload("res://scripts/RunSave.gd")
+const Minimap = preload("res://scripts/Minimap.gd")
+var minimap: Minimap
+var menu: Control
+var panels
+
 var chosen_class = ""
 var max_mana = 0
 var mana = 0
@@ -11,54 +17,25 @@ func _ready():
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	get_tree().paused = true
 
-	# Create dark background
-	var bg = ColorRect.new()
-	bg.color = Color("101523f5")
-	bg.size = Vector2(1280, 720)
-	bg.position = Vector2.ZERO
-	add_child(bg)
-
-	# Create centered gold title
-	var title = Label.new()
-	title.text = "RAKE"
-	title.add_theme_color_override("font_color", Color(1, 0.8, 0))
-	title.add_theme_font_size_override("font_size", 64)
-	title.position = Vector2(0, 164)
-	title.size.x = 1280
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	add_child(title)
-
-	# Create class selection buttons
-	var button_size = Vector2(200, 50)
-	var button_spacing = 30
-	var start_x = (1280 - (5 * button_size.x + 4 * button_spacing)) / 2
-	var start_y = 300
-
-	var classes = ["Mage", "Necromancer", "Rogue", "Warrior", "Druid"]
-	var mana_values = [100, 80, 60, 120, 90]
-	var regen_values = [0.2, 0.15, 0.1, 0.12, 0.18]
-
-	for i in range(classes.size()):
-		var button = Button.new()
-		button.text = classes[i] + "\n%d MP" % mana_values[i]
-		button.size = button_size
-		button.position = Vector2(start_x + i * (button_size.x + button_spacing), start_y)
-		button.pressed.connect(choose.bind(classes[i], mana_values[i], regen_values[i]))
-		add_child(button)
-
-	# Create HUD (initially hidden)
 	create_hud()
+	var arena = get_parent()
+	if not arena.resume.is_empty():
+		choose(arena.resume.hero)
+		RunSave.restore(self,arena.resume)
+	else:
+		menu = load("res://scripts/MainMenu.gd").new()
+		add_child(menu)
 
-func choose(choice, class_mana, class_regen):
+func choose(choice: String) -> void:
+	if not chosen_class.is_empty() or not RunSave.CLASSES.has(choice):
+		return
 	chosen_class = choice
-	max_mana = class_mana
+	max_mana = RunSave.CLASSES[choice][0]
 	mana = max_mana
-	mana_regen = class_regen
-
-	# Remove menu elements
-	for child in get_children():
-		if child is Button or child is Label or child is ColorRect:
-			child.queue_free()
+	mana_regen = RunSave.CLASSES[choice][1]
+	if menu:
+		menu.leave()
+		menu.queue_free()
 
 	# Show HUD
 	var hud = get_node_or_null("HUD")
@@ -68,7 +45,7 @@ func choose(choice, class_mana, class_regen):
 	get_tree().paused = false
 	get_parent().player.strike.connect(_on_strike)
 	get_parent().player.equip_class(choice)
-	var panels = load("res://scripts/Panels.gd").new()
+	panels = load("res://scripts/Panels.gd").new()
 	add_child(panels)
 	
 	# Load class-specific script after Panels
@@ -78,13 +55,16 @@ func choose(choice, class_mana, class_regen):
 		mage.name = "Mage"
 		mage.panels = panels
 		add_child(mage)
-	elif choice in ["Necromancer","Rogue"]:
+	elif choice in ["Necromancer","Rogue","Warrior"]:
 		$HUD.hide()
 		var controller = load("res://scripts/%s.gd" % choice).new()
 		controller.name = choice
 		controller.ui = self
 		controller.panels = panels
 		get_parent().add_child(controller)
+
+	minimap = Minimap.new()
+	add_child(minimap)
 
 func _on_strike():
 	mana = maxf(0, mana - 10)
@@ -97,7 +77,7 @@ func create_hud():
 	add_child(hud)
 
 	# Create life panel
-	var life_panel = create_panel(Color(0.8, 0.2, 0.2), "Life", 100)
+	var life_panel = create_panel(Color(0.8, 0.2, 0.2), "Life", get_parent().MAX_LIFE)
 	life_panel.position = Vector2(438, 630)
 	life_panel.name = "LifePanel"
 	hud.add_child(life_panel)
@@ -158,7 +138,7 @@ func create_panel(color, label_text, max_value):
 	panel.add_child(value_label)
 
 	if label_text == "Life":
-		value_label.text = str(get_parent().life / 5)
+		value_label.text = "%d/%d" % [get_parent().life,max_value]
 	elif label_text == "Mana":
 		value_label.text = str(mana) + "/" + str(max_mana)
 
@@ -170,5 +150,5 @@ func _process(delta):
 
 	mana = minf(max_mana, mana + mana_regen * 30 * delta)
 	$HUD/ManaPanel/ValueLabel.text = "%d/%d" % [int(mana), max_mana]
-	$HUD/LifePanel/ValueLabel.text = "%d/5" % get_parent().life
+	$HUD/LifePanel/ValueLabel.text = "%d/%d" % [get_parent().life,get_parent().MAX_LIFE]
 	$HUD/XPBar.value = get_parent().cleared

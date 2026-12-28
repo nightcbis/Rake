@@ -35,12 +35,18 @@ func _on_kill(unit: Fighter, p: Vector3) -> void:
 			hurt(other, 2)
 
 func _drop(p: Vector3, amount: int) -> void:
+	_make_corpse(p)
+	_make_soul(p,amount)
+
+func _make_corpse(p: Vector3) -> void:
 	var bones := Undead.joint(self, flat(p))
 	corpses.append(bones)
 	Undead.skull(bones, UP*0.21).rotation = Vector3(-0.74,0.38,0.12)
 	for i in 4:
 		var bone := Vector3(cos(i*2.1),0,sin(i*2.1))*0.48
 		Undead.rod(bones, bone+UP*0.11, -bone*0.7+UP*0.09, 0.078, Undead.IVORY)
+
+func _make_soul(p: Vector3, amount: int) -> void:
 	var orb := Undead.joint(self, flat(p)+UP*0.48)
 	Undead.piece(orb, Vector3.ZERO, Vector3(0.21,0.33,0.21), Undead.MINT, "round", 4.5)
 	var light := OmniLight3D.new()

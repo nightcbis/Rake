@@ -49,7 +49,7 @@ func mouse(button: MouseButton, point: Vector2) -> void:
 
 func reset_targets() -> void:
 	hero.position = origin
-	world.life = 5
+	world.life = world.MAX_LIFE
 	world.enemy_life = 40
 	rogue.ui.mana = 60
 	for unit in rogue.battle.enemies:
@@ -75,7 +75,7 @@ func test_controls() -> void:
 	rogue.ui.mana = 0
 	await key(KEY_1)
 	await key(KEY_2)
-	check(world.life==2.25 and rogue.ui.mana==15,"Flasks did not restore 25%")
+	check(world.life==26 and rogue.ui.mana==15,"Flasks did not restore 25%")
 	check(hud.flask_counts[0].text=="4" and hud.flask_counts[1].text=="2","Stale flask counts")
 	await key(KEY_I)
 	check(paused and rogue.panels.inventory_panel.visible,"Bag missing")
@@ -182,7 +182,7 @@ func test_dash() -> void:
 	await frames(19)
 	check(hero.is_on_floor() and hero.travel_time==0 and hero.position.z<origin.z-3.9,"Dash range or grounding")
 	check(boss.hp==36 and a.hp==26 and b.hp==30,"Dash failed to hit passed enemies once each")
-	check(world.life==5 and rogue.ui.mana==60,"Dash charged health or mana")
+	check(world.life==world.MAX_LIFE and rogue.ui.mana==60,"Dash charged health or mana")
 	var landed: Vector3 = hero.position
 	await key(KEY_SPACE)
 	await frames(18)
@@ -228,7 +228,7 @@ func test_talents() -> void:
 	await key(KEY_T)
 	check(not world.guarding and boss.hp==0 and rogue.battle.boss==null,"Execution failed to finish a wounded guardian")
 	rogue.take_hit()
-	check(world.life==4,"Rogue incoming damage")
+	check(world.life==world.MAX_LIFE-1,"Rogue incoming damage")
 	world.life = 0
 	world._refresh()
 	await key(KEY_Q)
@@ -248,10 +248,12 @@ func run() -> void:
 	hero = world.player
 	origin = hero.position
 	rogue = world.rogue
+	rogue.battle.level = rogue.battle.unlocks.size()
 	rogue.ui.mana_regen = 0
 	boss = rogue.battle.boss
 	a = rogue.battle.enemies[-1]
 	b = rogue.battle.enemies[-2]
+	check(world.life==100 and world.MAX_LIFE==100 and rogue.hud.bars[0].max_value==100,"Rogue base health")
 	await test_controls()
 	await test_attacks()
 	await test_dash()

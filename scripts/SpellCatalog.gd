@@ -4,6 +4,9 @@ extends RefCounted
 const ELEMENTS := ["Fire","Earth","Water","Wind"]
 const COLORS := [Color("ff976d"), Color("e6c27b"), Color("72d3ff"), Color("cab1ff")]
 const KEYS := "QERT"
+# Alternate recipes share their spell's level. Space is Blink.
+const UNLOCKS := ["Fireball","Fire Shield","Space","Healing Waters","Fire Blast",
+	"Wind Gust","Earth Shield","Water Stream","Stone Wall","Inferno","Cataclysm","Tidal Wave","Tempest"]
 const SPELLS := {
 	"Fire Blast": {
 		"keys":["QR"], "element":0, "mana":15, "damage":15, "range":6.0,
@@ -12,10 +15,16 @@ const SPELLS := {
 		"tip":"Aim down a tunnel to catch a group. The cone widens as it travels."
 	},
 	"Fireball": {
-		"keys":["QQ","EQ"], "element":0, "mana":20, "damage":25, "range":10.0, "radius":3.2,
+		"keys":["QQ"], "element":0, "mana":20, "damage":25, "range":10.0, "radius":3.2,
 		"shape":"Blast radius", "clip":"Strike", "speed":0.65,
 		"summary":"Launch a blazing orb. It explodes at the aimed point after 0.30–0.57 seconds of flight.",
 		"tip":"Lead moving enemies. The blast hits every foe within reach of the impact."
+	},
+	"Fire Shield": {
+		"keys":["EQ"], "element":0, "mana":20, "damage":0, "range":0.0, "reduction":0.5, "hit_penalty":3.0,
+		"shape":"Self ward", "clip":"Guard", "speed":0.78,
+		"summary":"Wrap yourself in flame for 60 seconds. Incoming hits deal half damage.",
+		"tip":"Each hit removes 3 seconds from the timer. Cast again to refresh the shield."
 	},
 	"Inferno": {
 		"keys":["QT"], "element":0, "mana":30, "damage":9, "range":9.0, "radius":2.8,
@@ -73,6 +82,7 @@ const SPELLS := {
 	}
 }
 const MASTERY := ["Inferno","Cataclysm","Tidal Wave","Tempest"]
+const MASTERY_DAMAGE := [2,6,5,3]
 const BENEFITS := ["+5 damage to Fire Blast and Fireball", "Earth Shield blocks an extra hit", "Water Stream deals 5 more damage", "Wind Gust stuns for 1 more second"]
 
 static func for_chain(keys: String) -> String:
@@ -90,4 +100,6 @@ static func stats(spell: String, levels: Array[int]) -> Dictionary:
 			"Fire Blast","Fireball","Water Stream": data.damage += 5
 			"Earth Shield": data.blocks += 1
 			"Wind Gust": data.stun += 1.0
+	if levels[data.element] >= 2 and spell in MASTERY:
+		data.damage += MASTERY_DAMAGE[data.element]
 	return data

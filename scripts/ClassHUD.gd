@@ -2,7 +2,7 @@ extends CanvasLayer
 
 const Flask = preload("res://scripts/Flask.gd")
 const FlaskIcon = preload("res://scripts/FlaskIcon.gd")
-const RESOURCE_COLORS := [Color("ff8396"),Color("78c9ff")]
+const RESOURCE_COLORS := [Color("ff8396"),Color("78c9ff"),Color("ffab54")]
 const GOLD := Color("efd293")
 const MINT := Color("86f3be")
 const LIGHT := Color("f5efdf")
@@ -18,6 +18,12 @@ var stats: Array[Label] = []
 var flask_buttons: Array[Button] = []
 var flask_counts: Array[Label] = []
 var travel: Panel
+var xp_bar: ProgressBar
+var xp_label: Label
+var unlock_hint: Label
+var shown_level := 1
+var unlock_time := 0.0
+var hint_level := 0
 var travel_status: Label
 var travel_bar: ProgressBar
 var school := ""
@@ -54,6 +60,9 @@ func _label(parent: Node, text: String, rect: Rect2, size := 16, color := LIGHT,
 	_place(parent,label,rect)
 	return label
 
+func _shortcut_rect(index: int) -> Rect2:
+	return Rect2(694+115*index,18,109,38)
+
 func _button(parent: Node, text: String, rect: Rect2, color: Color, pressed: Callable, size := 16) -> Button:
 	var b := Button.new()
 	b.text = text
@@ -78,11 +87,11 @@ func _meter(x: int, y: int, width: int, tint: Color) -> void:
 	_place(dock,bar,Rect2(x,y+24,width,8))
 	bars.append(bar)
 
-func _resources() -> void:
+func _build_space() -> void:
 	travel = _panel(self,Rect2(48,526,232,46))
 	travel.tooltip_text = "Press Space to travel up to %d m. Use WASD or aim with the mouse. Recharges in %d seconds." % [master.hero.TRAVEL_RANGE,master.hero.TRAVEL_COOLDOWN]
 	_label(travel,"SPACE",Rect2(12,2,63,38),14,GOLD)
-	_label(travel,master.hero.travel_name,Rect2(78,2,91,38),16,LIGHT)
+	_label(travel,"Shield" if master.arena.warrior else master.hero.travel_name,Rect2(78,2,91,38),16,LIGHT)
 	travel_status = _label(travel,"",Rect2(167,2,57,38),14,MINT,true)
 	travel_bar = ProgressBar.new()
 	travel_bar.show_percentage = false
@@ -91,6 +100,68 @@ func _resources() -> void:
 	travel_bar.add_theme_stylebox_override("background",_style(Color("0b121a"),Color("0b121a"),2))
 	travel_bar.add_theme_stylebox_override("fill",_style(MINT,MINT,2))
 	_place(travel,travel_bar,Rect2(12,37,208,3))
+
+func _build_xp() -> void:
+	var trim := GOLD
+	var fill := Color("327f79")
+	match school:
+		"ROGUE": fill = Color("97413b")
+		"WARRIOR": fill = Color("315984")
+		"NECROMANCER": fill = Color("337054")
+	var frame := _panel(self,Rect2(872,526,360,46),PANEL,trim.darkened(0.35))
+	xp_bar = ProgressBar.new()
+	xp_bar.name = "XPBar"
+	xp_bar.show_percentage = false
+	xp_bar.max_value = master.battle.xp_per_level
+	xp_bar.tooltip_text = "Defeat an enemy for %d XP or a guardian for %d XP." % [master.battle.ENEMY_XP,master.battle.GUARDIAN_XP]
+	xp_bar.add_theme_stylebox_override("background",_style(Color("0b121a"),EDGE,4))
+	xp_bar.add_theme_stylebox_override("fill",_style(fill,fill.lightened(0.24),4))
+	_place(frame,xp_bar,Rect2(7,7,346,32))
+	xp_label = _label(xp_bar,"",Rect2(0,0,346,32),15,LIGHT,true)
+	xp_label.add_theme_constant_override("outline_size",4)
+	xp_label.add_theme_color_override("font_outline_color",Color("081118"))
+
+	unlock_hint = _label(self,"",Rect2(872,491,360,33),16,GOLD,true)
+	unlock_hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	unlock_hint.add_theme_constant_override("outline_size",6)
+	unlock_hint.add_theme_color_override("font_outline_color",Color("081118"))
+
+func _ability_name(key: String) -> String:
+	return key
+
+func _unlock_text(key: String) -> String:
+	if key == "Space":
+		return "Space   ·   "+("Shield Block" if master.arena.warrior else master.hero.travel_name)
+	return _ability_name(key)
+
+func _refresh_progress() -> void:
+	var battle = master.battle
+	var full: bool = battle.level >= battle.unlocks.size()
+	xp_bar.value = battle.xp_per_level if full else battle.xp
+	xp_label.text = "Level %d         •         " % battle.level + ("MAX" if full else "%d / %d XP" % [battle.xp,battle.xp_per_level])
+	# Queue announcements so a group kill cannot hide an intervening unlock.
+	if unlock_time > 0:
+		unlock_time -= get_process_delta_time()
+		if unlock_time > 0:
+			return
+	elif hint_level == battle.level:
+		return
+	hint_level = battle.level
+	if shown_level < battle.level:
+		var ability := _unlock_text(battle.unlocks[shown_level])
+		shown_level += 1
+		unlock_hint.text = "Unlocked   ·   "+ability
+		unlock_hint.add_theme_color_override("font_color",MINT)
+		unlock_time = 2.4
+	elif not full:
+		unlock_hint.text = "Lv %d   ·   %s" % [battle.level+1,_unlock_text(battle.unlocks[battle.level])]
+		unlock_hint.add_theme_color_override("font_color",GOLD)
+	else:
+		unlock_hint.text = "All abilities unlocked"
+
+func _resources() -> void:
+	_build_space()
+	_build_xp()
 	for i in 2:
 		var flask: Flask = master.panels.flasks[i]
 		var hue: Color = RESOURCE_COLORS[flask.kind]
@@ -102,19 +173,29 @@ func _resources() -> void:
 		bottle.tint = hue
 		_place(b,bottle,Rect2(19,5,34,34))
 		flask_counts.append(_label(b,"",Rect2(48,0,25,45),15,LIGHT,true))
-		_meter(99,17+53*i,119,RESOURCE_COLORS[i])
+		_meter(99,17+53*i,119,hue)
 		bars[i].step = 0.01
 
-func _refresh_resources() -> void:
+func _refresh_space() -> void:
 	var remaining: float = master.hero.travel_cooldown
 	travel_bar.value = travel_bar.max_value-remaining
 	travel_status.text = "Ready" if remaining<=0 else "%.1f s" % (ceilf(remaining*10)/10.0)
+
+func _refresh_resources() -> void:
+	_refresh_progress()
+	if master.battle.unlocked("Space"):
+		travel.modulate = Color.WHITE
+		_refresh_space()
+	else:
+		travel.modulate = Color("acb3bc")
+		travel_bar.value = 0
+		travel_status.text = "Lv %d" % master.battle.level_for("Space")
 	var arena = master.arena
 	var ui = master.ui
-	var values := [arena.life,int(ui.mana)]
-	var caps := [arena.MAX_LIFE,ui.max_mana]
+	var values := [arena.life,master.rage if arena.warrior else int(ui.mana)]
+	var caps := [arena.MAX_LIFE,master.MAX_RAGE if arena.warrior else ui.max_mana]
 	for i in 2:
-		stats[i].text = "%s   %s / %d" % [["Life","Mana"][i],String.num(values[i],2).trim_suffix(".0"),caps[i]]
+		stats[i].text = "%s   %s / %d" % [["Life","Rage" if arena.warrior else "Mana"][i],String.num(values[i],2).trim_suffix(".0"),caps[i]]
 		bars[i].max_value = caps[i]
 		bars[i].value = values[i]
 		var flask: Flask = master.panels.flasks[i]

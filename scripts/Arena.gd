@@ -3,13 +3,14 @@ extends Node3D
 @onready var player := $Player as CharacterBody3D
 @onready var foe := $Revenant as Node3D
 @onready var anim := foe.find_child("AnimationPlayer", true, false) as AnimationPlayer
-const MAX_LIFE := 5.0
+const MAX_LIFE := 100.0
 var life := MAX_LIFE
 var enemy_life := 4
 var guardian_max_life := 4
 var necromancer
 var mage
 var rogue
+var warrior
 var hints: Array[Label] = []
 var timer := 1.8
 var status: Label
@@ -18,8 +19,20 @@ var pulse: MeshInstance3D
 var enemy_bar: ProgressBar
 var floating_labels: Array[Dictionary] = []
 var extra_mobs: Array[Node3D] = []
+var resume: Dictionary = {}
+
+func _enter_tree() -> void:
+	# Set the random layout before Court builds its meshes and collisions.
+	if get_tree().has_meta("rake_resume"):
+		resume = get_tree().get_meta("rake_resume")
+		get_tree().remove_meta("rake_resume")
+		$Court.map_id = resume.map_id
+		$Court.map_seed = resume.map_seed
+		$Court.layout_state = resume.layout_state
 
 func active_controller():
+	if warrior:
+		return warrior
 	if rogue:
 		return rogue
 	return mage if mage else necromancer
@@ -44,7 +57,7 @@ func _ready() -> void:
 	player.position = $Court.spawn_points[0]
 	foe.position = $Court.spawn_points[1]
 	$Camera3D.position = player.position + Vector3(0,9,10)
-	for i in range(3):
+	for i in range(3 if resume.is_empty() or resume.hero=="Druid" else 0):
 		var mob := foe.duplicate() as Node3D
 		add_child(mob)
 		mob.position = $Court.spawn_points[i+2]
@@ -76,7 +89,10 @@ func _ready() -> void:
 	result.size.x = 1280
 	result.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_refresh()
-	add_child(load("res://scripts/GameUI.gd").new())
+	var ui = load("res://scripts/GameUI.gd").new()
+	ui.name = "GameUI"
+	add_child(ui)
+	resume = {}
 
 var heading: Label
 var cleared := 0
@@ -133,9 +149,9 @@ func hit_guardian(damage: int, hp_loss := -1) -> void:
 		intro = false
 	_refresh()
 
-func _show_damage(body: Node3D, amount: int, color: Color) -> void:
+func _show_damage(body: Node3D, amount: float, color: Color) -> void:
 	var label := label_at(Vector2.ZERO, 24, color)
-	label.text = str(amount)
+	label.text = String.num(amount,2).trim_suffix(".0")
 	# Separate consecutive hits from pulsing spells on the same enemy.
 	for entry in floating_labels:
 		if entry.body == body:
@@ -143,9 +159,6 @@ func _show_damage(body: Node3D, amount: int, color: Color) -> void:
 	floating_labels.append({"label": label, "body": body, "time": 2.0, "lift": 0.0})
 
 func _physics_process(delta: float) -> void:
-	if Input.is_action_just_pressed("restart"):
-		get_tree().reload_current_scene()
-		return
 	if life <= 0 or won:
 		return
 	$Camera3D.position = Vector3(player.position.x, 9, player.position.z+10)

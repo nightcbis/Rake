@@ -3,7 +3,7 @@ extends SceneTree
 const Effect = preload("res://scripts/SpellEffects.gd")
 const Catalog = preload("res://scripts/SpellCatalog.gd")
 const BASE_DAMAGE := {
-	"Fire Blast":15, "Fireball":25, "Inferno":45,
+	"Fire Blast":15, "Fireball":25, "Fire Shield":0, "Inferno":45,
 	"Earth Shield":0, "Stone Wall":0, "Cataclysm":24,
 	"Healing Waters":0, "Water Stream":8, "Tidal Wave":20, "Wind Gust":5, "Tempest":33
 }
@@ -51,7 +51,7 @@ func cast(keys: String, point: Vector3) -> void:
 func reset_target() -> void:
 	world.player.position = start
 	world.foe.position = target
-	world.life = 3
+	world.life = world.MAX_LIFE-2
 	world.enemy_life = 100
 	boss.hp = 100
 	boss.stun = 0
@@ -72,6 +72,7 @@ func run() -> void:
 			break
 	await frames(3)
 	mage = world.mage
+	mage.battle.level = mage.battle.unlocks.size()
 	boss = mage.battle.boss
 	start = world.player.position
 	target = start.slide(Vector3.UP)+Vector3.FORWARD*4.2
@@ -88,7 +89,7 @@ func run() -> void:
 		await cast(letter,target)
 		check(mage.chain==letter and mage.prepared_spell.is_empty(), "Single key armed a spell: "+letter)
 		check(mage.hud.cost.text.is_empty() and not mage.hud.help.text.contains("Cast"), "Single key showed cast prompt")
-		check(mage.ui.mana==100 and world.life==3 and boss.hp==100 and mage.blocks==0, "Single key changed combat: "+letter)
+		check(mage.ui.mana==100 and world.life==world.MAX_LIFE-2 and boss.hp==100 and mage.blocks==0, "Single key changed combat: "+letter)
 		check(mage.casts.is_empty() and world.get_child_count()==old_size, "Single key spawned effects: "+letter)
 		await key(letter.unicode_at(0))
 		check(not mage.prepared_spell.is_empty(), "A repeated key did not finish a pair")
@@ -98,10 +99,6 @@ func run() -> void:
 	for spell in BASE_DAMAGE:
 		reset_target()
 		var data: Dictionary = Catalog.SPELLS[spell]
-		if spell in Catalog.MASTERY:
-			check(not mage.cast_spell(spell,target) and mage.ui.mana==100,"Locked cast charged mana")
-			mage.learn(data.element)
-			mage.learn(data.element)
 		var aim := start.lerp(target,0.5) if spell=="Stone Wall" else target
 		await cast(data["keys"][0],aim)
 		var fx := world.get_child(-1) as Effect
@@ -123,16 +120,28 @@ func run() -> void:
 		match spell:
 			"Fireball":
 				check(boss.hp == 100,"Damage before impact")
-			"Earth Shield":
-				check(world.life==5 and mage.blocks==1,"Missing healing or ward")
+			"Fire Shield":
+				check(fx.lifetime==60.0 and mage.hud.status.text.contains("60 s"),"EQ shield does not last 60 seconds")
+				var before: float = mage.fire_time()
 				mage.take_hit()
-				check(world.life==5 and mage.blocks==0,"Shield did not absorb damage")
+				check(world.life==97.5 and is_equal_approx(mage.fire_time(),before-3.0),"EQ failed to halve a 1 HP hit or lost the wrong duration")
+				check(world.floating_labels[-1].label.text=="0.5","Fractional hit displayed incorrectly")
+				mage.take_hit()
+				check(is_equal_approx(mage.fire_time(),before-3.0),"Ignored hit shortened the shield")
+				await frames(32)
+				before = mage.fire_time()
+				mage.take_hit(7.0)
+				check(world.life==94.0 and is_equal_approx(mage.fire_time(),before-3.0),"Second hit did not remove three seconds")
+			"Earth Shield":
+				check(world.life==world.MAX_LIFE and mage.blocks==1,"Missing healing or ward")
+				mage.take_hit()
+				check(world.life==world.MAX_LIFE and mage.blocks==0,"Shield did not absorb damage")
 			"Stone Wall":
 				boss.delay = 0
 				await frames(44)
 				check(world.foe.position.distance_to(target)<0.05,"Enemy walked through barrier")
 			"Healing Waters":
-				check(world.life==5 and mage.blocks==0,"Self heal should cap at maximum life without shielding")
+				check(world.life==world.MAX_LIFE and mage.blocks==0,"Self heal should cap at maximum life without shielding")
 			"Water Stream":
 				var hand := fx.origin
 				world.player.position.x += 0.8
@@ -150,13 +159,27 @@ func run() -> void:
 		check(not is_instance_valid(fx) and mage.casts.is_empty(),"Persistent effect "+spell)
 		check(world.player.animator.current_animation=="Idle","Gesture failed to finish "+spell)
 		print("Checked ",spell,"  •  ",100-boss.hp," damage")
+	check(Catalog.for_chain("EQ")=="Fire Shield" and Catalog.for_chain("QQ")=="Fireball","Wrong fire recipes")
+	reset_target()
+	await cast("EQ",target)
+	var first = mage.fire_ward
+	await frames(210)
+	await cast("EQ",target)
+	check(mage.fire_time()>59.8 and not is_instance_valid(first),"Recasting did not refresh the shield")
+	await frames(3450)
+	check(mage.fire_time()>2.0 and mage.fire_time()<3.0,"Fire Shield ended early")
+	mage.take_hit()
+	check(world.life==97.5 and mage.fire_time()==0,"Final hit was not reduced or failed to deplete the shield")
+	await frames(32)
+	mage.take_hit()
+	check(world.life==96.5 and mage.hud.status.text.is_empty(),"Reduction persisted after expiry")
 	reset_target()
 	world.life = 1
 	await cast("RR",target)
 	check(world.life==4 and boss.hp==100 and mage.casts.is_empty(),"RR failed to heal the caster for three life")
 	await frames(92)
 	check(world.life==4,"Mage gained life passively")
-	world.life = 5
+	world.life = world.MAX_LIFE
 	mage.ui.mana = 100
 	await cast("RR",target)
 	check(mage.prepared_spell=="Healing Waters" and mage.ui.mana==100,"Full life wasted RR or mana")
@@ -202,5 +225,5 @@ func run() -> void:
 	await frames(125)
 	check(world.cleared==1 and world.life==2,"Mage healed on gate clear or while idle")
 	if not failed:
-		print("PASS: single keys inert, eleven Mage spells, all two-key recipes, cast poses, aim, effects, damage, defenses, talents, menus, pause and cleanup")
+		print("PASS: single keys inert, twelve Mage spells, all two-key recipes, cast poses, aim, effects, damage, defenses, talents, menus, pause and cleanup")
 	quit(1 if failed else 0)

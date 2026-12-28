@@ -47,8 +47,14 @@ const WIDTH = [5.7, 4.65, 6.1, 5.0, 5.45]
 const STEP = [10, 9, 12, 11, 10]
 const COLUMNS := 20
 const SEALS := 5
+const START_DEPTH := -10
+const WALL_INSET := 0.51
+# Cross sections of the carved floor, in increasing depth order.
+var map_banks := PackedVector2Array()
+var map_pillars: Array[Rect2] = []
 var map_id := -1
 var map_seed := 0
+var layout_state := 0
 var path: Array[Vector3] = []
 var gates: Array[StaticBody3D] = []
 var spawn_points: Array[Vector3] = []
@@ -74,6 +80,10 @@ func _ready() -> void:
 	rng.seed = map_seed
 	if map_id < 0:
 		map_id = rng.randi_range(0, NAMES.size()-1)
+	# Picking a random biome consumes one draw. Resume from the exact layout draw.
+	if layout_state != 0:
+		rng.state = layout_state
+	layout_state = rng.state
 	stride = STEP[map_id]
 	phase = rng.randf_range(0.0,TAU)
 	width_noise.seed = rng.randi()
@@ -212,7 +222,9 @@ func _carve() -> void:
 	var chunk := CaveMesh.new(rng)
 	for gallery in galleries:
 		var p := _at(gallery.x,5.9*gallery.y)
-		_solid(walls,p+Vector3.UP*2,Vector3(3.1,5,3.8))
+		var footprint := Vector2(3.1,3.8)
+		map_pillars.append(Rect2(Vector2(p.x,p.z)-footprint/2.0,footprint))
+		_solid(walls,p+Vector3.UP*2,Vector3(footprint.x,5,footprint.y))
 		for j in 8:
 			var foot := p+Vector3(rng.randf_range(-1,1),-0.42,rng.randf_range(-1.5,1.5))
 			chunk.formation(foot,Vector3(1.43,rng.randf_range(3.5,6.4),1.58),stone,1)
@@ -223,7 +235,7 @@ func _carve() -> void:
 	var prev: Array[Vector3] = []
 	var prev_colors: Array[Color] = []
 	var prev_wet: Array[float] = []
-	for d in range(-10,end+1):
+	for d in range(START_DEPTH,end+1):
 		var mid := _at(d)
 		var left := _width(d,-1)
 		var right := _width(d,1)
@@ -248,12 +260,13 @@ func _carve() -> void:
 			if i > 0 and not prev.is_empty():
 				chunk.ground(prev[i-1],row[i-1],row[i],prev_colors[i-1],tints[i-1],col,Vector3(prev_wet[i-1],moisture[i-1],moisture[i]))
 				chunk.ground(prev[i-1],row[i],prev[i],prev_colors[i-1],col,prev_colors[i],Vector3(prev_wet[i-1],moisture[i],prev_wet[i]))
+		map_banks.append(Vector2(mid.x-left+WALL_INSET,mid.x+right-WALL_INSET))
 		for side in [-1,1]:
 			var edge := row[0] if side < 0 else row.back() as Vector3
 			if not prev.is_empty():
 				var last: Vector3 = prev[0] if side < 0 else prev.back()
 				var span := edge-last
-				_solid(walls,(last+edge)*0.5+Vector3(-side*0.51,1.65,0),Vector3(0.48,4.8,span.length()+0.38),atan2(span.x,span.z))
+				_solid(walls,(last+edge)*0.5+Vector3(-side*WALL_INSET,1.65,0),Vector3(0.48,4.8,span.length()+0.38),atan2(span.x,span.z))
 			_bank(chunk,edge,side,d)
 		if d%12 == 0:
 			_beacon(chunk,d)
@@ -263,7 +276,7 @@ func _carve() -> void:
 		prev = row
 		prev_colors = tints
 		prev_wet = moisture
-	for d in [-10,end]:
+	for d in [START_DEPTH,end]:
 		var center := _at(d)
 		_solid(walls,center+Vector3.UP*2,Vector3(32,5,1))
 		for i in range(-12,13):

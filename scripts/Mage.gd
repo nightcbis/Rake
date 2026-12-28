@@ -17,7 +17,9 @@ var chain := ""
 var prepared_spell := ""
 var casts: Array[Dictionary] = []
 var ward: SpellEffects
+var fire_ward: SpellEffects
 var blocks := 0
+var bolt_cooldown := 0.0
 var invulnerable := 0.0
 var message := ""
 var message_time := 0.0
@@ -29,6 +31,9 @@ func _ready() -> void:
 		hint.hide()
 	_build_gestures()
 	add_child(battle)
+	battle.unlocks = Catalog.UNLOCKS
+	# Twelve level-ups fit in the same cave as the other classes' six.
+	battle.xp_per_level = 50
 	battle.start(self,40,1)
 	battle.barrier = _blocked
 	hud = MageHUD.new()
@@ -43,7 +48,7 @@ func _build_gestures() -> void:
 	for spell in Catalog.SPELLS:
 		var data: Dictionary = Catalog.SPELLS[spell]
 		var clip := animator.get_animation(data.clip).duplicate(true) as Animation
-		var strength := 0.45 if spell in Catalog.MASTERY else (0.32 if spell in ["Fireball","Stone Wall"] else 0.18)
+		var strength := 0.45 if spell in Catalog.MASTERY else (0.32 if spell in ["Fireball","Stone Wall","Fire Shield"] else 0.18)
 		var sweep: float = [-1.0,0.65,1.0,-0.6][data.element]
 		if spell in ["Fireball","Earth Shield","Healing Waters"]:
 			sweep = -sweep
@@ -76,8 +81,7 @@ func learn(element: int) -> void:
 		levels[element] += 1
 
 func unlocked(spell: String) -> bool:
-	var branch := Catalog.MASTERY.find(spell)
-	return branch < 0 or levels[branch] == 2
+	return battle.unlocked(spell)
 
 func clear() -> void:
 	chain = ""
@@ -103,8 +107,10 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.pressed:
 		if event.is_action_pressed("mage_clear"):
 			clear()
-		elif event.is_action_pressed("mage_cast") and not prepared_spell.is_empty():
-			if cast_spell(prepared_spell,_aim(event.position)):
+		elif event.is_action_pressed("mage_cast"):
+			if chain.is_empty():
+				_arcane_bolt(_aim(event.position))
+			elif not prepared_spell.is_empty() and cast_spell(prepared_spell,_aim(event.position)):
 				chain = ""
 				prepared_spell = ""
 		else:
@@ -130,12 +136,28 @@ func _say(text: String) -> void:
 	message = text
 	message_time = 1.4
 
+# A bare click is a free single-target attack. An incomplete recipe never fires it.
+func _arcane_bolt(aim: Vector3) -> void:
+	if bolt_cooldown > 0:
+		return
+	var start := battle.flat(hero.position)
+	var target := start + battle.flat(aim-start).limit_length(10.0)
+	if not battle.clear_path(start,target):
+		_say("Blocked by terrain")
+		return
+	bolt_cooldown = 0.42
+	hero.play_cast("Strike",0.38)
+	var fx := SpellEffects.new()
+	arena.add_child(fx)
+	fx.play("Arcane Bolt",hero,target)
+	casts.append({"spell":"Arcane Bolt","fx":fx,"end":target,"time":0.0,"next":fx.flight_time()})
+
 func cast_spell(spell: String, aim: Vector3) -> bool:
 	if not Catalog.SPELLS.has(spell) or arena.won or arena.life<=0 or get_tree().paused:
 		return false
 	var data := Catalog.stats(spell,levels)
 	if not unlocked(spell):
-		_say("Learn %s II in Talents   ·   K" % Catalog.ELEMENTS[data.element])
+		_say("%s unlocks at level %d" % [spell,battle.level_for(spell)])
 		return false
 	if spell == "Healing Waters" and arena.life >= arena.MAX_LIFE:
 		_say("Already at full life")
@@ -166,6 +188,11 @@ func cast_spell(spell: String, aim: Vector3) -> bool:
 	arena.add_child(fx)
 	fx.play(spell,hero,target)
 	_say(spell)
+	if spell=="Fire Shield":
+		if is_instance_valid(fire_ward):
+			fire_ward.queue_free()
+		fire_ward = fx
+		return true
 	if data.has("heal"):
 		if data.has("blocks"):
 			if is_instance_valid(ward):
@@ -181,18 +208,30 @@ func cast_spell(spell: String, aim: Vector3) -> bool:
 		"time":0.0,"next":impact,"remaining":data.get("ticks",1),"hits":[]})
 	return true
 
-func take_hit() -> void:
-	if invulnerable>0.0 or arena.life<=0:
+func fire_time() -> float:
+	if not is_instance_valid(fire_ward) or fire_ward.is_queued_for_deletion():
+		return 0.0
+	return maxf(0.0,fire_ward.lifetime-fire_ward.age)
+
+func take_hit(amount := 1.0) -> void:
+	if invulnerable>0.0 or arena.life<=0 or amount<=0 or arena.won:
 		return
 	invulnerable = 0.47
+	if fire_time()>0:
+		var shield: Dictionary = Catalog.SPELLS["Fire Shield"]
+		amount *= 1.0-shield.reduction
+		fire_ward.lifetime -= shield.hit_penalty
+		if fire_time()<=0:
+			fire_ward.queue_free()
+			fire_ward = null
 	if blocks>0 and is_instance_valid(ward):
 		blocks -= 1
 		_say("Shield absorbed a hit")
 		if blocks==0:
 			ward.queue_free()
 		return
-	arena.life = maxf(0,arena.life-1)
-	arena._show_damage(hero,1,Color.RED)
+	arena.life = maxf(0,arena.life-amount)
+	arena._show_damage(hero,amount,Color.RED)
 	arena._refresh()
 
 func _blocked(enemy: Vector3, player: Vector3) -> bool:
@@ -222,6 +261,13 @@ func _advance_spell(cast: Dictionary, dt: float) -> void:
 	cast.time += dt
 	if not is_instance_valid(cast.fx):
 		casts.erase(cast)
+		return
+	if cast.spell=="Arcane Bolt":
+		if cast.time >= cast.next:
+			var victim := battle.nearest(cast.end,1.1,false)
+			if victim:
+				battle.hurt(victim,8)
+			casts.erase(cast)
 		return
 	if cast.spell=="Stone Wall":
 		return
@@ -259,6 +305,7 @@ func _physics_process(dt: float) -> void:
 	if arena.life<=0 or arena.won:
 		return
 	invulnerable -= dt
+	bolt_cooldown = maxf(0.0,bolt_cooldown-dt)
 	message_time -= dt
 	if not is_instance_valid(ward):
 		blocks = 0

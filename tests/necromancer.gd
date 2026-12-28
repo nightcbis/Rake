@@ -31,9 +31,10 @@ func start() -> void:
 		if button.text.begins_with("Necromancer"):
 			button.pressed.emit()
 			break
-	await frames(3)
 	necro = world.necromancer
 	battle = necro.battle
+	battle.level = battle.unlocks.size()
+	await frames(3)
 	# Hold the formation still to measure spell damage independently.
 	for enemy in battle.enemies:
 		enemy.delay = 99.0
@@ -155,15 +156,15 @@ func run() -> void:
 	for index in [3,4,5]:
 		necro.learn(index)
 	target = world.foe.position
-	world.life = 1
+	world.life = world.MAX_LIFE-4
 	necro.cast("M2",target)
-	check(world.life==3,"Siphon missing")
+	check(world.life==world.MAX_LIFE-2,"Siphon missing")
 	necro.collect(19)
-	check(world.life==4,"Second Heart missing")
+	check(world.life==world.MAX_LIFE-1,"Second Heart missing")
 	necro.raise_skeleton(world.player.position)
 	battle.allies[0].hp=2
 	necro.cast("M2",target)
-	check(battle.allies[0].hp==3 and world.life==5,"Blood Pact missing")
+	check(battle.allies[0].hp==3 and world.life==world.MAX_LIFE,"Blood Pact missing")
 	await start()
 	world.cleared = 2
 	for index in [6,7,8]:

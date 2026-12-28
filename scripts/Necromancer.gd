@@ -122,14 +122,17 @@ func _transform_lich() -> bool:
 		say("Lich Form needs 100 souls")
 		return false
 	souls = 0
-	lich_time = 15.0
+	_enter_lich(15.0)
+	say("Lich Form   •   Free casting and double capacity")
+	return true
+
+func _enter_lich(duration: float) -> void:
+	lich_time = duration
 	hero.hero_model.hide()
 	lich = Undead.new()
 	hero.add_child(lich)
 	lich.build("Lich")
 	effect("Ascend", hero.position, hero.position, 1.34, hero)
-	say("Lich Form   •   Free casting and double capacity")
-	return true
 
 func _revert() -> void:
 	lich_time = 0.0
@@ -192,6 +195,9 @@ func dock_cast(key: String) -> void:
 
 func cast(key: String, aim: Vector3) -> bool:
 	if not BOOK.has(key) or arena.life <= 0 or arena.won or get_tree().paused:
+		return false
+	if not battle.unlocked(key):
+		say("%s unlocks at level %d" % [BOOK[key][0],battle.level_for(key)])
 		return false
 	if key == "T":
 		return _transform_lich()

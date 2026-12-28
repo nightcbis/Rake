@@ -11,6 +11,10 @@ func check(ok: bool, message: String) -> void:
 
 func run() -> void:
 	var world := load(ProjectSettings.get_setting("application/run/main_scene")).instantiate() as Node3D
+	# The full-range blink assertion requires a straight, unobstructed approach.
+	# tests/dungeon.gd covers all five caves and tests/casters.gd checks collisions.
+	world.get_node("Court").map_id = 0
+	world.get_node("Court").map_seed = 57315
 	root.add_child(world)
 	current_scene = world
 	for option in current_scene.find_children("*", "Button", true, false):
@@ -29,6 +33,13 @@ func run() -> void:
 		await physics_frame
 	Input.action_release("forward")
 	check(hero.position.z < 1.5, "Movement failed")
+	Input.action_press("caster_move")
+	await physics_frame
+	await physics_frame
+	Input.action_release("caster_move")
+	check(hero.visible and hero.travel_cooldown==0, "Level 1 Mage used Blink")
+	world.mage.battle.level = world.mage.battle.level_for("Space")
+	await physics_frame
 	var before := hero.position
 	Input.action_press("forward")
 	Input.action_press("caster_move")

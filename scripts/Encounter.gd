@@ -34,6 +34,29 @@ var allies: Array[Fighter] = []
 var hp_scale := 10
 var barrier: Callable
 var guardians_defeated := 0
+# Each entry is one level. The Mage substitutes its longer list of recipes.
+var unlocks := ["M1","M2","Space","Q","E","R","T"]
+var xp_per_level := 100
+const ENEMY_XP := 20
+const GUARDIAN_XP := 60
+var level := 1
+var xp := 0
+
+func level_for(key: String) -> int:
+	# All classes have a basic attack, including the Mage alongside Fireball.
+	return 1 if key=="M1" else unlocks.find(key)+1
+
+func unlocked(key: String) -> bool:
+	var required := level_for(key)
+	return required > 0 and required <= level
+
+func _award_xp(amount: int) -> void:
+	xp += amount
+	while xp >= xp_per_level and level < unlocks.size():
+		xp -= xp_per_level
+		level += 1
+	if level == unlocks.size():
+		xp = 0
 
 func start(controller, health := 10, damage_scale := 10) -> void:
 	hp_scale = damage_scale
@@ -45,6 +68,8 @@ func start(controller, health := 10, damage_scale := 10) -> void:
 	arena.enemy_bar.max_value = arena.guardian_max_life
 	arena.enemy_bar.size.y = 8
 	arena._refresh()
+	if not arena.resume.is_empty():
+		return # RunSave rebuilds the surviving enemies, including any previous groups.
 	for mob in arena.extra_mobs:
 		_enemy(mob)
 	_guard()
@@ -104,6 +129,19 @@ func clear_path(a: Vector3, b: Vector3) -> bool:
 	var query := PhysicsRayQueryParameters3D.create(flat(a)+UP, flat(b)+UP, 1, [hero.get_rid()])
 	return get_world_3d().direct_space_state.intersect_ray(query).is_empty()
 
+func aim_at(pointer: Vector2) -> Vector3:
+	var camera := get_viewport().get_camera_3d()
+	var target = Plane(UP,0).intersects_ray(camera.project_ray_origin(pointer),camera.project_ray_normal(pointer))
+	var best := 30.0
+	for unit in enemies:
+		var feet := camera.unproject_position(unit.body.global_position)
+		var head := camera.unproject_position(unit.body.global_position+UP*1.95)
+		var d := pointer.distance_to(Geometry2D.get_closest_point_to_segment(pointer,feet,head))
+		if d < best:
+			best = d
+			target = unit.body.position
+	return target if target!=null else hero.position-hero.hero_model.global_basis.z
+
 func nearest(point: Vector3, radius: float, from_hero := true) -> Fighter:
 	var best: Fighter
 	for unit in enemies:
@@ -147,6 +185,8 @@ func hurt(unit: Fighter, amount: int) -> void:
 	if unit.hp > 0:
 		return
 	enemies.erase(unit)
+	# Count a defeat once, including kills made by minions and lingering effects.
+	_award_xp(GUARDIAN_XP if unit==boss else ENEMY_XP)
 	if unit == boss:
 		guardians_defeated += 1
 		boss = null

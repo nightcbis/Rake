@@ -76,7 +76,9 @@ func _build_gestures() -> void:
 					continue
 				clip.track_set_key_value(i,j,clip.track_get_key_value(i,j)*turn)
 		library.add_animation(key,clip)
+	animator.stop()
 	animator.add_animation_library("Rogue",library)
+	animator.play("Idle")
 
 func points() -> int:
 	return 1+arena.cleared-ranks[0]-ranks[1]-ranks[2]
@@ -113,22 +115,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	for action in Skills.ACTIONS:
 		if event.is_action_pressed(action):
-			attack(Skills.ACTIONS[action],_aim())
+			attack(Skills.ACTIONS[action],battle.aim_at(pointer))
 			get_viewport().set_input_as_handled()
 			return
-
-func _aim() -> Vector3:
-	var camera := get_viewport().get_camera_3d()
-	var target = Plane(UP,0).intersects_ray(camera.project_ray_origin(pointer),camera.project_ray_normal(pointer))
-	var best := 30.0
-	for unit in battle.enemies:
-		var feet := camera.unproject_position(unit.body.global_position)
-		var head := camera.unproject_position(unit.body.global_position+UP*1.95)
-		var d := pointer.distance_to(Geometry2D.get_closest_point_to_segment(pointer,feet,head))
-		if d < best:
-			best = d
-			target = unit.body.position
-	return target if target!=null else hero.position-hero.hero_model.global_basis.z
 
 func dock_attack(key: String) -> void:
 	var enemy := battle.nearest(hero.position,Skills.BOOK[key].reach)
@@ -142,6 +131,9 @@ func _effect(key: String, start: Vector3, end: Vector3, duration: float, follow:
 
 func attack(key: String, aim: Vector3) -> bool:
 	if not Skills.BOOK.has(key) or arena.won or arena.life<=0 or get_tree().paused or hero.travel_time>0:
+		return false
+	if not battle.unlocked(key):
+		_say("%s unlocks at level %d" % [Skills.BOOK[key].title,battle.level_for(key)])
 		return false
 	if cooldowns[key]>0.0:
 		return false

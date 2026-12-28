@@ -6,8 +6,9 @@ const LIGHT_SHADER = preload("res://scripts/SpellLight.gdshader")
 const STONE_SHADER = preload("res://scripts/SpellStone.gdshader")
 const RockBuilder = preload("res://scripts/CaveMesh.gd")
 const LIFETIMES := {
+	"Arcane Bolt": 0.62,
 	"Fire Blast": 0.94, "Fireball": 1.15, "Water Stream": 1.28, "Healing Waters": 1.3,
-	"Wind Gust": 1.18, "Earth Shield": 15.0, "Stone Wall": 2.2,
+	"Wind Gust": 1.18, "Earth Shield": 15.0, "Fire Shield": 60.0, "Stone Wall": 2.2,
 	"Inferno": 3.14, "Cataclysm": 1.57, "Tidal Wave": 1.42, "Tempest": 1.76
 }
 enum Brush { GLOW, RIBBON, FLAME, ORB, VAPOR, PLATE, WAKE, WATER }
@@ -50,7 +51,7 @@ func play(which: String, player: Node3D, destination: Vector3) -> void:
 	skeleton = caster.find_child("Skeleton3D", true, false) as Skeleton3D
 	if skeleton:
 		palm = skeleton.find_bone("Palm")
-	if spell == "Fireball":
+	if spell in ["Fireball","Arcane Bolt"]:
 		origin = _hand_position()
 	_setup_brush()
 	if spell in ["Stone Wall","Earth Shield","Cataclysm"]:
@@ -103,7 +104,9 @@ func _draw_cast() -> void:
 	match spell:
 		"Fire Blast": _blast()
 		"Fireball": _fireball()
+		"Arcane Bolt": _bolt()
 		"Earth Shield": _shield()
+		"Fire Shield": _fire_ward()
 		"Stone Wall": _wall()
 		"Wind Gust": _gust()
 		"Healing Waters": _healing()
@@ -200,6 +203,24 @@ func _blast() -> void:
 
 func _arc(u: float) -> Vector3:
 	return origin.lerp(target + UP*0.72, u) + UP*sin(u*PI)*0.82
+
+func _bolt() -> void:
+	var flight := flight_time()
+	var u := minf(1.0, age / flight)
+	var end := target + UP*0.95
+	var head := origin.lerp(end,u)
+	var fade := 1.0 - smoothstep(flight,flight+0.15,age)
+	var violet := Color("a571ff")
+	var tail := PackedVector3Array()
+	for i in 9:
+		var t := maxf(0.0,u-(8-i)*0.035)
+		tail.append(origin.lerp(end,t)+across*sin(t*24.0)*0.07*(1.0-i/8.0))
+	_ribbon(tail,0.19,violet,2.1*fade)
+	_glow(head,0.94,violet,2.5*fade)
+	_glow(head,0.34,Color("d9faff"),3.2*fade)
+	_shine(head,violet,1.8*fade)
+	if age >= flight:
+		_sparks(head,age-flight,2.0,6,violet)
 
 func _fireball() -> void:
 	var flight := flight_time()
@@ -382,6 +403,27 @@ func _healing() -> void:
 		for axis: Vector3 in [view.x,view.y]:
 			_ribbon(PackedVector3Array([p-axis*0.16,p,p+axis*0.16]),0.135,mint,energy*3.6,false)
 
+func _fire_ward() -> void:
+	var feet := to_local(caster.global_position)+UP*0.08
+	var strength := smoothstep(-0.09,0.27,age)*(1.0-smoothstep(lifetime-0.42,lifetime,age))
+	_shine(feet+UP,Color("ff6d28"),strength*2.35)
+	_ripple(feet,1.22,0.13,GOLD,strength*1.65)
+	for i in 12:
+		var angle := i*TAU/12+age*1.86
+		var p := feet+_radial(angle)*1.19
+		var h := 0.66+0.31*sin(i*1.72+age*6.6)
+		_billboard(p+UP*h*0.40,0.53,h,EMBER,strength*0.95,Brush.FLAME)
+		var u := fposmod(age*0.63+float(i)/12,1)
+		_glow(feet+_radial(angle+u*1.3)*(1.26-u*0.36)+UP*2.45*u,0.16,GOLD,strength*2.6*sin(u*PI))
+	for i in 3:
+		var path := PackedVector3Array()
+		for j in 19:
+			var u := float(j)/18.0
+			var a := i*TAU/3.0+age*2.25-u*1.82
+			path.append(feet+_radial(a)*(1.25-0.28*u)+UP*(0.27+u*1.7))
+		_ribbon(path,0.28,EMBER,strength*1.52)
+		_ribbon(path,0.063,GOLD,strength*1.84)
+
 func _shield() -> void:
 	var center := to_local(caster.global_position) + UP*1.07
 	var fade := smoothstep(-0.06, 0.23, age)*(1.0-smoothstep(lifetime-0.47, lifetime, age))
@@ -429,6 +471,8 @@ func front_at(seconds: float) -> Vector3:
 	return origin.slide(UP).lerp(target,t)
 
 func flight_time() -> float:
+	if spell == "Arcane Bolt":
+		return clampf(origin.distance_to(target)/25.0,0.13,0.43)
 	return clampf(origin.distance_to(target)/16.0,0.30,0.57)
 
 func _inferno() -> void:

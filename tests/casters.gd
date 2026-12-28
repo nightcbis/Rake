@@ -51,6 +51,7 @@ func start(who: String) -> void:
 	caster = world.mage if world.mage else world.necromancer
 	if caster:
 		caster.ui.mana_regen = 0.0
+		caster.battle.level = caster.battle.unlocks.size()
 		for enemy in caster.battle.enemies:
 			enemy.delay = 9999
 
@@ -69,12 +70,12 @@ func test_flasks() -> void:
 	world.life = 1
 	ui.mana = 0
 	await key(KEY_1)
-	check(world.life==2.25 and ui.mana==0 and slots[0].charges==4,"Wrong health flask")
-	check(hud.stats[0].text.contains("2.25") and hud.bars[0].value==2.25,"Fractional life missing from HUD")
+	check(world.life==26 and ui.mana==0 and slots[0].charges==4,"Wrong health flask")
+	check(hud.stats[0].text.contains("26 / 100") and hud.bars[0].value==26,"Flask healing missing from HUD")
 	await key(KEY_2)
 	check(ui.mana==ui.max_mana*0.25 and slots[1].charges==2,"Wrong mana flask")
 	await click(hud.flask_buttons[0])
-	check(world.life==3.5 and slots[0].charges==3 and hud.flask_counts[0].text=="3","HUD charge mismatch")
+	check(world.life==51 and slots[0].charges==3 and hud.flask_counts[0].text=="3","HUD charge mismatch")
 	if world.mage:
 		check(caster.prepared_spell=="Fireball" and caster.casts.is_empty(),"Using a flask disturbed the prepared spell")
 	else:
@@ -92,11 +93,11 @@ func test_flasks() -> void:
 			break
 	check(ui.mana==ui.max_mana*0.5 and slots[1].charges==1 and hud.flask_counts[1].text=="1","Bag and dock charges differ")
 	await key(KEY_ESCAPE)
-	world.life = 4.75
+	world.life = world.MAX_LIFE-0.25
 	ui.mana = ui.max_mana-1
 	await key(KEY_1)
 	await key(KEY_2)
-	check(world.life==5 and ui.mana==ui.max_mana,"Flask exceeded maximum")
+	check(world.life==world.MAX_LIFE and ui.mana==ui.max_mana,"Flask exceeded maximum")
 	ui.mana = 0
 	await key(KEY_2)
 	check(ui.mana==0 and slots[1].charges==0,"Used empty flask")
@@ -105,7 +106,7 @@ func test_flasks() -> void:
 	check(world.life==0.25,"Damage lost quarter life")
 	world.restore_life(1.0)
 	check(world.life==1.25,"Healing lost quarter life")
-	world.life = 5
+	world.life = world.MAX_LIFE
 
 func test_space() -> void:
 	var start_pos: Vector3 = hero.position
@@ -166,15 +167,19 @@ func test_space() -> void:
 		check(caster.lich.is_visible_in_tree() and not hero.hero_model.visible,"Mist Form lost the Lich")
 
 func run() -> void:
-	for who in ["Mage","Necromancer","Warrior"]:
+	for who in ["Mage","Necromancer","Druid"]:
 		await start(who)
+		check(world.life==100 and world.MAX_LIFE==100 and world.status.text.contains("100 / 100"),who+" base health")
 		if caster:
+			check(caster.hud.bars[0].max_value==100 and caster.hud.bars[0].value==100,who+" health bar")
 			await test_flasks()
 			await test_space()
 			world.life = 0
 			await key(KEY_1)
 			check(world.life==0,"Flask revived a defeated player")
 		else:
+			var panel = world.find_child("LifePanel",true,false)
+			check(panel.get_node("ValueLabel").text=="100/100",who+" health counter")
 			await key(KEY_SPACE)
 			await frames(6)
 			check(hero.position.y>0.4,"Jump disabled for another class")
@@ -183,5 +188,5 @@ func run() -> void:
 		if not failed:
 			print("Checked ",who)
 	if not failed:
-		print("PASS: both flask slots, exact healing and mana, bag, dock, Space movement, fog, pause, gates, Lich Form and Warrior jump")
+		print("PASS: both flask slots, exact healing and mana, bag, dock, Space movement, fog, pause, gates, Lich Form and Druid jump")
 	quit(1 if failed else 0)

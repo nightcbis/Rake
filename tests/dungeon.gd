@@ -28,7 +28,7 @@ func _fireball(camera: Camera3D, target: Vector3) -> void:
 	for i in 36:
 		await physics_frame
 
-func _rogue_key(code: Key) -> void:
+func _press_key(code: Key) -> void:
 	for down in [true,false]:
 		var press := InputEventKey.new()
 		press.keycode = code
@@ -41,13 +41,13 @@ func _rogue_volley(rogue, camera: Camera3D, target: Vector3) -> void:
 	move.position = camera.unproject_position(target+Vector3.UP)
 	root.push_input(move,true)
 	# Account for surviving sentries that catch up during a guardian fight.
-	if rogue.cooldowns.E<=0 and not rogue.battle.nearby(rogue.hero.position,2.9).is_empty():
-		await _rogue_key(KEY_E)
-	if rogue.cooldowns.Q<=0:
-		await _rogue_key(KEY_Q)
+	if rogue.battle.unlocked("E") and rogue.cooldowns.E<=0 and not rogue.battle.nearby(rogue.hero.position,2.9).is_empty():
+		await _press_key(KEY_E)
+	if rogue.battle.unlocked("Q") and rogue.cooldowns.Q<=0:
+		await _press_key(KEY_Q)
 	for down in [true,false]:
 		var knife := InputEventMouseButton.new()
-		knife.button_index = MOUSE_BUTTON_RIGHT
+		knife.button_index = MOUSE_BUTTON_RIGHT if rogue.battle.unlocked("M2") else MOUSE_BUTTON_LEFT
 		knife.pressed = down
 		knife.position = move.position
 		root.push_input(knife,true)
@@ -55,11 +55,29 @@ func _rogue_volley(rogue, camera: Camera3D, target: Vector3) -> void:
 	for i in 33:
 		await physics_frame
 
+func _basic_attack(warrior, camera: Camera3D, target: Vector3) -> void:
+	var point := camera.unproject_position(target+Vector3.UP)
+	for down in [true,false]:
+		var hit := InputEventMouseButton.new()
+		hit.button_index = MOUSE_BUTTON_LEFT
+		hit.position = point
+		hit.pressed = down
+		root.push_input(hit,true)
+		await process_frame
+	if warrior and warrior.battle.unlocked("Q") and warrior.rage>=20 and warrior.cooldowns.Q<=0:
+		await _press_key(KEY_Q)
+	for i in 27:
+		await physics_frame
+
 func run() -> void:
 	var scene := load(ProjectSettings.get_setting("application/run/main_scene")) as PackedScene
 	var args := OS.get_cmdline_user_args()
 	var seed_base := int(args[0]) if not args.is_empty() and args[0].is_valid_int() else 57315
-	var who := "Rogue" if "rogue" in args else "Mage"
+	var who := "Mage"
+	for choice in ["Warrior","Rogue","Necromancer"]:
+		if choice.to_lower() in args:
+			who = choice
+	var attack_distance := 2.7 if who=="Warrior" else 6.0
 	for id in 5:
 		var game := scene.instantiate() as Node3D
 		var court := game.get_node("Court")
@@ -99,10 +117,14 @@ func run() -> void:
 					push_error("Cave %d failed at %d: %s to %s, seals %d, life %s, movement frames %d" % [id,i,hero.position,route[i],game.cleared,game.life,frames-start])
 					quit(1)
 					return
-				if who=="Rogue" and game.life<=2 and game.rogue.panels.flasks[0].charges>0:
-					await _rogue_key(KEY_1)
-				if game.guarding and hero.position.distance_to(game.foe.position) < 6.0:
-					if who=="Rogue":
+				if who=="Rogue" and game.life<=game.MAX_LIFE*0.4 and game.rogue.panels.flasks[0].charges>0:
+					await _press_key(KEY_1)
+				if who=="Rogue":
+					attack_distance = 6.0 if game.rogue.battle.unlocked("M2") else 2.3
+				if game.guarding and hero.position.distance_to(game.foe.position) < attack_distance:
+					if who in ["Warrior","Necromancer"]:
+						await _basic_attack(game.warrior,camera,game.foe.global_position)
+					elif who=="Rogue":
 						await _rogue_volley(game.rogue,camera,game.foe.global_position)
 					else:
 						await _fireball(camera,game.foe.global_position)
@@ -125,7 +147,7 @@ func run() -> void:
 			push_error("Incomplete run in cave %d, kills %d, seals %d" % [id,kills,game.cleared])
 			quit(1)
 			return
-		print("PASS: ",court.NAMES[id]," seed ",court.map_seed," • six fights, five gates, exit • ",frames," movement frames")
+		print("PASS: ",court.NAMES[id]," seed ",court.map_seed," • six fights, five gates, exit • ",who," level ",game.active_controller().battle.level," • ",frames," movement frames")
 		root.remove_child(game)
 		game.free()
 	quit()

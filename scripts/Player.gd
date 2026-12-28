@@ -15,6 +15,7 @@ const TRAVEL_COOLDOWN := 2.0
 const BLINK_TIME := 0.12
 const FOG_TIME := 0.32
 const DASH_TIME := 0.22
+var has_shield := false
 var travel_name := ""
 var travel_cooldown := 0.0
 var travel_time := 0.0
@@ -28,6 +29,7 @@ func _ready() -> void:
 	hero_model = $Hero
 
 func equip_class(choice: String) -> void:
+	has_shield = choice=="Warrior"
 	match choice:
 		"Mage": travel_name = "Blink"
 		"Necromancer": travel_name = "Mist Form"
@@ -56,7 +58,13 @@ func play_cast(clip: StringName, seconds: float) -> void:
 	animator.play(clip, 0.06, animator.get_animation(clip).length / seconds)
 	animator.seek(0.0, true)
 
+func _space_unlocked() -> bool:
+	var controller = get_parent().active_controller()
+	return controller != null and controller.battle.unlocked("Space")
+
 func _start_travel(direction: Vector2) -> void:
+	if not _space_unlocked():
+		return
 	var heading := Vector3(direction.x,0,direction.y).normalized()
 	if heading.is_zero_approx():
 		heading = -hero_model.global_basis.z.slide(Vector3.UP).normalized()
@@ -115,6 +123,9 @@ func _face_cursor() -> void:
 				var angle = atan2(-offset.x, -offset.z)
 				hero_model.rotation.y = angle
 
+func holding_block() -> bool:
+	return has_shield and Input.is_action_pressed("warrior_block") and _space_unlocked()
+
 func _physics_process(delta: float) -> void:
 	var direction := Input.get_vector("left", "right", "forward", "back")
 	travel_cooldown = maxf(0.0,travel_cooldown-delta)
@@ -126,14 +137,19 @@ func _physics_process(delta: float) -> void:
 		_start_travel(direction)
 		if travel_time > 0.0:
 			return
-	velocity.x = direction.x * speed
-	velocity.z = direction.y * speed
-	if travel_name.is_empty() and is_on_floor() and Input.is_action_just_pressed("jump"):
+	var blocking := holding_block()
+	var pace := speed*0.4 if blocking else speed
+	velocity.x = direction.x*pace
+	velocity.z = direction.y*pace
+	if not has_shield and travel_name.is_empty() and is_on_floor() and Input.is_action_just_pressed("jump"):
 		velocity.y = jump_speed
 	else:
 		velocity.y -= 20.0 * delta
 	move_and_slide()
 	cooldown = maxf(0, cooldown - delta)
+	if blocking:
+		animator.play("Warrior/BraceWalk" if direction.length_squared()>0.01 else "Warrior/Brace",0.08)
+		return
 	if animator.is_playing() and animator.current_animation == cast_animation:
 		return
 	if cooldown < 0.15:
