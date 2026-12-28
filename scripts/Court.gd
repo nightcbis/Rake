@@ -30,13 +30,13 @@ const CaveMesh = preload("res://scripts/CaveMesh.gd")
 const SURFACE = preload("res://scripts/CaveSurface.gdshader")
 const Fields = preload("res://scripts/Fields.gd")
 const OUTDOOR := 5
-const NAMES = ["Mosslight Grotto", "Embermaw Tunnels", "Glassroot Caverns", "Frostvein Burrows", "Echoing Deep", "Amberwood Fields"]
-const LIGHT = ["a2e8a5", "ff994d", "55ebdb", "b6dcff", "d5a5ff", "ffda76"]
-const ROCK = ["635e50", "54443e", "465964", "718697", "514c61", "827d71"]
-const SOIL = ["87785d", "80624c", "778081", "9eb2bc", "756778", "b69b61"]
-const VEIN = ["69913c", "aa4721", "328e8e", "e7f6ff", "8060a5"]
-const WATER = ["347071", "ce4a0b", "157c86", "5895b4", "473477"]
-const MIST = ["374c46", "55352d", "254651", "586d87", "403453"]
+const NAMES = ["Mosslight Grotto", "Embermaw Tunnels", "Glassroot Caverns", "Frostvein Burrows", "Echoing Deep", "Amberwood Fields", "Ancient Castle"]
+const LIGHT = ["a2e8a5", "ff994d", "55ebdb", "b6dcff", "d5a5ff", "ffda76", "d0c0a0"]
+const ROCK = ["635e50", "54443e", "465964", "718697", "514c61", "827d71", "706050"]
+const SOIL = ["87785d", "80624c", "778081", "9eb2bc", "756778", "b69b61", "908070"]
+const VEIN = ["69913c", "aa4721", "328e8e", "e7f6ff", "8060a5", "b0a090", "c0b0a0"]
+const WATER = ["347071", "ce4a0b", "157c86", "5895b4", "473477", "504030", "403020"]
+const MIST = ["374c46", "55352d", "254651", "586d87", "403453", "302010", "201000"]
 # Centre-line offsets, half-width and interval between the five seal chambers.
 const LAYOUTS = [
 	[0, 4, 9, 3, -5, -8, 0],

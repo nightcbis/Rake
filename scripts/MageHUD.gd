@@ -152,18 +152,34 @@ func _book(panel: Panel) -> void:
 	rows.clear()
 	if not master.prepared_spell.is_empty():
 		selected = master.prepared_spell
-	var i := 0
+	
+	# Group spells by element (Fire=0, Earth=1, Water=2, Wind=3) while preserving unlock order within each element
+	var spell_groups := {
+		0: [], # Fire
+		1: [], # Earth  
+		2: [], # Water
+		3: []  # Wind
+	}
+	
+	# First, organize spells by element
 	for spell in Catalog.UNLOCKS:
 		if spell=="Space":
 			continue
 		var data: Dictionary = Catalog.SPELLS[spell]
-		var hue: Color = Catalog.COLORS[data.element]
-		var b := _button(panel,"",Rect2(30,102+i*39.5,330,37),hue,_select.bind(panel,spell))
-		rows[spell] = b
-		_glyph(b,data.element,8,3,30)
-		_label(b,spell,Rect2(52,0,181,37),16,LIGHT if master.unlocked(spell) else MUTED)
-		_label(b,data["keys"][0] if master.unlocked(spell) else "Lv %d" % master.battle.level_for(spell),Rect2(240,0,83,37),14,hue,true)
-		i += 1
+		spell_groups[data.element].append(spell)
+	
+	# Display spells grouped by element (Fire, Earth, Water, Wind) while preserving unlock order
+	var i := 0
+	for element in [0, 1, 2, 3]:
+		for spell in spell_groups[element]:
+			var data: Dictionary = Catalog.SPELLS[spell]
+			var hue: Color = Catalog.COLORS[data.element]
+			var b := _button(panel,"",Rect2(30,102+i*39.5,330,37),hue,_select.bind(panel,spell))
+			rows[spell] = b
+			_glyph(b,data.element,8,3,30)
+			_label(b,spell,Rect2(52,0,181,37),16,LIGHT if master.unlocked(spell) else MUTED)
+			_label(b,data["keys"][0] if master.unlocked(spell) else "Lv %d" % master.battle.level_for(spell),Rect2(240,0,83,37),14,hue,true)
+			i += 1
 	_select(panel,selected)
 
 func _paragraph(parent: Control, text: String, rect: Rect2, color: Color) -> void:

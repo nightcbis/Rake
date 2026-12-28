@@ -21,7 +21,7 @@ const SPELLS := {
 		"tip":"Lead moving enemies. The blast hits every foe within reach of the impact."
 	},
 	"Fire Shield": {
-		"keys":["QE"], "element":0, "mana":20, "damage":0, "range":0.0, "reduction":0.5, "hit_penalty":3.0,
+		"keys":["EQ"], "element":0, "mana":20, "damage":0, "range":0.0, "reduction":0.5, "hit_penalty":3.0,
 		"shape":"Self ward", "clip":"Guard", "speed":0.78,
 		"summary":"Wrap yourself in flame for 60 seconds. Incoming hits deal half damage.",
 		"tip":"Each hit removes 3 seconds from the timer. Cast again to refresh the shield."
@@ -33,13 +33,13 @@ const SPELLS := {
 		"tip":"Cast at a choke point and use a wall to keep enemies inside."
 	},
 	"Earth Shield": {
-		"keys":["ER"], "element":1, "mana":10, "damage":0, "range":0.0, "heal":2, "blocks":1,
+		"keys":["EE"], "element":1, "mana":10, "damage":0, "range":0.0, "heal":2, "blocks":1,
 		"shape":"Self ward", "clip":"Guard", "speed":0.89,
 		"summary":"Heal immediately and surround yourself with orbiting stones that absorb incoming hits.",
 		"tip":"Lasts up to 15 seconds or until all hits are absorbed. Cast again to refresh the ward."
 	},
 	"Stone Wall": {
-		"keys":["EE"], "element":1, "mana":15, "damage":0, "range":8.0, "width":6.4,
+		"keys":["ER"], "element":1, "mana":15, "damage":0, "range":8.0, "width":6.4,
 		"shape":"Barrier", "clip":"Guard", "speed":0.72,
 		"summary":"Raise a ridge perpendicular to your aim. Enemies across it cannot approach or strike through it.",
 		"tip":"Place it between yourself and a pursuer. You and your spells can cross it."
