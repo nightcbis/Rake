@@ -14,6 +14,7 @@ var equipped := false
 var learned := []
 const Style = preload("res://scripts/MenuStyle.gd")
 const RunSave = preload("res://scripts/RunSave.gd")
+var world_map: Control
 var pause_panel: Control
 var save_button: Button
 var save_status: Label
@@ -25,10 +26,8 @@ func _ready():
 	# One loadout per run. Both the bag and the hotkeys consume these charges.
 	if ui.chosen_class=="Warrior":
 		flasks = [Flask.new(Flask.Kind.HEALTH,0.25,5), Flask.new(Flask.Kind.RAGE,0.25,3)]
-	elif ui.chosen_class in ["Mage","Necromancer","Rogue"]:
-		flasks = [Flask.new(Flask.Kind.HEALTH,0.25,5), Flask.new(Flask.Kind.MANA,0.25,3)]
 	else:
-		flasks = [Flask.new(Flask.Kind.HEALTH,2,5,false), Flask.new(Flask.Kind.MANA,40,3,false)]
+		flasks = [Flask.new(Flask.Kind.HEALTH,0.25,5), Flask.new(Flask.Kind.MANA,0.25,3)]
 
 	# Create inventory panel
 	inventory_panel = create_panel("Inventory", 560, 440, Vector2(360, 140))
@@ -76,7 +75,26 @@ func _main_menu() -> void:
 	if get_tree().reload_current_scene()!=OK:
 		save_status.text = "Unable to open the main menu."
 
+func _close_map() -> void:
+	world_map.hide()
+	world_map.queue_free()
+	world_map = null
+	get_tree().paused = false
+
 func _input(event):
+	if event is InputEventKey and event.pressed and not event.echo:
+		if world_map:
+			if event.is_action_pressed("world_map") or event.keycode==KEY_ESCAPE:
+				_close_map()
+			get_viewport().set_input_as_handled()
+			return
+		if event.is_action_pressed("world_map") and not get_tree().paused and not arena.won and arena.life>0:
+			world_map = preload("res://scripts/WorldMap.gd").new()
+			get_tree().paused = true
+			add_child(world_map)
+			world_map.open(ui.minimap,_close_map)
+			get_viewport().set_input_as_handled()
+			return
 	var active = arena.active_controller()
 	if active:
 		if event is InputEventKey and event.pressed and not event.echo:
@@ -107,7 +125,12 @@ func toggle_pause_menu():
 	pause_panel.visible = not pause_panel.visible
 	save_button.disabled = arena.life<=0 or arena.won
 	save_status.add_theme_color_override("font_color",Style.SILVER)
-	save_status.text = "This run has ended" if save_button.disabled else ("Saving replaces your previous save" if FileAccess.file_exists(RunSave.slot) else "Save your run before leaving")
+	if save_button.disabled:
+		save_status.text = "This run has ended"
+	elif RunSave.saved_runs().has(ui.chosen_class):
+		save_status.text = "Saving replaces your %s save" % ui.chosen_class
+	else:
+		save_status.text = "Save your %s before leaving" % ui.chosen_class
 	get_tree().paused = pause_panel.visible
 	inventory_panel.visible = false
 	skill_tree_panel.visible = false
@@ -236,7 +259,7 @@ func update_skill_tree():
 	grid.add_theme_constant_override("h_separation", 12)
 	grid.add_theme_constant_override("v_separation", 12)
 	skill_tree_panel.add_child(grid)
-	var points = 1 + arena.cleared - learned.size()
+	var points = 1 + arena.total_seals() - learned.size()
 	var header = Label.new()
 	header.text = "ELEMENT SKILL TREE   •   Points: %d" % points
 	header.position = Vector2(20, 15)
@@ -254,25 +277,25 @@ func update_skill_tree():
 		grid.add_child(b)
 
 func unlock_element(name: String):
-	var points = 1 + arena.cleared - learned.size()
+	var points = 1 + arena.total_seals() - learned.size()
 	if name not in learned and points > 0:
 		learned.append(name)
 		update_skill_tree()
 
 func learn_focus():
-	if "Focus" not in learned and 1 <= (1 + arena.cleared - learned.size()):
+	if "Focus" not in learned and 1 <= (1 + arena.total_seals() - learned.size()):
 		ui.max_mana += 20
 		learned.append("Focus")
 		update_skill_tree()
 
 func learn_agility():
-	if "Agility" not in learned and 1 <= (1 + arena.cleared - learned.size()) and learned.size() >= 1:
+	if "Agility" not in learned and 1 <= (1 + arena.total_seals() - learned.size()) and learned.size() >= 1:
 		player.speed += 1
 		learned.append("Agility")
 		update_skill_tree()
 
 func learn_leap():
-	if "Leap" not in learned and 1 <= (1 + arena.cleared - learned.size()) and learned.size() >= 1:
+	if "Leap" not in learned and 1 <= (1 + arena.total_seals() - learned.size()) and learned.size() >= 1:
 		player.jump_speed += 2
 		learned.append("Leap")
 		update_skill_tree()

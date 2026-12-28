@@ -1,5 +1,4 @@
 extends Node3D
-
 @onready var player := $Player as CharacterBody3D
 @onready var foe := $Revenant as Node3D
 @onready var anim := foe.find_child("AnimationPlayer", true, false) as AnimationPlayer
@@ -10,6 +9,7 @@ var guardian_max_life := 4
 var necromancer
 var mage
 var rogue
+var druid
 var warrior
 var hints: Array[Label] = []
 var timer := 1.8
@@ -18,8 +18,10 @@ var result: Label
 var pulse: MeshInstance3D
 var enemy_bar: ProgressBar
 var floating_labels: Array[Dictionary] = []
-var extra_mobs: Array[Node3D] = []
+var population
 var resume: Dictionary = {}
+var destination := {}
+var maps_cleared := 0
 
 func _enter_tree() -> void:
 	# Set the random layout before Court builds its meshes and collisions.
@@ -29,8 +31,15 @@ func _enter_tree() -> void:
 		$Court.map_id = resume.map_id
 		$Court.map_seed = resume.map_seed
 		$Court.layout_state = resume.layout_state
+	elif get_tree().has_meta("rake_destination"):
+		destination = get_tree().get_meta("rake_destination")
+		get_tree().remove_meta("rake_destination")
+		$Court.map_id = destination.id
+
 
 func active_controller():
+	if druid:
+		return druid
 	if warrior:
 		return warrior
 	if rogue:
@@ -57,11 +66,6 @@ func _ready() -> void:
 	player.position = $Court.spawn_points[0]
 	foe.position = $Court.spawn_points[1]
 	$Camera3D.position = player.position + Vector3(0,9,10)
-	for i in range(3 if resume.is_empty() or resume.hero=="Druid" else 0):
-		var mob := foe.duplicate() as Node3D
-		add_child(mob)
-		mob.position = $Court.spawn_points[i+2]
-		extra_mobs.append(mob)
 	pulse = $Court.ring(2.85, Color("41ffcf"), 2.5)
 	pulse.hide()
 	heading = label_at(Vector2(32,22), 24, Color("ffd093"))
@@ -93,12 +97,23 @@ func _ready() -> void:
 	ui.name = "GameUI"
 	add_child(ui)
 	resume = {}
+	destination = {}
+
+func total_seals() -> int:
+	return maps_cleared*$Court.SEALS+cleared
 
 var heading: Label
 var cleared := 0
 var won := false
 var guarding := true
 var intro := true
+
+func damage_player(amount: float) -> void:
+	if life<=0 or won or amount<=0:
+		return
+	life = maxf(0,life-amount)
+	_show_damage(player,amount,Color.RED)
+	_refresh()
 
 func restore_life(amount: float) -> float:
 	if life <= 0 or won or amount <= 0:
@@ -114,14 +129,15 @@ func _refresh() -> void:
 	var zone: int = $Court.map_id
 	heading.text = "%02d   /   %s" % [zone+1,$Court.NAMES[zone].to_upper()]
 	heading.modulate = Color($Court.LIGHT[zone])
-	var objective := "Follow the lanterns to the next seal"
+	var objective := "Follow the trail to the next seal" if zone==$Court.OUTDOOR else "Follow the lanterns to the next seal"
 	if guarding:
 		objective = "Guardian   %d / %d" % [enemy_life, guardian_max_life]
-	elif cleared == 5:
-		objective = "Step through the portal"
+	elif cleared == $Court.SEALS:
+		$Court.portal.show()
+		objective = "Enter the portal to the next map"
 	status.text = "Health   %s / %d      •      Seals   %d / 5      •      %s" % [String.num(life,2).trim_suffix(".0"),int(MAX_LIFE),cleared,objective]
-	if life <= 0 or won:
-		result.text = ("Sanctum escaped" if won else "Defeated") + "    ·    Esc for menu"
+	if life <= 0:
+		result.text = "Defeated    ·    Esc for menu"
 		player.show()
 		player.set_physics_process(false)
 		pulse.hide()
@@ -129,8 +145,10 @@ func _refresh() -> void:
 func _strike() -> void:
 	pulse.position = player.position + Vector3(-player.hero_model.global_basis.z.x, 0.12, -player.hero_model.global_basis.z.z) * 1.25
 	pulse.show()
-	if guarding and player.position.distance_to(foe.position) <= 2.85:
-		hit_guardian(10)
+	if population:
+		var victim = population.nearest(player.position,2.85)
+		if victim:
+			population.hurt(victim,1)
 
 func hit_guardian(damage: int, hp_loss := -1) -> void:
 	if not guarding:
@@ -165,44 +183,30 @@ func _physics_process(delta: float) -> void:
 	if player.cooldown < 0.35:
 		pulse.hide()
 	timer -= delta
-	if cleared == 5:
-		if player.position.distance_to($Court.exit_position) < 2.4:
+	if population and not active_controller():
+		population.advance(delta)
+	if cleared == $Court.SEALS:
+		# Enter the opening itself, not just the area in front of the gate.
+		var offset: Vector3 = player.position-$Court.exit_position
+		if absf(offset.x)<1.9 and absf(offset.z)<0.65:
 			won = true
-			_refresh()
+			_next_map.call_deferred()
 		return
-	if not guarding:
-		var target: Vector3 = $Court.path[(cleared+1)*5]
-		if player.position.distance_to(target) < 10:
-			foe.position = target
-			foe.show()
-			enemy_life = guardian_max_life
-			guarding = true
-			timer = 0.5
-			anim.play("Idle")
-			_refresh()
-		return
-	if intro and player.position.z < -14:
-		guarding = false
-		intro = false
-		foe.hide()
-		_refresh()
-		return
-	# Classes with their own encounter controller handle enemy turns.
-	if active_controller() or timer > 0:
-		return
-	var offset := player.position - foe.position
-	offset.y = 0
-	foe.rotation.y = atan2(-offset.x,-offset.z)
-	if offset.length() > 1.6:
-		foe.position += offset.normalized()*delta*2.3
-		anim.play("Stride",0.15)
-	else:
-		anim.play("Strike",0.08)
-		timer = 1.25
-		if player.position.y < 0.7:
-			life -= 1
-			_show_damage(player, 1, Color.RED)
-			_refresh()
+
+func _next_map() -> void:
+	# Pick uniformly from every other map, with a new seed on arrival.
+	var next := randi_range(0,$Court.NAMES.size()-2)
+	if next >= $Court.map_id:
+		next += 1
+	var ui = get_node("GameUI")
+	var hero := preload("res://scripts/RunSave.gd").capture_hero(ui)
+	hero.maps_cleared += 1
+	get_tree().set_meta("rake_destination",{"id":next,"hero":ui.chosen_class,"carry":hero})
+	if get_tree().reload_current_scene()!=OK:
+		get_tree().remove_meta("rake_destination")
+		won = false
+		player.position = $Court.exit_position+Vector3.BACK*2
+		status.text = "The next map could not load. Step into the portal to retry."
 
 func _process(delta: float) -> void:
 	var camera := get_viewport().get_camera_3d()

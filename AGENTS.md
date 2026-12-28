@@ -8,6 +8,9 @@ Work from ~/Git/Rake with Godot 4.6 and GDScript. The only playable project is t
 - scripts/Court.gd builds the dungeon from ROUTES, with one guardian gate per five legs. Verify traversal with godot --headless --fixed-fps 60 --script tests/dungeon.gd.
 - Keep input bindings in project.godot. WASD moves, Space jumps, F pulses, R restarts.
 
+## Development saves
+When a change affects saved game data or progression, clear Rake's existing character saves once when applying that change. This covers `rake-run.save` and `rake-run-<class>.save` in Rake's Godot user directory. Keep normal game launches and unrelated changes from clearing saves.
+
 ## Workflow
 1. Inspect relevant files and work on one requested feature at a time. Back up files before editing. Ask before deleting or replacing assets, committing, or pushing.
 2. Use real Godot 4 scene syntax. Direct children use parent=".". A MeshInstance3D references a mesh resource. Never invent sub_node tags.

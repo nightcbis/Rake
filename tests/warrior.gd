@@ -112,13 +112,19 @@ func run() -> void:
 	check(warrior.rage==0,"Miss gave Rage")
 	boss.body.position = origin+Vector3.FORWARD*2
 	aim(boss.body.position)
-	var other = warrior.battle.enemies[-1]
+	var other = warrior.battle.enemies[0]
 	other.body.position = boss.body.position+Vector3.RIGHT
 	await mouse(MOUSE_BUTTON_LEFT,warrior.pointer)
-	check(boss.hp==92 and other.hp==22 and warrior.rage==20,"M1 must build Rage once per connected swing")
+	check(boss.hp==92 and other.hp==30 and warrior.rage==20,"M1 hit a second enemy or gained incorrect Rage")
+	await frames(28)
+	aim(other.body.position)
+	await mouse(MOUSE_BUTTON_LEFT,warrior.pointer)
+	check(boss.hp==92 and other.hp==22 and warrior.rage==40,"M1 did not follow the cursor to the other enemy")
+	warrior.rage = 20
+	aim(boss.body.position)
 	await frames(28)
 	await mouse(MOUSE_BUTTON_RIGHT,warrior.pointer)
-	check(boss.hp==80 and warrior.rage==5 and boss.stun>1,"Shield Bash failed")
+	check(boss.hp==80 and other.hp==10 and warrior.rage==5 and boss.stun>1,"Shield Bash failed")
 	reset()
 	warrior.rage = 0
 	for down in [true,false]:
@@ -149,7 +155,7 @@ func run() -> void:
 	await block(false)
 	boss.delay = 9999
 	warrior.take_hit()
-	check(not hero.holding_block() and world.life==99 and not is_instance_valid(warrior.guard),"Block persisted after release")
+	check(not hero.holding_block() and world.life==98.5 and not is_instance_valid(warrior.guard),"Block persisted after release")
 	await frames(34)
 	for id in ["Q","E","R","T"]:
 		reset()

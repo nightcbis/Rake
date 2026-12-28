@@ -89,7 +89,7 @@ func _build_gestures() -> void:
 	animator.play("Idle")
 
 func points() -> int:
-	return 1+arena.cleared-ranks[0]-ranks[1]-ranks[2]
+	return 1+arena.total_seals()-ranks[0]-ranks[1]-ranks[2]
 
 func learn(branch: int, tier: int) -> bool:
 	if branch<0 or branch>=3 or tier<0 or tier>=3 or ranks[branch]!=tier or points()<1:
@@ -110,7 +110,7 @@ func _effect(key: String, start: Vector3, end: Vector3, duration: float) -> FX:
 	fx.start(key,hero,start,end,duration)
 	return fx
 
-func take_hit() -> void:
+func take_hit(amount := Encounter.MOB_DAMAGE) -> void:
 	if arena.life<=0 or arena.won:
 		return
 	if hero.holding_block():
@@ -120,9 +120,7 @@ func take_hit() -> void:
 	if invulnerable>0:
 		return
 	invulnerable = 0.48
-	arena.life = maxf(0,arena.life-1)
-	arena._show_damage(hero,1,Color.RED)
-	arena._refresh()
+	arena.damage_player(amount)
 
 func _input(event: InputEvent) -> void:
 	if event is InputEventMouse:
@@ -179,22 +177,36 @@ func attack(key: String, aim: Vector3) -> bool:
 	hero.play_cast("Warrior/"+key,data.gesture)
 	_say(data.title)
 	match key:
-		"M1","M2","Q":
+		"M1":
+			# Prioritize the enemy under the cursor. A swing into empty space
+			# can still connect with one enemy along the blade's direction.
+			var victim: Encounter.Fighter
+			var best := INF
+			for unit in battle.nearby(start,data.reach):
+				var to_enemy := battle.flat(unit.body.position-start)
+				if to_enemy.length()>0.45 and dir.dot(to_enemy.normalized())<cos(0.65):
+					continue
+				var score := to_enemy.distance_squared_to(offset)
+				if score<best:
+					best = score
+					victim = unit
+			if victim:
+				end = victim.body.position
+				battle.hurt(victim,data.damage)
+				var previous := rage
+				gain_rage(data.gain)
+				_say("Sword Strike   ·   +%d Rage" % (rage-previous))
 			_effect(key,start,end,data.gesture)
-			var connected := false
-			var arc: float = {"M1":1.1,"M2":0.86,"Q":1.62}[key]
+		"M2","Q":
+			_effect(key,start,end,data.gesture)
+			var arc := 0.86 if key=="M2" else 1.62
 			for unit in battle.nearby(start,data.reach):
 				var delta := unit.body.position-start
 				if delta.length()>0.45 and dir.dot(delta.normalized())<cos(arc):
 					continue
-				connected = true
 				if key=="M2":
 					unit.stun = maxf(unit.stun,data.stun)
 				battle.hurt(unit,data.damage)
-			if key=="M1" and connected:
-				var previous := rage
-				gain_rage(data.gain)
-				_say("Sword Strike   ·   +%d Rage" % (rage-previous))
 		"E","T":
 			var slam := key=="E"
 			var center := start if slam else end

@@ -53,6 +53,6 @@ static func describe(key: String, data: Dictionary) -> String:
 		"E": return "Strike the ground for %d damage and\nstun nearby enemies for %.1f seconds." % [data.damage,data.stun]
 		"R": return "Hurl a shield of light. It deals %d damage\non the way out and %d on the way back." % [data.damage,data.damage]
 		"T": return "Call down three bursts of sunlight at the\ncursor. Each deals %d damage within %.1f m." % [data.damage,data.radius]
-		"M1": return "Hold to swing for %d damage. Each swing\nthat connects builds %d Rage." % [data.damage,data.gain]
+		"M1": return "Strike one enemy for %d damage and gain\n%d Rage on hit. Hold to keep attacking." % [data.damage,data.gain]
 		"M2": return "Slam enemies in front of you for %d damage\nand stun them for %.1f seconds." % [data.damage,data.stun]
 	return ""

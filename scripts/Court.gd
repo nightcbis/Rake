@@ -28,10 +28,12 @@ func ring(radius: float, color: Color, glow: float) -> MeshInstance3D:
 
 const CaveMesh = preload("res://scripts/CaveMesh.gd")
 const SURFACE = preload("res://scripts/CaveSurface.gdshader")
-const NAMES = ["Mosslight Grotto", "Embermaw Tunnels", "Glassroot Caverns", "Frostvein Burrows", "Echoing Deep"]
-const LIGHT = ["a2e8a5", "ff994d", "55ebdb", "b6dcff", "d5a5ff"]
-const ROCK = ["635e50", "54443e", "465964", "718697", "514c61"]
-const SOIL = ["87785d", "80624c", "778081", "9eb2bc", "756778"]
+const Fields = preload("res://scripts/Fields.gd")
+const OUTDOOR := 5
+const NAMES = ["Mosslight Grotto", "Embermaw Tunnels", "Glassroot Caverns", "Frostvein Burrows", "Echoing Deep", "Amberwood Fields"]
+const LIGHT = ["a2e8a5", "ff994d", "55ebdb", "b6dcff", "d5a5ff", "ffda76"]
+const ROCK = ["635e50", "54443e", "465964", "718697", "514c61", "827d71"]
+const SOIL = ["87785d", "80624c", "778081", "9eb2bc", "756778", "b69b61"]
 const VEIN = ["69913c", "aa4721", "328e8e", "e7f6ff", "8060a5"]
 const WATER = ["347071", "ce4a0b", "157c86", "5895b4", "473477"]
 const MIST = ["374c46", "55352d", "254651", "586d87", "403453"]
@@ -41,10 +43,11 @@ const LAYOUTS = [
 	[0, -6, -8, -2, 6, 8, 2],
 	[0, 5, 0, -8, -6, 2, 7],
 	[0, -3, -8, -12, -6, 2, 4],
-	[0, 8, 4, -4, 2, 9, 5]
+	[0, 8, 4, -4, 2, 9, 5],
+	[0, 2, 6, 4, -2, -6, -4]
 ]
 const WIDTH = [5.7, 4.65, 6.1, 5.0, 5.45]
-const STEP = [10, 9, 12, 11, 10]
+const STEP = [10, 9, 12, 11, 10, 9]
 const COLUMNS := 20
 const SEALS := 5
 const START_DEPTH := -10
@@ -52,13 +55,16 @@ const WALL_INSET := 0.51
 # Cross sections of the carved floor, in increasing depth order.
 var map_banks := PackedVector2Array()
 var map_pillars: Array[Rect2] = []
+var crop_plots: Array[Rect2] = []
 var map_id := -1
 var map_seed := 0
 var layout_state := 0
 var path: Array[Vector3] = []
 var gates: Array[StaticBody3D] = []
 var spawn_points: Array[Vector3] = []
+var patrol_sites: Array[Vector3] = []
 var exit_position: Vector3
+var portal := Node3D.new()
 var rng := RandomNumberGenerator.new()
 var walls := StaticBody3D.new()
 var surface := ShaderMaterial.new()
@@ -92,17 +98,21 @@ func _ready() -> void:
 	stone = Color(ROCK[map_id]).srgb_to_linear()
 	soil = Color(SOIL[map_id]).srgb_to_linear()
 	accent = Color(LIGHT[map_id]).srgb_to_linear()
-	walls.name = "CaveCollision"
+	walls.name = "FieldCollision" if map_id==OUTDOOR else "CaveCollision"
 	add_child(walls)
 	_layout()
-	_look()
-	_carve()
+	if map_id==OUTDOOR:
+		Fields.new().build(self)
+	else:
+		_look()
+		_carve()
 	_seals()
+	_patrol_sites()
 
 func _layout() -> void:
 	# Keep the approach to each gate straight. Random mirroring and offsets
 	# vary individual passages without moving a spawn behind a locked gate.
-	for i in SEALS:
+	for i in (0 if map_id==OUTDOOR else SEALS):
 		var depth := (i*5+3)*stride+rng.randi_range(-2,2)
 		galleries.append(Vector2i(depth,1 if rng.randf()<0.5 else -1))
 	var mirror := -1.0 if rng.randf() < 0.5 else 1.0
@@ -119,6 +129,45 @@ func _layout() -> void:
 	spawn_points.append(_at(4.6,rng.randf_range(-1.9,1.9)))
 	for leg in [2, 9, 17]:
 		spawn_points.append(_at(leg*stride+rng.randf_range(-2,2),rng.randf_range(-1.8,1.8)))
+
+func _patrol_sites() -> void:
+	# Spread the 15 sentries over the five stretches between seals. Preserve
+	# the three original spawn draws so existing saves keep their exact layout.
+	var scatter := RandomNumberGenerator.new()
+	scatter.seed = map_seed ^ 0x7db35
+	for section in SEALS:
+		# The first slot in each stretch is reserved for its original resident.
+		# On legacy loads the other two slots replace the old gate reinforcements.
+		var anchor: int = {0:2,1:3,3:4}.get(section,-1)
+		for lane in 3:
+			if lane==0 and anchor>=0:
+				patrol_sites.append(spawn_points[anchor])
+				continue
+			var local_leg := lane-1 if section==1 else lane
+			var leg := section*5.0+1.65+local_leg*1.12+scatter.randf_range(-0.15,0.15)
+			var d := leg*stride
+			var spread := 17.0 if map_id==OUTDOOR else 3.2
+			var site := _at(d)
+			for attempt in 8:
+				var candidate := _at(d,scatter.randf_range(-spread,spread))
+				if walkable(candidate):
+					site = candidate
+					break
+			patrol_sites.append(site)
+
+func walkable(p: Vector3) -> bool:
+	var index := -p.z-START_DEPTH
+	var row := floori(index)
+	if row<1 or row>=map_banks.size()-2:
+		return false
+	var banks := map_banks[row].lerp(map_banks[row+1],index-row)
+	if p.x<banks.x+0.9 or p.x>banks.y-0.9:
+		return false
+	var point := Vector2(p.x,p.z)
+	for pillar in map_pillars:
+		if pillar.grow(0.65).has_point(point):
+			return false
+	return true
 
 func _at(d: float, across := 0.0) -> Vector3:
 	var t := clampf(d/stride,0,bends.size()-1)
@@ -400,7 +449,13 @@ func _seals() -> void:
 	for i in SEALS:
 		var chamber := path[(i+1)*5]
 		var frame := CaveMesh.new(rng)
-		frame.arch(chamber+Vector3.FORWARD*7.5,stone.lightened(0.04))
+		# Frame the final vortex from behind so the arch never hides the entrance.
+		var frame_at := exit_position+Vector3.FORWARD*0.62 if i==SEALS-1 else chamber+Vector3.FORWARD*7.5
+		frame.arch(frame_at,stone.lightened(0.04))
+		if i==SEALS-1:
+			for side in [-1,1]:
+				var foot := chamber+Vector3(side*3.2,-0.1,-7.5)
+				frame.formation(foot,Vector3(0.58,2.52,0.64),stone,3)
 		frame.finish(self,surface)
 		var seal := ring(2.55,Color(LIGHT[map_id]),1.2)
 		seal.position = chamber+Vector3.UP*0.065
@@ -409,14 +464,34 @@ func _seals() -> void:
 		add_child(gate)
 		gates.append(gate)
 		gate.position = chamber+Vector3.FORWARD*7.5
-		_solid(gate,Vector3.UP*2,Vector3(13,5,0.68))
+		_solid(gate,Vector3.UP*2,Vector3(6.6 if map_id==OUTDOOR else 13.0,5,0.68))
 		for j in range(-5,6):
 			var bar := block(gate.position+Vector3(j*0.54,1.08+0.19*sqrt(22.0-j*j*0.84),0),Vector3(0.09,2.16+0.38*sqrt(22.0-j*j*0.84),0.09),Color(LIGHT[map_id]).darkened(0.32),0.68)
 			bar.material_override = seal_bars
 			bar.reparent(gate)
 		_lamp(chamber+Vector3(0,2.7,-5.7),Color("ffba78"),4.8,6.0)
 		_lamp(chamber+Vector3.UP*3.1,Color(LIGHT[map_id]),4.0,9.0)
-	var portal := ring(2.25,Color(LIGHT[map_id]),4)
-	portal.rotation.x = PI/2
-	portal.position = exit_position + Vector3.UP*2
-	_lamp(portal.position,Color(LIGHT[map_id]),6.0,8.0)
+	_build_portal()
+
+func _build_portal() -> void:
+	portal.name = "ExitPortal"
+	add_child(portal)
+	portal.position = exit_position+Vector3.UP*2
+	portal.hide()
+	var rim := ring(2.25,Color(LIGHT[map_id]),4)
+	rim.rotation.x = PI/2
+	rim.position = portal.position
+	rim.reparent(portal)
+	var lamp := _lamp(portal.position,Color(LIGHT[map_id]),6.0,8.0)
+	lamp.reparent(portal)
+	var vortex := MeshInstance3D.new()
+	var face := QuadMesh.new()
+	face.size = Vector2(5.62,5.62)
+	vortex.mesh = face
+	var glow := ShaderMaterial.new()
+	glow.shader = preload("res://scripts/MenuPortal.gdshader")
+	glow.set_shader_parameter("grain",surface.get_shader_parameter("grain"))
+	glow.set_shader_parameter("tint",Color(LIGHT[map_id]))
+	vortex.material_override = glow
+	portal.add_child(vortex)
+	vortex.position.z = 0.01

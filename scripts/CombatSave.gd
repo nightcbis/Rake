@@ -39,6 +39,9 @@ static func capture(a, data: Dictionary) -> void:
 		"Warrior":
 			data.actions = [] if a.toss.is_empty() else _pack([a.toss],enemies)
 			data.strikes = a.strikes
+		"Druid":
+			data.actions = _pack(a.shots,enemies)
+			data.moons = _pack(a.moons,enemies)
 		"Rogue":
 			data.actions = _pack(a.shots,enemies)
 			data.spin_time = a.spin_time
@@ -63,6 +66,17 @@ static func restore(a, data: Dictionary) -> void:
 			var slam: bool = strike.data.has("stun")
 			var fx = a._effect("E" if slam else "T",strike.pos,strike.pos,0.87 if slam else 1.58)
 			fx.sample(maxf(0,0.23+0.45*((1 if slam else 3)-strike.hits)-strike.time))
+	elif data.hero=="Druid":
+		for moon in data.moons:
+			moon.fx = a._effect("Moon",moon.pos,moon.pos,moon.view.duration)
+			moon.fx.sample(moon.view.age)
+			moon.erase("view")
+			a.moons.append(moon)
+		for unit in enemies:
+			if unit.stun>0:
+				a._effect("Snare",unit.body.position,unit.body.position,unit.stun)
+		if hero.travel_time>0:
+			hero.hero_model.position.y = sin(PI*(1.0-hero.travel_time/hero.BOUND_TIME))*0.98
 	elif data.hero=="Rogue":
 		a.spin_time = data.spin_time
 		a.spin_stats = data.spin_stats
@@ -98,6 +112,11 @@ static func restore(a, data: Dictionary) -> void:
 				fx.set_process(false)
 				action.fx = fx
 				a.toss = action
+			"Druid":
+				fx = a._effect("Thorn",view.origin,action.end,view.duration)
+				fx.set_process(false)
+				action.fx = fx
+				a.shots.append(action)
 			"Rogue":
 				fx = a._effect(action.key,view.origin,action.end,view.duration)
 				fx.set_process(false)

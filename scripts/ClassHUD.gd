@@ -112,8 +112,7 @@ func _build_xp() -> void:
 	xp_bar = ProgressBar.new()
 	xp_bar.name = "XPBar"
 	xp_bar.show_percentage = false
-	xp_bar.max_value = master.battle.xp_per_level
-	xp_bar.tooltip_text = "Defeat an enemy for %d XP or a guardian for %d XP." % [master.battle.ENEMY_XP,master.battle.GUARDIAN_XP]
+	xp_bar.tooltip_text = xp_tooltip(master.battle)
 	xp_bar.add_theme_stylebox_override("background",_style(Color("0b121a"),EDGE,4))
 	xp_bar.add_theme_stylebox_override("fill",_style(fill,fill.lightened(0.24),4))
 	_place(frame,xp_bar,Rect2(7,7,346,32))
@@ -134,11 +133,19 @@ func _unlock_text(key: String) -> String:
 		return "Space   ·   "+("Shield Block" if master.arena.warrior else master.hero.travel_name)
 	return _ability_name(key)
 
+static func xp_tooltip(battle) -> String:
+	return "Defeat an enemy for %d XP or a guardian for %d XP." % [battle.ENEMY_XP,battle.GUARDIAN_XP]
+
+static func update_xp(bar: ProgressBar, label: Label, battle) -> void:
+	var full: bool = battle.level >= battle.unlocks.size()
+	bar.max_value = battle.xp_per_level
+	bar.value = bar.max_value if full else battle.xp
+	label.text = "Level %d         •         " % battle.level + ("MAX" if full else "%d / %d XP" % [battle.xp,battle.xp_per_level])
+
 func _refresh_progress() -> void:
 	var battle = master.battle
 	var full: bool = battle.level >= battle.unlocks.size()
-	xp_bar.value = battle.xp_per_level if full else battle.xp
-	xp_label.text = "Level %d         •         " % battle.level + ("MAX" if full else "%d / %d XP" % [battle.xp,battle.xp_per_level])
+	update_xp(xp_bar,xp_label,battle)
 	# Queue announcements so a group kill cannot hide an intervening unlock.
 	if unlock_time > 0:
 		unlock_time -= get_process_delta_time()

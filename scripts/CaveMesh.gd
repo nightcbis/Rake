@@ -14,6 +14,12 @@ func _init(random: RandomNumberGenerator) -> void:
 func finish(parent: Node3D, material: ShaderMaterial) -> void:
 	if vertices.is_empty():
 		return
+	var instance := MeshInstance3D.new()
+	instance.mesh = build_mesh()
+	instance.material_override = material
+	parent.add_child(instance)
+
+func build_mesh() -> ArrayMesh:
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = vertices
@@ -22,10 +28,7 @@ func finish(parent: Node3D, material: ShaderMaterial) -> void:
 	arrays[Mesh.ARRAY_TEX_UV] = masks
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-	var instance := MeshInstance3D.new()
-	instance.mesh = mesh
-	instance.material_override = material
-	parent.add_child(instance)
+	return mesh
 
 func tri(a: Vector3, b: Vector3, c: Vector3, tint: Color, mask: Vector2, soften := Vector3.ZERO) -> void:
 	var n := (c-a).cross(b-a).normalized()

@@ -15,6 +15,7 @@ const TRAVEL_COOLDOWN := 2.0
 const BLINK_TIME := 0.12
 const FOG_TIME := 0.32
 const DASH_TIME := 0.22
+const BOUND_TIME := 0.34
 var has_shield := false
 var travel_name := ""
 var travel_cooldown := 0.0
@@ -34,6 +35,7 @@ func equip_class(choice: String) -> void:
 		"Mage": travel_name = "Blink"
 		"Necromancer": travel_name = "Mist Form"
 		"Rogue": travel_name = "Dash"
+		"Druid": travel_name = "Bound"
 		_: travel_name = ""
 	var model_path := "res://assets/models/" + choice.to_lower() + "-game.glb"
 	var model_scene := load(model_path) as PackedScene
@@ -79,6 +81,11 @@ func _start_travel(direction: Vector2) -> void:
 	travel_end = travel_start+motion
 	travel_cooldown = TRAVEL_COOLDOWN
 	velocity = Vector3.ZERO
+	if travel_name == "Bound":
+		travel_time = BOUND_TIME
+		hero_model.rotation.y = atan2(-heading.x,-heading.z)
+		play_cast("Strike",BOUND_TIME)
+		return
 	if travel_name == "Dash":
 		travel_time = DASH_TIME
 		hero_model.rotation.y = atan2(-heading.x,-heading.z)
@@ -98,6 +105,13 @@ func _advance_travel(delta: float) -> void:
 		var left := travel_time/DASH_TIME
 		global_position = travel_start.lerp(travel_end,1.0-left*left)
 		dash_step.emit(previous,global_position)
+	elif travel_name == "Bound":
+		var progress := 1.0-travel_time/BOUND_TIME
+		global_position = travel_start.lerp(travel_end,smoothstep(0.0,1.0,progress))
+		hero_model.position.y = sin(PI*progress)*0.98
+		if travel_time<=0:
+			hero_model.position.y = 0
+			get_parent().druid.land()
 	elif travel_name == "Mist Form":
 		var t := smoothstep(0.0,1.0,1.0-travel_time/FOG_TIME)
 		global_position = travel_start.lerp(travel_end,t)
@@ -139,6 +153,10 @@ func _physics_process(delta: float) -> void:
 			return
 	var blocking := holding_block()
 	var pace := speed*0.4 if blocking else speed
+	if travel_name=="Bound" and get_parent().druid.wolf_form:
+		pace *= 1.25
+		if not direction.is_zero_approx() and animator.current_animation!=cast_animation:
+			hero_model.rotation.y = atan2(-direction.x,-direction.y)
 	velocity.x = direction.x*pace
 	velocity.z = direction.y*pace
 	if not has_shield and travel_name.is_empty() and is_on_floor() and Input.is_action_just_pressed("jump"):

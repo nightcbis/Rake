@@ -73,7 +73,7 @@ func knows(trait_name: String) -> bool:
 	return trait_name in talents
 
 func points() -> int:
-	return 1 + arena.cleared - talents.size()
+	return 1 + arena.total_seals() - talents.size()
 
 func learn(index: int) -> void:
 	if index < 0 or index >= TRAITS.size() or points() < 1 or knows(TRAITS[index][0]):
@@ -103,13 +103,11 @@ func collect(amount: int) -> void:
 func _heal(amount: int) -> void:
 	arena.restore_life(amount)
 
-func take_hit() -> void:
+func take_hit(amount := Battle.MOB_DAMAGE) -> void:
 	if invulnerable_time > 0 or arena.life <= 0:
 		return
 	invulnerable_time = 0.52
-	arena.life = maxf(0,arena.life-1)
-	arena._show_damage(hero, 1, Color.RED)
-	arena._refresh()
+	arena.damage_player(amount)
 
 func raise_skeleton(at: Vector3) -> void:
 	raised += 1
@@ -227,7 +225,7 @@ func cast(key: String, aim: Vector3) -> bool:
 			_heal(2 if knows("Siphon") else 1)
 			if knows("Blood Pact"):
 				for ally in battle.allies:
-					ally.hp = mini(ally.maximum,ally.hp+1)
+					ally.hp = minf(ally.maximum,ally.hp+1)
 					ally.bar.value = ally.hp
 		"R":
 			var duration := 5.2 if knows("Contagion") else 3.2

@@ -21,6 +21,7 @@ var chart := ShaderMaterial.new()
 var arrow := Node2D.new()
 var last_cell := -1
 var last_seal := -1
+var portal_known := false
 
 func _ready() -> void:
 	name = "Minimap"
@@ -72,7 +73,23 @@ func _bake_floor() -> void:
 		var corner := Vector2i(((pillar.position-origin)*SCALE).round())
 		floor_map.fill_rect(Rect2i(corner,Vector2i((pillar.size*SCALE).round())),Color.BLACK)
 	terrain = floor_map.get_data()
+	if court.map_id==court.OUTDOOR:
+		_bake_fields()
 	chart.set_shader_parameter("floor_plan",ImageTexture.create_from_image(floor_map))
+
+func _bake_fields() -> void:
+	# A second ink layer distinguishes crops and the road. It never grants sight.
+	var features := Image.create_empty(dimensions.x,dimensions.y,false,Image.FORMAT_R8)
+	for plot: Rect2 in court.crop_plots:
+		var corner := Vector2i(((plot.position-origin)*SCALE).round())
+		features.fill_rect(Rect2i(corner,Vector2i((plot.size*SCALE).round())),Color(0.5,0,0))
+	for y in range(SCALE,dimensions.y-SCALE):
+		var depth := -origin.y-(y+0.5)/SCALE
+		var road: float = court._at(depth).x
+		var left := roundi((road-origin.x-1.25)*SCALE)
+		features.fill_rect(Rect2i(left,y,roundi(2.5*SCALE),1),Color.WHITE)
+	chart.set_shader_parameter("outdoors",true)
+	chart.set_shader_parameter("features",ImageTexture.create_from_image(features))
 
 func _build_rays() -> void:
 	# Cache the offsets, then only walk them when the player enters a new cell.
@@ -136,6 +153,12 @@ func _track() -> void:
 		_reveal(cell)
 		last_cell = cell
 		last_seal = arena.cleared
+		var exit_cell := _cell(court.exit_position)
+		portal_known = arena.cleared==court.SEALS and exit_cell>=0 and explored[exit_cell]!=0
+		chart.set_shader_parameter("portal_known",portal_known)
+		if portal_known:
+			var portal: Vector3 = court.exit_position
+			chart.set_shader_parameter("portal_cell",(Vector2(portal.x,portal.z)-origin)*SCALE)
 	var focus := (Vector2(at.x,at.z)-origin)*SCALE
 	chart.set_shader_parameter("focus",focus)
 	var forward: Vector3 = -hero.hero_model.global_basis.z
@@ -151,7 +174,7 @@ func _draw() -> void:
 	draw_circle(CENTER,95,Color("bb9c65"),false,1.5,true)
 	draw_circle(CENTER,85,Color("806f50"),false,1.2,true)
 	for i in 48:
-		if i==0:
+		if i==0 or i==24:
 			continue
 		var axis := Vector2.UP.rotated(i*TAU/48.0)
 		var major := i%12==0
@@ -159,10 +182,16 @@ func _draw() -> void:
 	draw_circle(CENTER+Vector2.UP*89,9,INK)
 	draw_string(get_theme_default_font(),Vector2(87,14),"N",HORIZONTAL_ALIGNMENT_CENTER,22,12,GOLD)
 
+	draw_circle(CENTER+Vector2.DOWN*89,9,INK)
+	draw_string(get_theme_default_font(),Vector2(87,191),"M",HORIZONTAL_ALIGNMENT_CENTER,22,12,GOLD)
+
 func _draw_arrow() -> void:
+	draw_marker(arrow)
+
+static func draw_marker(marker: Node2D) -> void:
 	var shape := PackedVector2Array([Vector2(0,-10),Vector2(7,7),Vector2(0,4),Vector2(-7,7)])
-	arrow.draw_circle(Vector2.ZERO,11,Color("07141c94"))
-	arrow.draw_colored_polygon(shape,Color("ffdb78"))
-	arrow.draw_colored_polygon(PackedVector2Array([shape[0],shape[2],shape[3]]),Color("fff3be"))
+	marker.draw_circle(Vector2.ZERO,11,Color("07141c94"))
+	marker.draw_colored_polygon(shape,Color("ffdb78"))
+	marker.draw_colored_polygon(PackedVector2Array([shape[0],shape[2],shape[3]]),Color("fff3be"))
 	shape.append(shape[0])
-	arrow.draw_polyline(shape,Color("2a1c0c"),1.6,true)
+	marker.draw_polyline(shape,Color("2a1c0c"),1.6,true)

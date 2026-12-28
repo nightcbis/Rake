@@ -69,7 +69,7 @@ func gesture(id: String) -> void:
 func test_controls() -> void:
 	var hud = rogue.hud
 	check(hud.buttons.keys()==["Q","E","R","T","M1","M2"] and hud.flask_buttons.size()==2,"Dock layout")
-	check(rogue.battle.enemies.size()==6 and world.enemy_life==40,"Expected the full encounter")
+	check(rogue.battle.enemies.size()==21 and world.enemy_life==40,"Expected the full encounter")
 	reset_targets()
 	world.life = 1
 	rogue.ui.mana = 0
@@ -228,7 +228,7 @@ func test_talents() -> void:
 	await key(KEY_T)
 	check(not world.guarding and boss.hp==0 and rogue.battle.boss==null,"Execution failed to finish a wounded guardian")
 	rogue.take_hit()
-	check(world.life==world.MAX_LIFE-1,"Rogue incoming damage")
+	check(world.life==world.MAX_LIFE-1.5,"Rogue incoming damage")
 	world.life = 0
 	world._refresh()
 	await key(KEY_Q)
@@ -251,8 +251,8 @@ func run() -> void:
 	rogue.battle.level = rogue.battle.unlocks.size()
 	rogue.ui.mana_regen = 0
 	boss = rogue.battle.boss
-	a = rogue.battle.enemies[-1]
-	b = rogue.battle.enemies[-2]
+	a = rogue.battle.enemies[0]
+	b = rogue.battle.enemies[1]
 	check(world.life==100 and world.MAX_LIFE==100 and rogue.hud.bars[0].max_value==100,"Rogue base health")
 	await test_controls()
 	await test_attacks()

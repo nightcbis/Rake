@@ -81,7 +81,7 @@ func _build_gestures() -> void:
 	animator.play("Idle")
 
 func points() -> int:
-	return 1+arena.cleared-ranks[0]-ranks[1]-ranks[2]
+	return 1+arena.total_seals()-ranks[0]-ranks[1]-ranks[2]
 
 func learn(branch: int, tier: int) -> bool:
 	if branch<0 or branch>=3 or tier<0 or tier>=3 or ranks[branch]!=tier or points()<1:
@@ -96,13 +96,11 @@ func _say(text: String) -> void:
 	message = text
 	message_time = 1.0
 
-func take_hit() -> void:
+func take_hit(amount := Encounter.MOB_DAMAGE) -> void:
 	if arena.life<=0 or invulnerable>0 or hero.travel_time>0:
 		return
 	invulnerable = 0.48
-	arena.life = maxf(0,arena.life-1)
-	arena._show_damage(hero,1,Color.RED)
-	arena._refresh()
+	arena.damage_player(amount)
 
 func _input(event: InputEvent) -> void:
 	if event is InputEventMouse:

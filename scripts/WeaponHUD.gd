@@ -16,12 +16,19 @@ var costs := {}
 var timers := {}
 var details := {}
 var notice: Label
+var titles := {}
+var icons := {}
 
-func _glyph(parent: Control, key: String, rect: Rect2) -> void:
+func _stats(key: String) -> Dictionary:
+	return skills.stats(key,master.ranks)
+
+func _glyph(parent: Control, key: String, rect: Rect2) -> Control:
 	var icon: Control = glyph_type.new()
-	icon.key = key
-	icon.tint = Color(skills.BOOK[key].tint)
+	var data := _stats(key)
+	icon.key = data.get("id",key)
+	icon.tint = Color(data.tint)
 	_place(parent,icon,rect)
+	return icon
 
 func _ready() -> void:
 	layer = 15
@@ -51,9 +58,9 @@ func _ready() -> void:
 		cap.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		_label(cap,key,Rect2(0,0,34,24),15,hue,true)
 		var icon := Rect2(50,16,46,46) if school=="WARRIOR" else Rect2(46,8,54,54)
-		_glyph(b,key,icon)
+		icons[key] = _glyph(b,key,icon)
 		costs[key] = _label(b,"",Rect2(87,7,58,24),12,STEEL,true)
-		_label(b,data.title,Rect2(0,60,146,28),16,LIGHT,true)
+		titles[key] = _label(b,data.title,Rect2(0,60,146,28),16,LIGHT,true)
 		var line := ProgressBar.new()
 		line.show_percentage = false
 		line.max_value = 1.0
@@ -75,15 +82,21 @@ func _ready() -> void:
 	_refresh()
 
 func _ability_name(key: String) -> String:
-	return key+"   ·   "+skills.BOOK[key].title
+	return key+"   ·   "+_stats(key).title
+
+func _range_label(data: Dictionary) -> String:
+	return "Self" if data.reach==0 else str(data.reach).trim_suffix(".0")+" m"
 
 func _update_details() -> void:
 	_update_space_help()
 	travel.tooltip_text = space_help
 	for key in buttons:
-		var data: Dictionary = skills.stats(key,master.ranks)
+		var data := _stats(key)
 		details[key] = data
-		buttons[key].tooltip_text = skills.describe(key,data)+"\n%s m   ·   %s s cooldown" % [data.reach,data.cooldown]
+		titles[key].text = data.title
+		icons[key].key = data.get("id",key)
+		icons[key].queue_redraw()
+		buttons[key].tooltip_text = skills.describe(key,data)+"\n%s   ·   %s s cooldown" % [_range_label(data),data.cooldown]
 
 func _update_space_help() -> void:
 	pass
@@ -125,7 +138,7 @@ func _book(panel: Panel) -> void:
 	_label(panel,book_help,Rect2(287,51,701,34),16,MUTED)
 	var i := 0
 	for key in skills.BOOK:
-		var data: Dictionary = skills.stats(key,master.ranks)
+		var data := _stats(key)
 		var hue := Color(data.tint)
 		var row := _panel(panel,Rect2(32+540*(i%2),107+(i/2)*126,528,115),backdrop,hue.darkened(0.55))
 		_glyph(row,key,Rect2(18,13,57,57))
@@ -133,7 +146,7 @@ func _book(panel: Panel) -> void:
 		_label(row,data.title,Rect2(91,9,204,29),19,hue if master.battle.unlocked(key) else MUTED)
 		_label(row,"Lv %d" % master.battle.level_for(key),Rect2(13,91,67,22),13,GOLD,true)
 		var cost := _price(data)
-		var numbers := "%s  ·  %s m  ·  %s s" % [cost,str(data.reach).trim_suffix(".0"),String.num(data.cooldown,2).trim_suffix(".0")]
+		var numbers := "%s  ·  %s  ·  %s s" % [cost,_range_label(data),String.num(data.cooldown,2).trim_suffix(".0")]
 		_label(row,numbers,Rect2(289,10,224,29),15,GOLD,true)
 		_label(row,skills.describe(key,data),Rect2(91,42,427,62),16,LIGHT)
 		i += 1

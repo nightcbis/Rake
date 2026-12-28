@@ -1,5 +1,6 @@
 extends SceneTree
 
+const Court = preload("res://scripts/Court.gd")
 const MOVE := ["left", "right", "forward", "back"]
 
 func _initialize() -> void:
@@ -74,11 +75,11 @@ func run() -> void:
 	var args := OS.get_cmdline_user_args()
 	var seed_base := int(args[0]) if not args.is_empty() and args[0].is_valid_int() else 57315
 	var who := "Mage"
-	for choice in ["Warrior","Rogue","Necromancer"]:
+	for choice in ["Warrior","Rogue","Necromancer","Druid"]:
 		if choice.to_lower() in args:
 			who = choice
 	var attack_distance := 2.7 if who=="Warrior" else 6.0
-	for id in 5:
+	for id in Court.NAMES.size():
 		var game := scene.instantiate() as Node3D
 		var court := game.get_node("Court")
 		court.map_id = id
@@ -106,7 +107,7 @@ func run() -> void:
 			route.append(court._at(d,offset_x))
 			if d > 0 and d%(court.stride*5) == 0:
 				checkpoints[route.size()-1] = d/(court.stride*5)
-		route.append(court.exit_position)
+		route.append(court.exit_position+Vector3.BACK*2.5)
 		for i in route.size():
 			var start := frames
 			while not game.won:
@@ -114,7 +115,7 @@ func run() -> void:
 				frames += 1
 				_stop_moving()
 				if game.life <= 0 or frames-start > 520 or hero.position.y < -0.5:
-					push_error("Cave %d failed at %d: %s to %s, seals %d, life %s, movement frames %d" % [id,i,hero.position,route[i],game.cleared,game.life,frames-start])
+					push_error("Map %d failed at %d: %s to %s, seals %d, life %s, movement frames %d" % [id,i,hero.position,route[i],game.cleared,game.life,frames-start])
 					quit(1)
 					return
 				if who=="Rogue" and game.life<=game.MAX_LIFE*0.4 and game.rogue.panels.flasks[0].charges>0:
@@ -122,7 +123,7 @@ func run() -> void:
 				if who=="Rogue":
 					attack_distance = 6.0 if game.rogue.battle.unlocked("M2") else 2.3
 				if game.guarding and hero.position.distance_to(game.foe.position) < attack_distance:
-					if who in ["Warrior","Necromancer"]:
+					if who in ["Warrior","Necromancer","Druid"]:
 						await _basic_attack(game.warrior,camera,game.foe.global_position)
 					elif who=="Rogue":
 						await _rogue_volley(game.rogue,camera,game.foe.global_position)
@@ -139,15 +140,33 @@ func run() -> void:
 				Input.action_press("left" if direction.x<0 else "right",absf(direction.x))
 				Input.action_press("forward" if direction.z<0 else "back",absf(direction.z))
 			if checkpoints.has(i) and (game.cleared != checkpoints[i] or is_instance_valid(court.gates[checkpoints[i]-1])):
-				push_error("Cave %d failed at gate %d" % [id,checkpoints[i]])
+				push_error("Map %d failed at gate %d" % [id,checkpoints[i]])
 				quit(1)
 				return
 		_stop_moving()
-		if not game.won or game.cleared != 5 or kills != 6 or not hero.is_on_floor():
-			push_error("Incomplete run in cave %d, kills %d, seals %d" % [id,kills,game.cleared])
+		if game.won or game.cleared != Court.SEALS or kills != 6 or not hero.is_on_floor() or not court.portal.visible:
+			push_error("Incomplete run on map %d, kills %d, seals %d" % [id,kills,game.cleared])
 			quit(1)
 			return
-		print("PASS: ",court.NAMES[id]," seed ",court.map_seed," • six fights, five gates, exit • ",who," level ",game.active_controller().battle.level," • ",frames," movement frames")
-		root.remove_child(game)
-		game.free()
+		var level: int = game.active_controller().battle.level
+		Input.action_press("forward")
+		for step in 60:
+			await physics_frame
+			if not is_instance_valid(game) or game.won:
+				break
+		_stop_moving()
+		for frame in 3:
+			await process_frame
+		var next = current_scene
+		if not next or next.get_node("Court").map_id==id or next.cleared!=0 or next.maps_cleared!=1:
+			push_error("Portal failed on "+Court.NAMES[id])
+			quit(1)
+			return
+		if next.get_node("GameUI").chosen_class!=who or next.active_controller().battle.level!=level:
+			push_error("Portal lost character progress")
+			quit(1)
+			return
+		print("PASS: ",Court.NAMES[id]," seed ",seed_base+id," • six fights, five gates, portal to ",Court.NAMES[next.get_node("Court").map_id]," • ",who," level ",level," • ",frames," movement frames")
+		root.remove_child(next)
+		next.free()
 	quit()

@@ -34,24 +34,35 @@ func _draw_cast() -> void:
 				_glow(center,1.98,ICE,fade*1.7)
 			else:
 				_ripple(caster.global_position+UP*0.06,1.08,0.066,SUN,power)
-		"M1","Q":
-			var heavy := spell=="Q"
+		"M1":
+			# A compact diagonal sword trail centred on the struck enemy.
+			var hit := target+UP*1.1
+			var blade := across*0.49-UP*0.73
+			var sweep := smoothstep(0.0,0.56,t)
+			var path := PackedVector3Array()
+			for i in 15:
+				var k := lerpf(maxf(0,sweep-0.8),sweep,i/14.0)*2.0-1.0
+				path.append(hit+blade*k-direction*k*k*0.34)
+			_ribbon(path,0.30,ICE,fade*2.7)
+			_ribbon(path,0.075,IVORY,fade*3.2)
+			_shine(path[-1],ICE,fade*2.0)
+		"Q":
 			var radius := origin.distance_to(target)
 			var center := origin+UP*1.12
-			var width := 1.62 if heavy else 1.10
+			var width := 1.62
 			var end := smoothstep(-0.04,0.65,t)
-			var hue := GOLD if heavy else ICE
-			for i in (2 if heavy else 1):
+			var hue := GOLD
+			for i in 2:
 				var path := PackedVector3Array()
 				var edge := PackedVector3Array()
 				for j in 35:
 					var v := j/34.0
 					var a := lerpf(-width,width,lerpf(maxf(0,end-0.8),end,v))
 					var radial := direction.rotated(UP,a)
-					var p := center+radial*(radius-i*0.56)+UP*sin(a)*(0.15 if heavy else 0.76)
+					var p := center+radial*(radius-i*0.56)+UP*sin(a)*0.15
 					path.append(p)
 					edge.append(p+radial*0.12)
-				_ribbon(path,0.68 if heavy else 0.34,hue,fade*2.7)
+				_ribbon(path,0.68,hue,fade*2.7)
 				_ribbon(edge,0.08,IVORY,fade*2.5)
 				_glow(path[-1],1.28,hue,fade*1.23)
 			_shine(center+direction*1.95,hue,fade*3.1)

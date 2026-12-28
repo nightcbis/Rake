@@ -15,6 +15,7 @@ renderer/rendering_method="forward_plus"
 anti_aliasing/quality/msaa_3d=2
 
 [input]
+world_map={"deadzone": 0.5, "events": [Object(InputEventKey,"keycode":77)]}
 left={"deadzone": 0.5, "events": [Object(InputEventKey,"physical_keycode":65)]}
 right={"deadzone": 0.5, "events": [Object(InputEventKey,"physical_keycode":68)]}
 forward={"deadzone": 0.5, "events": [Object(InputEventKey,"physical_keycode":87)]}
@@ -23,7 +24,13 @@ jump={"deadzone": 0.5, "events": [Object(InputEventKey,"physical_keycode":32)]}
 caster_move={"deadzone": 0.5, "events": [Object(InputEventKey,"physical_keycode":32)]}
 flask_1={"deadzone": 0.5, "events": [Object(InputEventKey,"keycode":49)]}
 flask_2={"deadzone": 0.5, "events": [Object(InputEventKey,"keycode":50)]}
-attack={"deadzone": 0.5, "events": []}
+druid_shift={"deadzone": 0.5, "events": [Object(InputEventKey,"keycode":81)]}
+druid_heal={"deadzone": 0.5, "events": [Object(InputEventKey,"keycode":69)]}
+druid_bark={"deadzone": 0.5, "events": [Object(InputEventKey,"keycode":82)]}
+druid_moon={"deadzone": 0.5, "events": [Object(InputEventKey,"keycode":84)]}
+druid_primary={"deadzone": 0.5, "events": [Object(InputEventMouseButton,"button_index":1)]}
+druid_secondary={"deadzone": 0.5, "events": [Object(InputEventMouseButton,"button_index":2)]}
+druid_skills={"deadzone": 0.5, "events": [Object(InputEventKey,"keycode":88)]}
 restart={"deadzone": 0.5, "events": []}
 necro_raise={"deadzone": 0.5, "events": [Object(InputEventKey,"keycode":81)]}
 necro_explode={"deadzone": 0.5, "events": [Object(InputEventKey,"keycode":69)]}

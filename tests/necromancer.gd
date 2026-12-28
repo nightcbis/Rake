@@ -80,10 +80,12 @@ func run() -> void:
 	check(paused and necro.panels.inventory_panel.visible, "Inventory unavailable")
 	await key(KEY_ESCAPE)
 	var target: Vector3 = world.foe.position
-	var spare = battle.enemies.back()
+	var spare = battle.enemies[0]
 	var start_pos: Vector3 = world.player.position
 	var screen := root.get_camera_3d().unproject_position(target+Vector3.UP)
 	spare.body.position = target + (target-start_pos).normalized()*1.14
+	# Place a second sentry in the blast radius but outside the spear's line.
+	battle.enemies[1].body.position = target+Vector3.RIGHT*1.94+Vector3.BACK*0.72
 	check(not necro.cast("QR",target) and not necro.cast("E",target) and necro.ui.mana==80, "Invalid casts spent resources")
 	necro.ui.mana = 0
 	await mouse(MOUSE_BUTTON_LEFT,screen)
@@ -170,7 +172,8 @@ func run() -> void:
 	for index in [6,7,8]:
 		necro.learn(index)
 	target = world.foe.position
-	var victim = battle.enemies.back()
+	var victim = battle.enemies[0]
+	victim.body.position = target+Vector3.RIGHT*1.2
 	necro.cast("R",target)
 	check(necro.fields[0].time==5.2,"Long storm missing")
 	battle.infect(victim,5.0)

@@ -1,0 +1,109 @@
+extends SceneTree
+
+const Save = preload("res://scripts/RunSave.gd")
+const Court = preload("res://scripts/Court.gd")
+const Main = preload("res://scenes/Main.tscn")
+var failed := false
+
+func _initialize() -> void:
+	run.call_deferred()
+
+func check(ok: bool, why: String) -> void:
+	if not ok:
+		push_error(why)
+		failed = true
+
+func run() -> void:
+	Save.legacy_slot = "user://test-portal-%s.save" % Time.get_ticks_usec()
+	for who in Save.CLASSES:
+		var w = Main.instantiate()
+		w.get_node("Court").map_id = Court.OUTDOOR
+		root.add_child(w)
+		current_scene = w
+		var ui = w.get_node("GameUI")
+		ui.choose(who)
+		await physics_frame
+		await physics_frame
+		ui.panels.equip_boots()
+		ui.panels.flasks[0].charges = 2
+		ui.panels.flasks[1].charges = 1
+		var a = w.active_controller()
+		w.population._award_xp(249)
+		check(w.population.level==3 and w.population.xp==9 and w.population.xp_per_level==180,who+" multi-level award")
+		match who:
+			"Mage":
+				a.learn(0)
+				check(a.cast_spell("Fire Shield",w.player.position),"Could not cast shield")
+				a.prepare("Q")
+				a.prepare("Q")
+			"Necromancer":
+				a.learn(0)
+				a.raise_skeleton(w.player.position)
+				a.battle.allies[0].hp = 3
+				a.souls = 33
+			"Warrior","Rogue": a.learn(0,0)
+			"Druid":
+				a.learn(0,0)
+				check(a.attack("Q",w.player.position),"Could not transform before portal")
+		for lap in 2:
+			var court = w.get_node("Court")
+			var old_id: int = court.map_id
+			check(not court.portal.visible and not ui.minimap.portal_known,"Early portal")
+			# Stage the last guardian. Full movement and all six fights run in dungeon.gd.
+			w.intro = false
+			w.cleared = Court.SEALS-1
+			for i in w.cleared:
+				court.gates[i].queue_free()
+			w.player.position = court.path.back()
+			w.population.hurt(w.population.boss,999)
+			ui.minimap._track()
+			check(court.portal.visible and not ui.minimap.portal_known,"Portal missing or announced through fog")
+			w.player.position = court.exit_position+Vector3.BACK*2
+			w.life = 63
+			ui.minimap._track()
+			check(ui.minimap.portal_known,"Discovered portal missing on map")
+			await physics_frame
+			await physics_frame
+			check(current_scene==w and not w.won,"Transition began before entering portal")
+			if lap==1:
+				check(Save.write_run(ui)==OK,"Save at portal failed")
+				set_meta("rake_resume",Save.saved_runs()[who])
+				reload_current_scene()
+				await scene_changed
+				w = current_scene
+				ui = w.get_node("GameUI")
+				a = w.active_controller()
+				court = w.get_node("Court")
+				check(court.portal.visible and ui.minimap.portal_known and w.maps_cleared==1,"Lost discovered exit on load")
+			var before := Save.capture_hero(ui)
+			var points: int = a.points() if a else 0
+			w.player.position = court.exit_position
+			for frame in 6:
+				await process_frame
+			w = current_scene
+			court = w.get_node("Court")
+			ui = w.get_node("GameUI")
+			a = w.active_controller()
+			check(not paused and ui.chosen_class==who and court.map_id!=old_id,who+" did not enter a new map")
+			check(w.maps_cleared==lap+1 and w.cleared==0 and w.total_seals()==(lap+1)*Court.SEALS,"Incorrect total seals")
+			check(not court.portal.visible and not ui.minimap.portal_known and ui.minimap.explored[ui.minimap._cell(court.exit_position)]==0,"Stale map discovery")
+			check(w.intro and w.guarding and w.player.position.distance_to(court.spawn_points[0])<0.2,"Unsafe arrival")
+			check(w.life==before.life and ui.panels.equipped and w.player.speed==7 and ui.panels.flasks[0].charges==2 and ui.panels.flasks[1].charges==1,who+" lost health or items")
+			check(w.population.level==before.level and w.population.xp==before.xp and w.population.xp_per_level==180,who+" lost XP")
+			if a:
+				check(a.points()==points,who+" lost skill points")
+				check(a.battle.boss!=null and a.battle.enemies.size()==21,who+" missing new encounter")
+			match who:
+				"Mage": check(a.levels[0]==1 and a.prepared_spell=="Fireball" and a.fire_time()>55,"Mage shield or recipe")
+				"Necromancer":
+					check(a.souls==before.souls and a.battle.allies.size()==1 and a.battle.allies[0].hp==3 and a.battle.allies[0].body.position.distance_to(w.player.position)<3,"Lost minion")
+					check(a.battle.corpses.is_empty() and a.battle.loot.is_empty(),"Remains leaked into next map")
+				"Warrior","Rogue": check(a.ranks[0]==1,who+" talent reset")
+				"Druid": check(a.ranks[0]==1 and a.wolf_form and a.wolf.visible and a.hud.titles.M2.text=="Rend","Druid form or talent reset")
+		root.remove_child(w)
+		w.free()
+		print("Checked ",who," • two portals and save/load")
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(Save.slot_for(who)))
+	if not failed:
+		print("PASS: locked exit, discovery, consecutive maps, character progression, summons, items, save/load")
+	quit(1 if failed else 0)

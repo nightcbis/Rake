@@ -101,7 +101,7 @@ func test_flasks() -> void:
 	ui.mana = 0
 	await key(KEY_2)
 	check(ui.mana==0 and slots[1].charges==0,"Used empty flask")
-	world.life = 1.25
+	world.life = 1.75
 	caster.take_hit()
 	check(world.life==0.25,"Damage lost quarter life")
 	world.restore_life(1.0)
@@ -167,26 +167,19 @@ func test_space() -> void:
 		check(caster.lich.is_visible_in_tree() and not hero.hero_model.visible,"Mist Form lost the Lich")
 
 func run() -> void:
-	for who in ["Mage","Necromancer","Druid"]:
+	for who in ["Mage","Necromancer"]:
 		await start(who)
 		check(world.life==100 and world.MAX_LIFE==100 and world.status.text.contains("100 / 100"),who+" base health")
-		if caster:
-			check(caster.hud.bars[0].max_value==100 and caster.hud.bars[0].value==100,who+" health bar")
-			await test_flasks()
-			await test_space()
-			world.life = 0
-			await key(KEY_1)
-			check(world.life==0,"Flask revived a defeated player")
-		else:
-			var panel = world.find_child("LifePanel",true,false)
-			check(panel.get_node("ValueLabel").text=="100/100",who+" health counter")
-			await key(KEY_SPACE)
-			await frames(6)
-			check(hero.position.y>0.4,"Jump disabled for another class")
+		check(caster.hud.bars[0].max_value==100 and caster.hud.bars[0].value==100,who+" health bar")
+		await test_flasks()
+		await test_space()
+		world.life = 0
+		await key(KEY_1)
+		check(world.life==0,"Flask revived a defeated player")
 		root.remove_child(world)
 		world.free()
 		if not failed:
 			print("Checked ",who)
 	if not failed:
-		print("PASS: both flask slots, exact healing and mana, bag, dock, Space movement, fog, pause, gates, Lich Form and Druid jump")
+		print("PASS: both flask slots, exact healing and mana, bag, dock, Space movement, fog, pause, gates and Lich Form")
 	quit(1 if failed else 0)

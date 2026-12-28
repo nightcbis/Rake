@@ -117,7 +117,7 @@ func check_opening(who: String, active) -> void:
 			check(active.cooldowns.M1>0,who+" level 1 M1")
 
 func run() -> void:
-	for who in ["Mage","Necromancer","Rogue","Warrior"]:
+	for who in ["Mage","Necromancer","Rogue","Warrior","Druid"]:
 		var world = load("res://scenes/Main.tscn").instantiate()
 		world.get_node("Court").map_id = 0
 		world.get_node("Court").map_seed = 57315
@@ -133,7 +133,7 @@ func run() -> void:
 		var hud = active.hud
 		var battle = active.battle
 		check(world.life==100 and hud.bars[0].value==100 and hud.bars[0].max_value==100,who+" did not start at 100 HP")
-		check(battle.level==1 and battle.xp==0 and hud.xp_label.text.contains("Level 1"),who+" initial level")
+		check(battle.level==1 and battle.xp==0 and hud.xp_bar.max_value==100 and hud.xp_label.text.contains("0 / 100 XP"),who+" initial level")
 		check(hud.unlock_hint.text.contains("Lv 2"),who+" next unlock hint")
 		await check_opening(who,active)
 		var enemy = battle.enemies[0]
@@ -143,15 +143,15 @@ func run() -> void:
 		battle.hurt(enemy,999)
 		await process_frame
 		await process_frame
-		check(battle.xp==20 and hud.xp_bar.value==20,who+" incorrect enemy XP")
-		if who!="Mage":
-			for i in 2:
-				battle.hurt(battle.enemies[0],999)
+		check(battle.xp==5 and hud.xp_bar.value==5,who+" incorrect enemy XP")
+		for i in 8:
+			battle.hurt(battle.enemies[0],999)
+		check(battle.xp==45 and battle.level==1,who+" incorrect regular kill total")
+		battle._award_xp(50) # Start the guardian fight 5 XP short of level 2.
 		battle.hurt(battle.boss,999)
 		await process_frame
 		await process_frame
-		var carry := 30 if who=="Mage" else 20
-		check(battle.xp==carry and battle.level==2 and hud.xp_bar.value==carry,who+" XP rollover")
+		check(battle.xp==5 and battle.level==2 and hud.xp_bar.value==5 and hud.xp_bar.max_value==140 and hud.xp_label.text.contains("5 / 140 XP"),who+" guardian XP or rollover")
 		check(hud.unlock_hint.text.begins_with("Unlocked"),who+" announcement")
 		verify_level(who,active)
 		if who=="Mage":
@@ -161,11 +161,17 @@ func run() -> void:
 			check(active.fire_time()>59 and active.ui.mana==60,"EQ did not unlock at level 2")
 		elif who=="Necromancer":
 			check(not hud.secondary.text.contains("Lv 2"),"Blood Drain stayed locked")
+		elif who=="Druid":
+			check(not hud.buttons.Q.disabled and hud.buttons.M2.disabled,"Wolf Form should unlock before Entangle")
+			await key(KEY_Q)
+			check(active.wolf_form and hud.titles.M1.text=="Fang","Q did not transform at level 2")
 		else:
 			check(not hud.buttons.M2.disabled,who+" M2 stayed locked")
 		var cap := 13 if who=="Mage" else 7
 		for expected in range(3,cap+1):
-			battle._award_xp(battle.xp_per_level-battle.xp-1)
+			var required := 100+(expected-2)*40
+			check(battle.xp_per_level==required and hud.xp_bar.max_value==required,who+" incorrect XP cost at level "+str(expected-1))
+			battle._award_xp(required-battle.xp-1)
 			check(battle.level==expected-1,who+" premature level up")
 			battle._award_xp(1)
 			await process_frame
@@ -194,5 +200,5 @@ func run() -> void:
 		await process_frame
 		await physics_frame
 	if not failed:
-		print("PASS: 100 base health, starting attacks, level gates, HUD, XP rollover and every ability unlock on four classes")
+		print("PASS: all five classes earn 5/10 XP, 100/140/180 progression, HUD, rollover and every ability unlock")
 	quit(1 if failed else 0)

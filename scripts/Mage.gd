@@ -32,8 +32,6 @@ func _ready() -> void:
 	_build_gestures()
 	add_child(battle)
 	battle.unlocks = Catalog.UNLOCKS
-	# Twelve level-ups fit in the same cave as the other classes' six.
-	battle.xp_per_level = 50
 	battle.start(self,40,1)
 	battle.barrier = _blocked
 	hud = MageHUD.new()
@@ -213,7 +211,7 @@ func fire_time() -> float:
 		return 0.0
 	return maxf(0.0,fire_ward.lifetime-fire_ward.age)
 
-func take_hit(amount := 1.0) -> void:
+func take_hit(amount := Encounter.MOB_DAMAGE) -> void:
 	if invulnerable>0.0 or arena.life<=0 or amount<=0 or arena.won:
 		return
 	invulnerable = 0.47
@@ -230,9 +228,7 @@ func take_hit(amount := 1.0) -> void:
 		if blocks==0:
 			ward.queue_free()
 		return
-	arena.life = maxf(0,arena.life-amount)
-	arena._show_damage(hero,amount,Color.RED)
-	arena._refresh()
+	arena.damage_player(amount)
 
 func _blocked(enemy: Vector3, player: Vector3) -> bool:
 	for cast in casts:
