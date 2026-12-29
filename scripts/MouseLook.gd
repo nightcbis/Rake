@@ -72,35 +72,9 @@ func _process(delta: float) -> void:
 	if not get_tree().paused:
 		distance = lerpf(distance,target_distance,1.0-exp(-14.0*delta))
 		_follow()
-		if visible and reticle.visible:
-			_project_reticle()
 
 func _follow() -> void:
 	# Limit upward tilt when pulled back so the camera stays above the floor.
 	var max_pitch := asin(minf(1.0,(PIVOT.y-0.25)/distance))+atan(HEADROOM)
 	camera.rotation = Vector3(minf(pitch,max_pitch),yaw,0)
 	camera.position = arena.player.position+PIVOT+ (camera.basis.z+camera.basis.y*HEADROOM)*distance+camera.basis.x*SHOULDER
-
-func _project_reticle() -> void:
-	var battle = arena.population
-	if not battle or battle.court.map_id==battle.court.VILLAGE:
-		reticle.position = Vector2.ZERO
-		reticle.modulate = Color.WHITE
-		return
-	var origin: Vector3 = battle.flat(arena.player.position)+Vector3.UP*1.1
-	var assisted = battle.assisted_enemy()
-	var target: Vector3 = battle.horizontal_aim(assisted)
-	var direction: Vector3 = (target-battle.flat(origin)).normalized()
-	reticle.modulate = Color("ffc059") if assisted else Color.WHITE
-	# Sight along the same horizontal line even when aiming at a close enemy.
-	# Shorten the sight line for steep overhead views to keep it on screen.
-	var length: float = battle.AIM_DISTANCE
-	var top := get_viewport_rect().size.y*0.12
-	var point := camera.unproject_position(origin+direction*length)
-	if point.y<top:
-		var ray := camera.project_ray_normal(Vector2(get_viewport_rect().size.x*0.5,top))
-		var limit = Plane(Vector3.UP,origin.y).intersects_ray(camera.global_position,ray)
-		if limit!=null:
-			length = maxf(0.0,(limit-origin).dot(direction))
-			point = camera.unproject_position(origin+direction*length)
-	reticle.global_position = point

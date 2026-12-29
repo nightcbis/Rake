@@ -183,43 +183,8 @@ func clear_path(a: Vector3, b: Vector3) -> bool:
 func can_cross(a: Vector3, b: Vector3) -> bool:
 	return clear_path(a, b) and not (barrier.is_valid() and barrier.call(a, b))
 
-# Projectiles travel in the XZ plane. Only yaw changes the firing direction.
-const AIM_DISTANCE := 10.0
-const ASSIST_RANGE := 12.0
-const ASSIST_ANGLE := deg_to_rad(4.0)
-const ASSIST_WIDTH := 0.65
-
-func assisted_enemy() -> Fighter:
-	var camera := get_viewport().get_camera_3d()
-	var forward := -camera.global_basis.z.slide(UP).normalized()
-	var start := flat(hero.position)
-	var target: Fighter
-	var best := INF
-	for unit in enemies:
-		var point := flat(unit.body.position)
-		var offset := point-start
-		var depth := offset.dot(forward)
-		if depth<=0.0 or offset.length_squared()>ASSIST_RANGE*ASSIST_RANGE:
-			continue
-		var lateral := absf(offset.dot(camera.global_basis.x))
-		if lateral>minf(ASSIST_WIDTH,depth*tan(ASSIST_ANGLE)):
-			continue
-		# Prefer a precise aim, then the closer enemy along the same line.
-		var score := lateral/depth+depth*0.001
-		if score<best and clear_path(start,point):
-			best = score
-			target = unit
-	return target
-
-func horizontal_aim(target: Fighter) -> Vector3:
-	if target:
-		return flat(target.body.position)
-	var forward := -get_viewport().get_camera_3d().global_basis.z.slide(UP).normalized()
-	return flat(hero.position)+forward*AIM_DISTANCE
-
 func aim_at(pointer: Vector2, snap_radius := 30.0) -> Vector3:
-	if Input.mouse_mode==Input.MOUSE_MODE_CAPTURED:
-		return horizontal_aim(assisted_enemy() if snap_radius>0 else null)
+	pointer = arena.aim_pointer(pointer)
 	var camera := get_viewport().get_camera_3d()
 	var target = Plane(UP,0).intersects_ray(camera.project_ray_origin(pointer),camera.project_ray_normal(pointer))
 	if target==null:
