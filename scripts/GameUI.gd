@@ -6,25 +6,40 @@ var minimap: Minimap
 var menu: Control
 var panels
 
+const MouseLook = preload("res://scripts/MouseLook.gd")
+var camera_distance := 4.72
 const SETTINGS_PATH := "user://rake-controls.cfg"
 var mouse_sensitivity := 100
+var show_crosshair := true
+var crosshair_size := 100
 var chosen_class = ""
 var max_mana = 0
 var mana = 0
 var mana_regen = 0.1
 
-func set_mouse_sensitivity(percent: int) -> Error:
-	mouse_sensitivity = percent
+func save_controls() -> Error:
 	var settings := ConfigFile.new()
-	settings.set_value("mouse","sensitivity",percent)
+	settings.set_value("mouse","sensitivity",mouse_sensitivity)
+	settings.set_value("camera","distance",camera_distance)
+	settings.set_value("crosshair","visible",show_crosshair)
+	settings.set_value("crosshair","size",crosshair_size)
 	return settings.save(SETTINGS_PATH)
 
 func _ready():
 	var settings := ConfigFile.new()
 	if settings.load(SETTINGS_PATH)==OK:
+		var zoom = settings.get_value("camera","distance",camera_distance)
+		if (zoom is float or zoom is int) and is_finite(zoom):
+			camera_distance = clampf(zoom,MouseLook.MIN_DISTANCE,MouseLook.MAX_DISTANCE)
 		var percent = settings.get_value("mouse","sensitivity",100)
 		if percent is int:
 			mouse_sensitivity = clampi(percent,10,200)
+		var shown = settings.get_value("crosshair","visible",true)
+		if shown is bool:
+			show_crosshair = shown
+		var size_percent = settings.get_value("crosshair","size",100)
+		if size_percent is int:
+			crosshair_size = clampi(size_percent,50,200)
 	layer = 10
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	get_tree().paused = true
@@ -72,7 +87,7 @@ func choose(choice: String) -> void:
 
 	minimap = Minimap.new()
 	add_child(minimap)
-	add_child(preload("res://scripts/MouseLook.gd").new())
+	add_child(MouseLook.new())
 
 func _process(delta):
 	if get_tree().paused:

@@ -25,6 +25,8 @@ var world_map: Control
 var portal_menu: ColorRect
 var pause_panel: Control
 var pause_frame: Panel
+var settings_panel: Panel
+var settings_status: Label
 var leave_prompt: Panel
 var leave_message: Label
 var quitting := false
@@ -71,7 +73,8 @@ func _build_pause() -> void:
 	Style.place(pause_panel,frame,Rect2(422,99,436,522))
 	Style.label(frame,"Paused",Rect2(0,24,436,60),37,Style.IVORY,true)
 	Style.ornament(frame,Vector2(218,97),250)
-	_build_sensitivity(frame)
+	_build_settings()
+	Style.button(frame,"Settings",Rect2(50,147,336,56),_open_settings)
 	save_button = Style.button(frame,"Save Game",Rect2(50,215,336,56),_save_game,true)
 	Style.button(frame,"Main Menu",Rect2(50,283,336,56),_ask_leave.bind(false))
 	Style.button(frame,"Exit Game",Rect2(50,351,336,56),_ask_leave.bind(true))
@@ -116,28 +119,80 @@ func _leave(save_first: bool) -> void:
 		_cancel_leave()
 		_main_menu()
 
-func _build_sensitivity(frame: Panel) -> void:
-	Style.label(frame,"Mouse sensitivity",Rect2(50,117,220,32),18,Style.IVORY).horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	var value := Style.label(frame,"%d%%" % ui.mouse_sensitivity,Rect2(302,117,84,32),18,Style.GOLD)
+func _open_settings() -> void:
+	pause_frame.hide()
+	settings_panel.show()
+
+func _close_settings() -> void:
+	settings_panel.hide()
+	pause_frame.show()
+
+func _save_controls() -> void:
+	settings_status.text = "" if ui.save_controls()==OK else "Could not save settings."
+
+func _build_settings() -> void:
+	settings_panel = Panel.new()
+	settings_panel.name = "Settings"
+	settings_panel.add_theme_stylebox_override("panel",Style.box(Style.INK,Color("947c50"),10))
+	Style.place(pause_panel,settings_panel,Rect2(402,99,476,522))
+	settings_panel.hide()
+	Style.label(settings_panel,"Settings",Rect2(0,20,476,60),37,Style.IVORY,true)
+	Style.ornament(settings_panel,Vector2(238,90),250)
+	var sensitivity := _slider("Mouse sensitivity",110,10,ui.mouse_sensitivity)
+	sensitivity.value_changed.connect(func(percent: float):
+		ui.mouse_sensitivity = int(percent)
+		_save_controls()
+	)
+	var toggle := CheckBox.new()
+	toggle.name = "ShowCrosshair"
+	toggle.text = "Show crosshair"
+	toggle.button_pressed = ui.show_crosshair
+	toggle.add_theme_font_size_override("font_size",18)
+	toggle.add_theme_color_override("font_color",Style.IVORY)
+	Style.place(settings_panel,toggle,Rect2(46,195,245,44))
+	var preview := Panel.new()
+	preview.add_theme_stylebox_override("panel",Style.box(Color("1d3040"),Color("475459"),6))
+	Style.place(settings_panel,preview,Rect2(50,335,376,80))
+	var reticle := preload("res://scripts/Crosshair.gd").new()
+	reticle.position = preview.size*0.5
+	reticle.scale = Vector2.ONE*(ui.crosshair_size/100.0)
+	reticle.visible = ui.show_crosshair
+	preview.add_child(reticle)
+	var off := Style.label(preview,"Crosshair hidden",Rect2(0,0,376,80),16,Style.SILVER)
+	off.visible = not ui.show_crosshair
+	toggle.toggled.connect(func(enabled: bool):
+		ui.show_crosshair = enabled
+		reticle.visible = enabled
+		off.visible = not enabled
+		_save_controls()
+	)
+	var size_slider := _slider("Crosshair size",247,50,ui.crosshair_size)
+	size_slider.value_changed.connect(func(percent: float):
+		ui.crosshair_size = int(percent)
+		reticle.scale = Vector2.ONE*(percent/100.0)
+		_save_controls()
+	)
+	settings_status = Style.label(settings_panel,"",Rect2(0,417,476,26),15,Color("ffaa96"))
+	Style.button(settings_panel,"Esc   ·   Back",Rect2(143,449,190,48),_close_settings)
+
+func _slider(title: String, y: int, minimum: int, initial: int) -> HSlider:
+	Style.label(settings_panel,title,Rect2(50,y,270,32),18,Style.IVORY).horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	var value := Style.label(settings_panel,"%d%%" % initial,Rect2(342,y,84,32),18,Style.GOLD)
 	value.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	var slider := HSlider.new()
-	slider.name = "MouseSensitivity"
-	slider.min_value = 10
+	slider.name = title.to_pascal_case()
+	slider.min_value = minimum
 	slider.max_value = 200
 	slider.step = 5
-	slider.value = ui.mouse_sensitivity
-	slider.tooltip_text = "100% is the default camera speed."
+	slider.value = initial
 	for state in ["grabber_area","grabber_area_highlight"]:
 		var fill := Style.box(Style.GOLD,Style.GOLD,3)
 		fill.content_margin_top = 3
 		fill.content_margin_bottom = 3
 		slider.add_theme_stylebox_override(state,fill)
-	Style.place(frame,slider,Rect2(50,154,336,36))
-	slider.value_changed.connect(func(percent: float):
-		value.text = "%d%%" % percent
-		if ui.set_mouse_sensitivity(int(percent))!=OK:
-			save_status.text = "Could not save mouse sensitivity."
-	)
+	Style.place(settings_panel,slider,Rect2(50,y+35,376,36))
+	slider.value_changed.connect(func(percent: float): value.text = "%d%%" % percent)
+	return slider
 
 func _close_pause() -> void:
 	var active = arena.active_controller()
@@ -192,6 +247,11 @@ func _choose_map(id: int) -> void:
 	arena.enter_portal(id)
 
 func _input(event):
+	if settings_panel.visible:
+		if event.is_action_pressed("ui_cancel"):
+			_close_settings()
+			get_viewport().set_input_as_handled()
+		return
 	if leave_prompt.visible:
 		if event.is_action_pressed("ui_cancel"):
 			_cancel_leave()

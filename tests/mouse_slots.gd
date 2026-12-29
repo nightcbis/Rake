@@ -110,11 +110,11 @@ func run() -> void:
 					await physics_frame
 				var target: Vector3 = w.foe.position
 				check(a.cast("M1",target),"Lich spear failed")
-				for i in 11:
+				for i in 23:
 					await physics_frame
-				check(not a.cast("M1",target),"Spear ready before 200 ms")
+				check(not a.cast("M1",target),"Spear ready before 400 ms")
 				await physics_frame
-				check(a.cast("M1",target),"Spear still locked after 200 ms at 60 Hz")
+				check(a.cast("M1",target),"Spear still locked after 400 ms at 60 Hz")
 			else:
 				check(a.cooldowns.M2>0,who+" secondary click")
 		root.remove_child(w)

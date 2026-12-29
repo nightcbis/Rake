@@ -38,7 +38,7 @@ func _ability_name(key: String) -> String:
 func _description(key: String) -> String:
 	if key=="M1":
 		var damage: int = master.hero.bag.hit_damage(master.spear_damage(),master.battle.hp_scale)
-		return "Pierce enemies for %d damage each.\nFree to cast. 200 ms cooldown." % (damage*master.battle.hp_scale)
+		return "Pierce enemies for %d damage each.\nFree to cast. 400 ms cooldown." % (damage*master.battle.hp_scale)
 	if key=="M2":
 		return "Drain an enemy to restore %d health.\nAim at its head, body or feet." % master.drain_healing()
 	return master.BOOK[key][2]
