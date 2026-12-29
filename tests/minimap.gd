@@ -111,6 +111,13 @@ func run() -> void:
 					break
 			check(tree!=Vector3.ZERO and map.terrain[map._cell(tree)]==0,"Tree marked as floor")
 			check(hero.test_move(Transform3D(Basis.IDENTITY,tree+Vector3.RIGHT*1.6),Vector3.LEFT*1.6),"Tree lacks collision")
+		elif id==Court.CASTLE:
+			var entry := Court.Castle.position_of(0)
+			for side in [-1,1]:
+				var door: Vector3 = entry+Vector3.RIGHT*side*12
+				check(map.terrain[map._cell(door)]==255,"Castle side door missing")
+				check(map.terrain[map._cell(door+Vector3.BACK*5)]==0,"Castle wall marked as floor")
+				check(not hero.test_move(Transform3D(Basis.IDENTITY,entry+Vector3.UP*0.05),Vector3.RIGHT*side*24),"Castle doorway obstructed")
 		else:
 			# Stand just inside the gallery and look across the freestanding rock.
 			var g: Vector2i = court.galleries[0]

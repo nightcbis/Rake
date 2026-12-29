@@ -1,11 +1,7 @@
 extends "res://scripts/VillageMesh.gd"
 
-# Depth increases northwards. Short passages between pairs contain the seals.
 const ROOMS := ["Gatehouse","Royal Armory","Winter Chapel","Feasting Hall","Sunken Garden",
 	"Grand Library","Crystal Observatory","Hall of Tombs","Crown Treasury","Throne Room"]
-const START := [-10,33,60,83,110,133,160,183,210,233]
-const END := [29,56,79,106,129,156,179,206,229,256]
-const WIDTH := [12,9,12,10,13,9,12,8,12,11]
 const HUES := ["b42b32","437590","55bcef","be5926","4f8944","8c3649","8348cc","29877e","dd9a30","9f1236"]
 const LIGHTS := ["ffb35a","b7d6ff","71caff","ff9e44","beff92","ffd599","bf89ff","63ffe1","ffcb58","ff9f61"]
 const GOLD := Color(0.82,0.44,0.095)
@@ -17,74 +13,137 @@ var hue: Color
 var light: Color
 var room: int
 
-static func room_at(depth: float) -> int:
-	for i in range(ROOMS.size()-1,0,-1):
-		if depth>=START[i]-2:
-			return i
-	return 0
+# Adjacent rooms share a wall. Only linked neighbours have a doorway.
+#                          Throne
+#                            |
+# Observatory — Tombs — Treasury
+#                 |
+# Garden      — Feast — Library
+#                          |
+# Chapel      — Entry — Armory
+const CELLS := [
+	Vector2i(0,0),Vector2i(1,0),Vector2i(-1,0),Vector2i(0,-1),Vector2i(-1,-1),
+	Vector2i(1,-1),Vector2i(-1,-2),Vector2i(0,-2),Vector2i(1,-2),Vector2i(1,-3)
+]
+const LINKS := [[0,2],[0,1],[1,5],[5,3],[3,4],[3,7],[7,6],[7,8],[8,9]]
+const GUARDS := [1,3,7,8,9]
+const STAGE := [0,0,0,1,1,1,2,2,3,4]
+const HALF := 12
+const ORIGIN := Vector3(0,0,-6)
+var center: Vector3
+
+static func position_of(i: int) -> Vector3:
+	return ORIGIN+Vector3(CELLS[i].x,0,CELLS[i].y)*HALF*2
+
+static func room_at(p: Vector3) -> int:
+	var local := (p-ORIGIN)/(HALF*2)
+	var index := CELLS.find(Vector2i(roundi(local.x),roundi(local.z)))
+	return 9 if index<0 else index
+
+static func gate_direction(i: int) -> Vector3:
+	return Vector3.RIGHT if i==2 else Vector3.FORWARD
+
+func _layout() -> void:
+	court.spawn_points.assign([Vector3.ZERO,ORIGIN+Vector3.FORWARD*0.6])
+	court.path.append(Vector3.ZERO)
+	# Five legs per guardian, including the turns through the shared doors.
+	for i in GUARDS.size():
+		var p := position_of(GUARDS[i])
+		var dir := gate_direction(i)
+		var last: Vector3 = court.path.back()
+		var turn := Vector3(last.x,0,p.z)
+		if turn==last or turn==p:
+			turn = last.lerp(p,0.5)
+		court.path.append(last.lerp(turn,0.5))
+		court.path.append(turn)
+		court.path.append(turn.lerp(p,0.5))
+		court.path.append(p)
+		court.path.append(p+dir*(HALF-7.5))
+	court.exit_position = court.path.back()+Vector3.FORWARD*12
+	for i in [2,4,6,8,9]:
+		var p := position_of(i)
+		for offset in [Vector3(-7,0,0),Vector3(0,0,7),Vector3(7,0,0)]:
+			court.patrol_sites.append(p+offset)
 
 func build(area) -> void:
 	court = area
-	court._solid(court.walls,Vector3(0,-0.5,-129),Vector3(30,1,282))
-	for d in range(court.START_DEPTH,269):
-		var i := room_at(d)
-		var w: int = WIDTH[i] if d>=START[i] and d<=END[i] else 3
-		court.map_banks.append(Vector2(-w,w))
+	_layout()
 	for i in ROOMS.size():
 		room = i
+		center = position_of(i)
 		hue = Color(HUES[i]).srgb_to_linear()
 		light = Color(LIGHTS[i])
-		var near: int = START[i]
-		var far: int = END[i]
-		var width: int = WIDTH[i]
-		var next: int = START[i+1] if i<9 else 268
-		_floor(near,far,width)
-		_floor(far,next,3)
+		_slab(center,HALF,HALF)
+		_floor(-HALF,HALF,HALF)
+		for dir: Vector2i in [Vector2i.LEFT,Vector2i.RIGHT,Vector2i.UP,Vector2i.DOWN]:
+			var other := CELLS.find(CELLS[i]+dir)
+			if other>=0 and other<i:
+				continue
+			var door := [i,other] in LINKS or [other,i] in LINKS
+			var final_exit := i==9 and dir==Vector2i.UP
+			_partition(dir,door or final_exit)
 		for side in [-1,1]:
-			_wall(Vector3(side*(width+0.5),0,-(near+far)*0.5),far-near,true)
-			_wall(Vector3(side*3.5,0,-(far+next)*0.5),next-far,true)
-			for d in [near,far]:
-				_wall(Vector3(side*(width+3)*0.5,0,-d),width-3,false)
-			for d in range(near+4,far-2,6):
-				var at := Vector3(side*4.6,0,-d)
+			for z in [-6,6]:
+				var at := Vector3(side*5.2,0,z)
 				_furnish(at,side)
-				court._lamp(at+UP*3.3,light,4.2,8.5)
-			for d in range(near+3,far,6):
-				_standard(Vector3(side*(width-1.6),0,-d))
-		if i%2==0:
-			arch(Vector3(0,0,-far-1.8),PALE)
-			var depth := 50*floori(i/2.0)+19
-			court.galleries.append(Vector2i(depth,1))
-			for side in [-1,1]:
-				_column(Vector3(side*5.9,0,-depth),4.6)
-		if i==0:
-			_wall(Vector3(0,0,10),6,false)
+				court._lamp(center+at+UP*3.3,light,4.2,9)
+			for z in [-8,8]:
+				_standard(Vector3(side*10.4,0,z))
 		if i==9:
-			_wall(Vector3(0,0,-268),6,false)
+			_slab(center+Vector3.FORWARD*16,3,4)
+			_floor(12,20,3)
+			for side in [-1,1]:
+				_wall(Vector3(side*3.5,0,-16),8,true)
+			_wall(Vector3(0,0,-20),6,false)
 		finish(court,court.surface)
-		court.get_child(-1).name = ROOMS[i]
-		# Each wing is culled independently.
+		var mesh := court.get_child(-1) as MeshInstance3D
+		mesh.name = ROOMS[i]
+		mesh.position = center
 		vertices.clear()
 		colors.clear()
 		normals.clear()
 		masks.clear()
 
+func _slab(p: Vector3, x: int, z: int) -> void:
+	court._solid(court.walls,p-UP*0.5,Vector3(x*2,1,z*2))
+	court.castle_floor.append(Rect2(p.x-x,p.z-z,x*2,z*2))
+
+func _partition(dir: Vector2i, door: bool) -> void:
+	var along_z := dir.x!=0
+	var axis := Vector3.BACK if along_z else Vector3.RIGHT
+	var mid := Vector3(dir.x,0,dir.y)*HALF
+	if not door:
+		_wall(mid,HALF*2,along_z)
+		return
+	var turn := Basis(UP,PI/2 if along_z else 0.0)
+	for side in [-1,1]:
+		_wall(mid+axis*side*7.5,9,along_z)
+		var post: Vector3 = mid+axis*side*3.28
+		box(post+UP*2.15,Vector3(0.64,4.3,1.35),PALE*0.75,turn)
+		for h in [0.26,3.98]:
+			box(post+UP*h,Vector3(0.84,0.32,1.5),GOLD,turn)
+		for face in [-1,1]:
+			lantern(post+UP*1.65+turn.z*face*0.94)
+	box(mid+UP*4.44,Vector3(7.5,0.52,1.26),PALE*0.76,turn)
+	box(mid+UP*4.76,Vector3(7.8,0.13,1.4),GOLD,turn)
+	court._lamp(center+mid+UP*2.6,Color("ffbb65"),5,8)
+
 func _block(p: Vector3, size: Vector3) -> void:
-	court._solid(court.walls,p+UP*size.y*0.5,size)
+	court._solid(court.walls,center+p+UP*size.y*0.5,size)
 	var footprint := Vector2(size.x,size.z)
-	court.map_pillars.append(Rect2(Vector2(p.x,p.z)-footprint*0.5,footprint))
+	court.map_pillars.append(Rect2(Vector2(center.x+p.x,center.z+p.z)-footprint*0.5,footprint))
 
 func _wall(p: Vector3, length: int, along_z: bool) -> void:
 	var turn := Basis(UP,PI/2 if along_z else 0.0)
 	var span := Vector3(1,6,length) if along_z else Vector3(length,6,1)
-	court._solid(court.walls,p+UP*2.5,span)
+	_block(p,span)
 	box(p+UP*2.45,Vector3(length,5,0.92),IRON,turn)
 	for row in 7:
 		var x := 0.0
 		while x<length:
 			var width := minf(0.85 if x==0 and row%2 else 1.7,length-x)
-			var center := p+turn.x*(x+width*0.5-length*0.5)+UP*(0.35+row*0.7)
-			box(center,Vector3(width-0.027,0.67,1),TILE.lerp(hue,0.09)*rng.randf_range(0.78,1.3),turn)
+			var brick := p+turn.x*(x+width*0.5-length*0.5)+UP*(0.35+row*0.7)
+			box(brick,Vector3(width-0.027,0.67,1),TILE.lerp(hue,0.09)*rng.randf_range(0.78,1.3),turn)
 			x += width
 	for h in [0.21,3.8,5.0]:
 		box(p+UP*h,Vector3(length,0.23,1.18),PALE*0.65,turn)
@@ -93,7 +152,7 @@ func _floor(near: int, far: int, width: int) -> void:
 	panel(Vector3(0,-0.025,-(near+far)*0.5),Vector3.RIGHT*width,Vector3.BACK*(far-near)*0.5,IRON*0.45)
 	for d in range(near,far):
 		for x in range(-width,width):
-			var center := Vector3(x+0.5,0,-d-0.5)
+			var tile_at := Vector3(x+0.5,0,-d-0.5)
 			var col := TILE.lerp(hue,0.12)*rng.randf_range(0.84,1.13)
 			if room in [2,3,8,9] and (x+d)%2==0:
 				col = PALE*0.68
@@ -101,19 +160,22 @@ func _floor(near: int, far: int, width: int) -> void:
 				col = Color(0.12,0.21,0.13)*rng.randf_range(0.6,1.3)
 			if room==7:
 				col *= 0.52
-			panel(center,Vector3.RIGHT*0.485,Vector3.BACK*0.485,col)
-	if room in [0,2,3,5,9]:
-		var mid := Vector3(0,0.022,-(near+far)*0.5)
-		var run := Vector3.BACK*(far-near)*0.5
-		panel(mid,Vector3.RIGHT*1.72,run,hue*0.75)
-		for x in [-1.6,-1.47,1.47,1.6]:
-			panel(mid+Vector3(x,0.004,0),Vector3.RIGHT*0.028,run,GOLD)
-		for d in range(near+2,far,4):
-			var at := Vector3(0,0.03,-d)
-			var axis := Vector3(0.35,0,0.35)
-			panel(at,axis,axis.rotated(UP,PI/2),GOLD)
-			panel(at+UP*0.004,axis*0.74,axis.rotated(UP,PI/2)*0.74,hue)
-	elif room in [6,8]:
+			panel(tile_at,Vector3.RIGHT*0.485,Vector3.BACK*0.485,col)
+	if width==HALF:
+		for link in LINKS:
+			if room in link:
+				var other: int = link[1] if room==link[0] else link[0]
+				_runner(center.direction_to(position_of(other)),HALF)
+		if room in [0,9]:
+			_runner(Vector3.BACK if room==0 else Vector3.FORWARD,HALF)
+		var tile := Vector3.UP*0.025
+		panel(tile,Vector3.RIGHT*1.72,Vector3.BACK*1.72,hue*0.75)
+		var diamond := Vector3(0.82,0,0.82)
+		panel(tile+UP*0.004,diamond,diamond.rotated(UP,PI/2),GOLD)
+		panel(tile+UP*0.008,diamond*0.86,diamond.rotated(UP,PI/2)*0.86,hue)
+	else:
+		_runner(Vector3.FORWARD,far,near)
+	if room in [6,8]:
 		for d in range(near+5,far-2,8):
 			var mid := Vector3(0,0.025,-d)
 			for radius in [1.65,2.1,2.2]:
@@ -123,6 +185,19 @@ func _floor(near: int, far: int, width: int) -> void:
 			for j in 8:
 				var v := Vector3.RIGHT.rotated(UP,j*TAU/8)
 				panel(mid+v*0.78,v*0.76,v.rotated(UP,PI/2)*0.07,hue,1.4)
+
+func _runner(dir: Vector3, end: int, start := 1.72) -> void:
+	var across := dir.cross(UP)
+	var mid := dir*((start+end)*0.5)+UP*0.022
+	var run := dir*((end-start)*0.5)
+	panel(mid,across*1.72,run,hue*0.75)
+	for x in [-1.6,-1.47,1.47,1.6]:
+		panel(mid+across*x+UP*0.004,across*0.028,run,GOLD)
+	for d in range(ceili(start)+1,end,4):
+		var at := dir*d+UP*0.03
+		var axis := Vector3(0.35,0,0.35)
+		panel(at,axis,axis.rotated(UP,PI/2),GOLD)
+		panel(at+UP*0.004,axis*0.74,axis.rotated(UP,PI/2)*0.74,hue)
 
 func _column(p: Vector3, height: float) -> void:
 	_block(p,Vector3(1.46,5,1.46))
@@ -225,7 +300,7 @@ func _furnish(p: Vector3, side: int) -> void:
 				var coin := p+Vector3(rng.randf_range(-1,1),0,rng.randf_range(0.6,1.3))
 				beam(coin,coin+UP*rng.randf_range(0.1,0.62),0.17,0.17,GOLD*rng.randf_range(0.83,1.2),10)
 		9: # Paired seats of the old court
-			if p.z > -248:
+			if p.z > 0:
 				_column(p,5)
 				_standard(p+Vector3.BACK*0.86)
 				return

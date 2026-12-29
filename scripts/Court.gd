@@ -62,6 +62,7 @@ const START_DEPTH := -10
 const WALL_INSET := 0.51
 # Cross sections of the carved floor, in increasing depth order.
 var map_banks := PackedVector2Array()
+var castle_floor: Array[Rect2] = []
 var map_pillars: Array[Rect2] = []
 var crop_plots: Array[Rect2] = []
 var map_id := VILLAGE
@@ -119,15 +120,18 @@ func _ready() -> void:
 	accent = Color(LIGHT[map_id]).srgb_to_linear()
 	walls.name = "FieldCollision" if map_id==OUTDOOR else "CaveCollision"
 	add_child(walls)
+	if map_id==CASTLE:
+		walls.name = "CastleCollision"
+		_look()
+		Castle.new(rng).build(self)
+		_seals()
+		return
 	_layout()
 	if map_id==OUTDOOR:
 		Fields.new().build(self)
 	else:
 		_look()
-		if map_id==CASTLE:
-			walls.name = "CastleCollision"
-			Castle.new(rng).build(self)
-		elif map_id==0:
+		if map_id==0:
 			dungeon = Dungeon.new()
 			dungeon.generate(self)
 			dungeon.build(self)
@@ -192,7 +196,11 @@ func _patrol_sites() -> void:
 			patrol_sites.append(site)
 
 func walkable(p: Vector3) -> bool:
-	if dungeon:
+	if map_id==CASTLE:
+		var pos := Vector2(p.x,p.z)
+		if not castle_floor.any(func(rect: Rect2): return rect.has_point(pos)):
+			return false
+	elif dungeon:
 		if not dungeon.walkable(p):
 			return false
 	else:
@@ -479,10 +487,12 @@ func _process(_delta: float) -> void:
 func _seals() -> void:
 	for i in SEALS:
 		var chamber := path[(i+1)*5]
+		var dir := Castle.gate_direction(i) if map_id==CASTLE else Vector3.FORWARD
 		var frame := CaveMesh.new(rng)
 		# Frame the final vortex from behind so the arch never hides the entrance.
 		var frame_at := exit_position+Vector3.FORWARD*0.62 if i==SEALS-1 else chamber+Vector3.FORWARD*7.5
-		frame.arch(frame_at,stone.lightened(0.04))
+		if map_id!=CASTLE or i==SEALS-1:
+			frame.arch(frame_at,stone.lightened(0.04))
 		if i==SEALS-1:
 			for side in [-1,1]:
 				var foot := chamber+Vector3(side*3.2,-0.1,-7.5)
@@ -494,13 +504,15 @@ func _seals() -> void:
 		gate.name = "Seal%d" % (i+1)
 		add_child(gate)
 		gates.append(gate)
-		gate.position = chamber+Vector3.FORWARD*7.5
-		_solid(gate,Vector3.UP*2,Vector3(6.6 if map_id==OUTDOOR else 13.0,5,0.68))
+		gate.position = chamber+dir*7.5
+		_solid(gate,Vector3.UP*2,Vector3(6.6 if map_id in [OUTDOOR,CASTLE] else 13.0,5,0.68))
 		for j in range(-5,6):
 			var bar := block(gate.position+Vector3(j*0.54,1.08+0.19*sqrt(22.0-j*j*0.84),0),Vector3(0.09,2.16+0.38*sqrt(22.0-j*j*0.84),0.09),Color(LIGHT[map_id]).darkened(0.32),0.68)
 			bar.material_override = seal_bars
 			bar.reparent(gate)
-		_lamp(chamber+Vector3(0,2.7,-5.7),Color("ffba78"),4.8,6.0)
+		if dir==Vector3.RIGHT:
+			gate.rotation.y = -PI/2
+		_lamp(chamber+Vector3.UP*2.7+dir*5.7,Color("ffba78"),4.8,6.0)
 		_lamp(chamber+Vector3.UP*3.1,Color(LIGHT[map_id]),4.0,9.0)
 	_build_portal()
 

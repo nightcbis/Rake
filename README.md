@@ -28,3 +28,17 @@ Rake/
 3. Import enemy models and AI scripts
 4. Configure input actions in Project Settings > Input Map
 5. Create main level/environment scenes
+
+## Windows and Linux playtest builds
+
+From the repository root on Linux, run `bash build-game.sh`. Each run creates a
+new folder under `~/Downloads` containing a Windows x64 ZIP and a Linux x64
+tar.gz. Pass a different parent directory with `bash build-game.sh ~/Builds`.
+Send testers the whole archive for their platform.
+
+Use stable Godot 4.6.x, Bash, GNU tar, gzip, and unzip. Set `GODOT` to an
+alternate Godot executable if needed. The script uses installed templates first.
+For 4.6.3 it can download the official templates once with curl, verify them
+with sha512sum, and cache the desktop binaries. Set `RAKE_TEMPLATE_ARCHIVE`
+to a local 4.6.3 standard .tpz for offline setup. Other 4.6 releases require
+matching installed templates. Builds include current working-tree changes.

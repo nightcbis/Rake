@@ -14,6 +14,7 @@ const INK := Color("08131b")
 var origin: Vector2
 var dimensions: Vector2i
 var terrain: PackedByteArray
+var closed_doors := {}
 var explored := PackedByteArray()
 var rays: Array[PackedInt32Array] = []
 var fog: ImageTexture
@@ -53,7 +54,13 @@ func _ready() -> void:
 
 func _bake_floor() -> void:
 	var banks: PackedVector2Array = court.map_banks
-	if court.dungeon:
+	if court.map_id==court.CASTLE:
+		var footprint: Rect2 = court.castle_floor.front()
+		for rect: Rect2 in court.castle_floor:
+			footprint = footprint.merge(rect)
+		origin = footprint.position-Vector2.ONE*2
+		dimensions = Vector2i(footprint.size+Vector2.ONE*4)*SCALE
+	elif court.dungeon:
 		var bounds: Rect2i = court.dungeon.bounds.grow(1)
 		origin = Vector2(bounds.position)
 		dimensions = bounds.size*SCALE
@@ -77,6 +84,8 @@ func _bake_floor() -> void:
 	if court.dungeon:
 		for cell: Vector2i in court.dungeon.floor_cells:
 			floor_map.fill_rect(Rect2i((cell-Vector2i(origin))*SCALE,Vector2i.ONE*SCALE),Color.WHITE)
+	for rect: Rect2 in court.castle_floor:
+		floor_map.fill_rect(Rect2i(Vector2i(rect.position-origin)*SCALE,Vector2i(rect.size)*SCALE),Color.WHITE)
 	for pillar: Rect2 in court.map_pillars:
 		var corner := Vector2i(((pillar.position-origin)*SCALE).round())
 		floor_map.fill_rect(Rect2i(corner,Vector2i((pillar.size*SCALE).round())),Color.BLACK)
@@ -144,7 +153,15 @@ func restore(saved) -> void:
 
 func _reveal(cell: int) -> void:
 	var barrier := 0
-	if arena.cleared<court.gates.size():
+	if court.map_id==court.CASTLE:
+		if last_seal!=arena.cleared:
+			closed_doors.clear()
+			for i in range(arena.cleared,court.gates.size()):
+				var door: Node3D = court.gates[i]
+				for x in range(-3*SCALE,3*SCALE):
+					for z in [-0.25,0.25]:
+						closed_doors[_cell(door.to_global(Vector3((x+0.5)/SCALE,0,z)))] = true
+	elif arena.cleared<court.gates.size():
 		var gate: Vector3 = court.gates[arena.cleared].position
 		barrier = floori((gate.z-origin.y)*SCALE)*dimensions.x
 	var changed := explored[cell]==0
@@ -152,7 +169,7 @@ func _reveal(cell: int) -> void:
 	for ray in rays:
 		for offset in ray:
 			var id := cell+offset
-			if id<barrier or id>=terrain.size() or terrain[id]==0:
+			if id<barrier or id>=terrain.size() or terrain[id]==0 or closed_doors.has(id):
 				break
 			if explored[id]==0:
 				explored[id] = 255

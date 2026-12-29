@@ -34,6 +34,8 @@ func run() -> void:
 				seals[unit.seal] = unit
 			else:
 				var zone := floori(-unit.home.z/(court.stride*5.0))
+				if id==Court.CASTLE:
+					zone = Court.Castle.STAGE[Court.Castle.room_at(unit.home)]
 				sections[zone] += 1
 		check(entries.size()==21 and seals.size()==6 and sections==[3,3,3,3,3],"Missing residents at map entry")
 		for i in 96:

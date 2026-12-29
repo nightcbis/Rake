@@ -152,9 +152,11 @@ func _refresh() -> void:
 		return
 	heading.text = "%02d   /   %s" % [zone+1,$Court.NAMES[zone].to_upper()]
 	if zone==$Court.CASTLE:
-		castle_room = $Court.Castle.room_at(-player.position.z)
+		castle_room = $Court.Castle.room_at(player.position)
 		heading.text = "ANCIENT CASTLE   /   %02d   %s" % [castle_room+1,$Court.Castle.ROOMS[castle_room].to_upper()]
 	var objective := "Follow the trail to the next seal" if zone==$Court.OUTDOOR else "Follow the lanterns to the next seal"
+	if zone==$Court.CASTLE and cleared<$Court.SEALS:
+		objective = "Find the seal in the "+$Court.Castle.ROOMS[$Court.Castle.GUARDS[cleared]]
 	if guarding:
 		objective = "Guardian   %d / %d" % [enemy_life, guardian_max_life]
 	elif cleared == $Court.SEALS:
@@ -206,7 +208,7 @@ func show_floating_text(body: Node3D, text: String, color: Color) -> void:
 func _physics_process(delta: float) -> void:
 	if life <= 0 or won:
 		return
-	if $Court.map_id==$Court.CASTLE and castle_room!=$Court.Castle.room_at(-player.position.z):
+	if $Court.map_id==$Court.CASTLE and castle_room!=$Court.Castle.room_at(player.position):
 		_refresh()
 	$Camera3D.position = Vector3(player.position.x, 9, player.position.z+10)
 	if player.cooldown < 0.35:

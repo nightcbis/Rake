@@ -146,7 +146,8 @@ func _guard() -> void:
 func _watch_seals() -> void:
 	if court.map_id == court.VILLAGE:
 		return
-	if arena.intro and hero.position.z < -14:
+	var left_entry: bool = court.Castle.room_at(hero.position)!=0 if court.map_id==court.CASTLE else hero.position.z < -14
+	if arena.intro and left_entry:
 		# An opening guardian left behind still exists and can be fought on return.
 		arena.intro = false
 		arena.guarding = false

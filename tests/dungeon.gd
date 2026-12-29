@@ -98,7 +98,11 @@ func run() -> void:
 		var kills := 0
 		var route: Array[Vector3] = []
 		var checkpoints := {}
-		for d in range(0,court.stride*25+1):
+		if id==Court.CASTLE:
+			route.assign(court.path)
+			for seal in Court.SEALS:
+				checkpoints[(seal+1)*5] = seal+1
+		for d in range(0 if id==Court.CASTLE else court.stride*25+1):
 			var offset_x := 0.0
 			if "galleries" in args:
 				for gallery: Vector2i in court.galleries:
