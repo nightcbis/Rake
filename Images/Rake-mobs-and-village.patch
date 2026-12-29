@@ -1,0 +1,4724 @@
+diff --git a/scripts/Arena.gd b/scripts/Arena.gd
+index 7f44688..2f9e6b3 100644
+--- a/scripts/Arena.gd
++++ b/scripts/Arena.gd
+@@ -3,6 +3,9 @@ extends Node3D
+ @onready var foe := $Revenant as Node3D
+ @onready var anim := foe.find_child("AnimationPlayer", true, false) as AnimationPlayer
+ const MAX_LIFE := 100.0
++var max_life: float:
++	get:
++		return MAX_LIFE + (player.bag.VITALITY if player.bag.worn.has("charm") else 0)
+ var life := MAX_LIFE
+ var enemy_life := 4
+ var guardian_max_life := 4
+@@ -22,6 +25,7 @@ var population
+ var resume: Dictionary = {}
+ var destination := {}
+ var maps_cleared := 0
++var last_map := -1
+ 
+ func _enter_tree() -> void:
+ 	# Set the random layout before Court builds its meshes and collisions.
+@@ -31,10 +35,12 @@ func _enter_tree() -> void:
+ 		$Court.map_id = resume.map_id
+ 		$Court.map_seed = resume.map_seed
+ 		$Court.layout_state = resume.layout_state
++		last_map = resume.get("last_map", -1)
+ 	elif get_tree().has_meta("rake_destination"):
+ 		destination = get_tree().get_meta("rake_destination")
+ 		get_tree().remove_meta("rake_destination")
+ 		$Court.map_id = destination.id
++		last_map = destination.get("last_map", -1)
+ 
+ 
+ func active_controller():
+@@ -64,7 +70,13 @@ func _ready() -> void:
+ 	anim.play("Idle")
+ 	player.strike.connect(_strike)
+ 	player.position = $Court.spawn_points[0]
+-	foe.position = $Court.spawn_points[1]
++	if $Court.map_id == $Court.VILLAGE:
++		foe.hide()
++		$Camera3D.rotation_degrees.x = -35
++		guarding = false
++		intro = false
++	else:
++		foe.position = $Court.spawn_points[1]
+ 	$Camera3D.position = player.position + Vector3(0,9,10)
+ 	pulse = $Court.ring(2.85, Color("41ffcf"), 2.5)
+ 	pulse.hide()
+@@ -111,6 +123,7 @@ var intro := true
+ func damage_player(amount: float) -> void:
+ 	if life<=0 or won or amount<=0:
+ 		return
++	amount *= 1.0-player.bag.armor()/100.0
+ 	life = maxf(0,life-amount)
+ 	_show_damage(player,amount,Color.RED)
+ 	_refresh()
+@@ -119,23 +132,30 @@ func restore_life(amount: float) -> float:
+ 	if life <= 0 or won or amount <= 0:
+ 		return 0.0
+ 	var before := life
+-	life = minf(MAX_LIFE,life+amount)
++	life = minf(max_life,life+amount)
+ 	_refresh()
+ 	return life-before
+ 
++func portal_open() -> bool:
++	return $Court.map_id == $Court.VILLAGE or cleared == $Court.SEALS
++
+ func _refresh() -> void:
+ 	if enemy_bar:
+ 		enemy_bar.value = enemy_life
+ 	var zone: int = $Court.map_id
+-	heading.text = "%02d   /   %s" % [zone+1,$Court.NAMES[zone].to_upper()]
+ 	heading.modulate = Color($Court.LIGHT[zone])
++	$Court.portal.visible = portal_open()
++	if zone == $Court.VILLAGE:
++		heading.text = $Court.NAMES[zone].to_upper()
++		status.text = "Right-click the portal to choose a map   •   Walk in for a random map"
++		return
++	heading.text = "%02d   /   %s" % [zone+1,$Court.NAMES[zone].to_upper()]
+ 	var objective := "Follow the trail to the next seal" if zone==$Court.OUTDOOR else "Follow the lanterns to the next seal"
+ 	if guarding:
+ 		objective = "Guardian   %d / %d" % [enemy_life, guardian_max_life]
+ 	elif cleared == $Court.SEALS:
+-		$Court.portal.show()
+-		objective = "Enter the portal to the next map"
+-	status.text = "Health   %s / %d      •      Seals   %d / 5      •      %s" % [String.num(life,2).trim_suffix(".0"),int(MAX_LIFE),cleared,objective]
++		objective = "Return to Hearthvale through the portal"
++	status.text = "Health   %s / %d      •      Seals   %d / 5      •      %s" % [String.num(life,2).trim_suffix(".0"),int(max_life),cleared,objective]
+ 	if life <= 0:
+ 		result.text = "Defeated    ·    Esc for menu"
+ 		player.show()
+@@ -168,8 +188,11 @@ func hit_guardian(damage: int, hp_loss := -1) -> void:
+ 	_refresh()
+ 
+ func _show_damage(body: Node3D, amount: float, color: Color) -> void:
++	show_floating_text(body,String.num(amount,2).trim_suffix(".0"),color)
++
++func show_floating_text(body: Node3D, text: String, color: Color) -> void:
+ 	var label := label_at(Vector2.ZERO, 24, color)
+-	label.text = String.num(amount,2).trim_suffix(".0")
++	label.text = text
+ 	# Separate consecutive hits from pulsing spells on the same enemy.
+ 	for entry in floating_labels:
+ 		if entry.body == body:
+@@ -185,23 +208,35 @@ func _physics_process(delta: float) -> void:
+ 	timer -= delta
+ 	if population and not active_controller():
+ 		population.advance(delta)
+-	if cleared == $Court.SEALS:
++	if portal_open():
+ 		# Enter the opening itself, not just the area in front of the gate.
+ 		var offset: Vector3 = player.position-$Court.exit_position
+ 		if absf(offset.x)<1.9 and absf(offset.z)<0.65:
+-			won = true
+-			_next_map.call_deferred()
++			enter_portal()
++
++func enter_portal(next := -1) -> void:
++	if won or life <= 0 or not portal_open():
++		return
++	if $Court.map_id != $Court.VILLAGE:
++		next = $Court.VILLAGE
++	elif next == -1:
++		# Only random travel skips the last map. The picker allows a replay.
++		var choices := range($Court.COMBAT_COUNT)
++		choices.erase(last_map)
++		next = choices.pick_random()
++	elif next < 0 or next >= $Court.COMBAT_COUNT:
+ 		return
++	won = true
++	_next_map.call_deferred(next)
+ 
+-func _next_map() -> void:
+-	# Pick uniformly from every other map, with a new seed on arrival.
+-	var next := randi_range(0,$Court.NAMES.size()-2)
+-	if next >= $Court.map_id:
+-		next += 1
++func _next_map(next: int) -> void:
+ 	var ui = get_node("GameUI")
+ 	var hero := preload("res://scripts/RunSave.gd").capture_hero(ui)
+-	hero.maps_cleared += 1
+-	get_tree().set_meta("rake_destination",{"id":next,"hero":ui.chosen_class,"carry":hero})
++	if next == $Court.VILLAGE:
++		hero.maps_cleared += 1
++	get_tree().set_meta("rake_destination", {
++		"id": next, "hero": ui.chosen_class, "carry": hero, "last_map": $Court.map_id if next == $Court.VILLAGE else -1
++	})
+ 	if get_tree().reload_current_scene()!=OK:
+ 		get_tree().remove_meta("rake_destination")
+ 		won = false
+diff --git a/scripts/CameraCutaway.gdshaderinc b/scripts/CameraCutaway.gdshaderinc
+index aeee3bb..73a2188 100644
+--- a/scripts/CameraCutaway.gdshaderinc
++++ b/scripts/CameraCutaway.gdshaderinc
+@@ -3,12 +3,13 @@
+ // softens the transition without making the entire cave transparent.
+ uniform vec3 hero_feet;
+ uniform vec3 camera_eye;
++uniform float cutaway_scale = 1.0;
+ bool cutaway(vec3 world, vec2 pixel) {
+ 	vec3 axis = camera_eye - hero_feet - vec3(0.,1.05,0.);
+ 	vec3 rel = world - hero_feet - vec3(0.,1.05,0.);
+ 	float t = dot(axis,rel) / max(0.001,dot(axis,axis));
+ 	if (world.y < 0.13 || rel.z < 0.04 || t > 1.0) { return false; }
+-	float width = mix(3.2,2.4,clamp(t,0.0,1.0));
++	float width = mix(3.2,2.4,clamp(t,0.0,1.0))*cutaway_scale;
+ 	vec3 offset = rel-axis*t;
+ 	float sight = length(offset*vec3(0.88,1.0,1.0))/width;
+ 	float mask = 1.0-smoothstep(0.68,1.0,sight);
+diff --git a/scripts/ClassHUD.gd b/scripts/ClassHUD.gd
+index 3d8575f..2c12b62 100644
+--- a/scripts/ClassHUD.gd
++++ b/scripts/ClassHUD.gd
+@@ -2,7 +2,7 @@ extends CanvasLayer
+ 
+ const Flask = preload("res://scripts/Flask.gd")
+ const FlaskIcon = preload("res://scripts/FlaskIcon.gd")
+-const RESOURCE_COLORS := [Color("ff8396"),Color("78c9ff"),Color("ffab54")]
++const RESOURCE_COLORS := FlaskIcon.TINTS
+ const GOLD := Color("efd293")
+ const MINT := Color("86f3be")
+ const LIGHT := Color("f5efdf")
+@@ -259,7 +259,7 @@ func _refresh_resources() -> void:
+ 	var arena = master.arena
+ 	var ui = master.ui
+ 	var values := [arena.life,master.rage if arena.warrior else int(ui.mana)]
+-	var caps := [arena.MAX_LIFE,master.MAX_RAGE if arena.warrior else ui.max_mana]
++	var caps := [arena.max_life,master.MAX_RAGE if arena.warrior else ui.max_mana]
+ 	for i in 2:
+ 		stats[i].text = "%s   %s / %d" % [["Life","Rage" if arena.warrior else "Mana"][i],String.num(values[i],2).trim_suffix(".0"),caps[i]]
+ 		bars[i].max_value = caps[i]
+diff --git a/scripts/Court.gd b/scripts/Court.gd
+index 3ec0e1d..34cf1e5 100644
+--- a/scripts/Court.gd
++++ b/scripts/Court.gd
+@@ -29,9 +29,14 @@ func ring(radius: float, color: Color, glow: float) -> MeshInstance3D:
+ const CaveMesh = preload("res://scripts/CaveMesh.gd")
+ const SURFACE = preload("res://scripts/CaveSurface.gdshader")
+ const Fields = preload("res://scripts/Fields.gd")
++const Village = preload("res://scripts/Village.gd")
+ const OUTDOOR := 5
+-const NAMES = ["Mosslight Grotto", "Embermaw Tunnels", "Glassroot Caverns", "Frostvein Burrows", "Echoing Deep", "Amberwood Fields", "Ancient Castle"]
+-const LIGHT = ["a2e8a5", "ff994d", "55ebdb", "b6dcff", "d5a5ff", "ffda76", "d0c0a0"]
++const NAMES = ["Mosslight Grotto", "Embermaw Tunnels", "Glassroot Caverns", "Frostvein Burrows", "Echoing Deep", "Amberwood Fields", "Ancient Castle", "Hearthvale Village"]
++# Combat IDs stay in their original order for saved runs.
++const COMBAT_COUNT := 7
++const VILLAGE := COMBAT_COUNT
++const PORTAL_RADIUS := 2.25
++const LIGHT = ["a2e8a5", "ff994d", "55ebdb", "b6dcff", "d5a5ff", "ffda76", "d0c0a0", "66ffdc"]
+ const ROCK = ["635e50", "54443e", "465964", "718697", "514c61", "827d71", "706050"]
+ const SOIL = ["87785d", "80624c", "778081", "9eb2bc", "756778", "b69b61", "908070"]
+ const VEIN = ["69913c", "aa4721", "328e8e", "e7f6ff", "8060a5", "b0a090", "c0b0a0"]
+@@ -57,7 +62,7 @@ const WALL_INSET := 0.51
+ var map_banks := PackedVector2Array()
+ var map_pillars: Array[Rect2] = []
+ var crop_plots: Array[Rect2] = []
+-var map_id := -1
++var map_id := VILLAGE
+ var map_seed := 0
+ var layout_state := 0
+ var path: Array[Vector3] = []
+@@ -81,12 +86,21 @@ var galleries: Array[Vector2i] = []
+ var lanterns: Array[OmniLight3D] = []
+ 
+ func _ready() -> void:
++	if map_id == VILLAGE:
++		map_seed = 31415
++		rng.seed = map_seed
++		walls.name = "VillageCollision"
++		add_child(walls)
++		Village.new().build(self)
++		_build_portal()
++		portal.show()
++		return
+ 	if map_seed == 0:
+ 		rng.randomize()
+ 		map_seed = rng.randi()
+ 	rng.seed = map_seed
+ 	if map_id < 0:
+-		map_id = rng.randi_range(0, NAMES.size()-1)
++		map_id = rng.randi_range(0, COMBAT_COUNT-1)
+ 	# Picking a random biome consumes one draw. Resume from the exact layout draw.
+ 	if layout_state != 0:
+ 		rng.state = layout_state
+@@ -476,12 +490,22 @@ func _seals() -> void:
+ 		_lamp(chamber+Vector3.UP*3.1,Color(LIGHT[map_id]),4.0,9.0)
+ 	_build_portal()
+ 
++func village_portal_at(pointer: Vector2) -> bool:
++	if map_id != VILLAGE or not portal.is_visible_in_tree():
++		return false
++	# Test the circular opening in world space as the camera follows the player.
++	var camera := get_viewport().get_camera_3d()
++	var center := portal.global_position
++	var face := Plane(portal.global_basis.z,center)
++	var hit = face.intersects_ray(camera.project_ray_origin(pointer),camera.project_ray_normal(pointer))
++	return hit != null and hit.y >= 0 and center.distance_squared_to(hit) <= PORTAL_RADIUS*PORTAL_RADIUS
++
+ func _build_portal() -> void:
+ 	portal.name = "ExitPortal"
+ 	add_child(portal)
+ 	portal.position = exit_position+Vector3.UP*2
+ 	portal.hide()
+-	var rim := ring(2.25,Color(LIGHT[map_id]),4)
++	var rim := ring(PORTAL_RADIUS,Color(LIGHT[map_id]),4)
+ 	rim.rotation.x = PI/2
+ 	rim.position = portal.position
+ 	rim.reparent(portal)
+diff --git a/scripts/Druid.gd b/scripts/Druid.gd
+index e1e9dd5..d7c4c5c 100644
+--- a/scripts/Druid.gd
++++ b/scripts/Druid.gd
+@@ -4,7 +4,7 @@ const Skills = preload("res://scripts/DruidSkills.gd")
+ const Encounter = preload("res://scripts/Encounter.gd")
+ const FX = preload("res://scripts/DruidFX.gd")
+ const HUD = preload("res://scripts/DruidHUD.gd")
+-const WOLF = preload("res://assets/models/wolf-game.glb")
++const WOLF = preload("res://scripts/WolfModel.gd")
+ const UP := Vector3.UP
+ const DART_SPEED := 22.0
+ const MOON_INTERVAL := 0.5
+@@ -138,7 +138,7 @@ func attack(key: String, aim: Vector3) -> bool:
+ 		return false
+ 	if cooldowns[key]>0.0:
+ 		return false
+-	if key=="E" and arena.life>=arena.MAX_LIFE:
++	if key=="E" and arena.life>=arena.max_life:
+ 		_say("Already at full health")
+ 		return false
+ 	if ui.mana<data.mana:
+diff --git a/scripts/Encounter.gd b/scripts/Encounter.gd
+index 226240b..ddb6920 100644
+--- a/scripts/Encounter.gd
++++ b/scripts/Encounter.gd
+@@ -2,38 +2,29 @@ extends Node3D
+ 
+ const UP := Vector3.UP
+ const MOB_DAMAGE := 1.5
+-const RUN_SPEED := 6.6
+ const WALK_SPEED := 1.48
+-const NOTICE := 9.5
+-const REVENANT = preload("res://assets/models/revenant-game.glb")
+-
+-class Fighter:
+-	var kind: String
+-	var body: Node3D
+-	var bar: ProgressBar
+-	var anim: AnimationPlayer
+-	var hp: float
+-	var maximum: int
+-	var delay := 0.0
+-	var stun := 0.0
+-	var plague := 0.0
+-	var plague_tick := 0.0
+-	var expiry := -1.0
+-	var alert := false
+-	var ranged := false
+-	# -1 is a sentry, 0 is the opening guardian, 1..5 protect their own seals.
+-	var seal := -1
+-	var home: Vector3
+-	var destination: Vector3
+-	var rest := 0.0
+-	var elapsed := 0.0
+-
+-	func _init(model: Node3D, role: String, health: int):
+-		body = model
+-		kind = role
+-		hp = health
+-		maximum = health
+-		ranged = role == "Archer"
++const Fighter = preload("res://scripts/mobs/Fighter.gd")
++const GoldDrop = preload("res://scripts/GoldDrop.gd")
++const Enemy = preload("res://scripts/mobs/Enemy.gd")
++const Guardian = preload("res://scripts/mobs/Guardian.gd")
++const Archer = preload("res://scripts/mobs/Archer.gd")
++const EnemyMage = preload("res://scripts/mobs/Mage.gd")
++const SENTRIES = {
++	"Thrall": preload("res://scripts/mobs/Thrall.gd"),
++	"Archer": Archer,
++	"Mage": EnemyMage,
++	"Bat": preload("res://scripts/mobs/Bat.gd"),
++	"Spider": preload("res://scripts/mobs/Spider.gd"),
++	"Wolf": preload("res://scripts/mobs/Wolf.gd"),
++}
++# Three residents in each stretch between seals, in Court.patrol_sites order.
++const PATROL = [
++	"Thrall", "Archer", "Bat",
++	"Spider", "Mage", "Wolf",
++	"Archer", "Thrall", "Spider",
++	"Bat", "Wolf", "Mage",
++	"Wolf", "Archer", "Thrall",
++]
+ 
+ var master
+ var court
+@@ -41,8 +32,10 @@ var patrol_rng := RandomNumberGenerator.new()
+ var arena
+ var hero: Node3D
+ var boss: Fighter
+-var enemies: Array[Fighter] = []
++var enemies: Array[Enemy] = []
+ var allies: Array[Fighter] = []
++var attacks: Array[Node3D] = []
++var gold_drops: Array[GoldDrop] = []
+ var hp_scale := 10
+ var barrier: Callable
+ var guardians_defeated := 0
+@@ -87,10 +80,10 @@ func start(controller, health := 10, damage_scale := 10) -> void:
+ 	arena.enemy_bar.max_value = arena.guardian_max_life
+ 	arena.enemy_bar.size.y = 8
+ 	arena._refresh()
+-	if not arena.resume.is_empty():
++	if court.map_id == court.VILLAGE or not arena.resume.is_empty():
+ 		return # RunSave restores survivors in the original combat order.
+-	for site in court.patrol_sites:
+-		spawn(site)
++	for i in court.patrol_sites.size():
++		spawn(court.patrol_sites[i], -1, null, PATROL[i])
+ 	boss = spawn(arena.foe.position,0,arena.foe)
+ 	for seal in range(1,court.SEALS+1):
+ 		spawn(court.path[seal*5],seal)
+@@ -109,22 +102,16 @@ func _bar(unit: Fighter, friendly: bool) -> void:
+ 		bar.add_theme_stylebox_override("fill", fill)
+ 	unit.bar = bar
+ 
+-func spawn(at: Vector3, seal := -1, model: Node3D = null) -> Fighter:
+-	if not model:
+-		model = REVENANT.instantiate()
+-		add_child(model)
+-	model.position = at
+-	var guardian := seal>=0
+-	var unit := Fighter.new(model,"Guardian" if guardian else "Thrall",arena.guardian_max_life if guardian else 30 / hp_scale)
+-	unit.seal = seal
+-	unit.home = at
+-	unit.destination = at
+-	unit.anim = model.find_child("AnimationPlayer",true,false)
+-	unit.anim.play("Idle")
+-	unit.anim.seek(patrol_rng.randf()*unit.anim.current_animation_length)
+-	unit.delay = 1.6 if seal==0 else patrol_rng.randf_range(0.0,0.65)
+-	if not guardian:
+-		model.scale = Vector3.ONE*0.81
++func spawn(at: Vector3, seal := -1, model: Node3D = null, kind := "Thrall") -> Enemy:
++	var unit: Enemy
++	if seal >= 0:
++		unit = Guardian.new(seal, arena.guardian_max_life, model)
++	else:
++		var sentry: Script = SENTRIES.get(kind, SENTRIES.Thrall)
++		unit = sentry.new(30 / hp_scale)
++	if not unit.body.get_parent():
++		add_child(unit.body)
++	unit.place(at, patrol_rng)
+ 	_bar(unit,false)
+ 	enemies.append(unit)
+ 	return unit
+@@ -144,6 +131,8 @@ func _guard() -> void:
+ 			return
+ 
+ func _watch_seals() -> void:
++	if court.map_id == court.VILLAGE:
++		return
+ 	if arena.intro and hero.position.z < -14:
+ 		# An opening guardian left behind still exists and can be fought on return.
+ 		arena.intro = false
+@@ -162,7 +151,7 @@ func _process(_delta: float) -> void:
+ 	for unit in enemies + allies:
+ 		if unit == boss:
+ 			continue
+-		var point: Vector3 = unit.body.position + UP*2.04
++		var point: Vector3 = unit.body.position + UP * unit.bar_height()
+ 		var bar: ProgressBar = unit.bar
+ 		bar.visible = not camera.is_position_behind(point) and hero.position.distance_to(point) < 15.0
+ 		if bar.visible:
+@@ -172,11 +161,14 @@ func flat(p: Vector3) -> Vector3:
+ 	return p.slide(UP)
+ 
+ func clear_path(a: Vector3, b: Vector3) -> bool:
+-	if a.distance_squared_to(b) < 0.005:
++	if flat(a).is_equal_approx(flat(b)):
+ 		return true
+ 	var query := PhysicsRayQueryParameters3D.create(flat(a)+UP, flat(b)+UP, 1, [hero.get_rid()])
+ 	return get_world_3d().direct_space_state.intersect_ray(query).is_empty()
+ 
++func can_cross(a: Vector3, b: Vector3) -> bool:
++	return clear_path(a, b) and not (barrier.is_valid() and barrier.call(a, b))
++
+ func aim_at(pointer: Vector2) -> Vector3:
+ 	var camera := get_viewport().get_camera_3d()
+ 	var target = Plane(UP,0).intersects_ray(camera.project_ray_origin(pointer),camera.project_ray_normal(pointer))
+@@ -222,7 +214,7 @@ func hurt(unit: Fighter, amount: int) -> void:
+ 		if unit.seal!=arena.cleared+1:
+ 			return
+ 		_guard()
+-	var actual := mini(int(unit.hp), amount)
++	var actual := mini(int(unit.hp),hero.bag.hit_damage(amount,hp_scale))
+ 	unit.hp -= actual
+ 	unit.alert = true
+ 	var p := unit.body.position
+@@ -232,7 +224,7 @@ func hurt(unit: Fighter, amount: int) -> void:
+ 	else:
+ 		unit.bar.value = unit.hp
+ 		arena._show_damage(unit.body, actual*hp_scale, Color.YELLOW)
+-		unit.anim.play("Fall" if unit.hp == 0 else "Stagger", 0.065)
++		unit.react_to_hit()
+ 	unit.delay = maxf(unit.delay, 0.27)
+ 	if unit.hp > 0:
+ 		return
+@@ -240,6 +232,9 @@ func hurt(unit: Fighter, amount: int) -> void:
+ 	# Count a defeat once, including kills made by minions and lingering effects.
+ 	unit.bar.queue_free()
+ 	_award_xp(GUARDIAN_XP if unit.seal>=0 else ENEMY_XP)
++	# Leave the coin beside the falling model, on the same side of any wall.
++	var landing := p+Vector3(0.72,0,0.18)
++	drop_gold(landing if clear_path(p,landing) else p,randi_range(1,3))
+ 	if unit.seal>=0:
+ 		guardians_defeated += 1
+ 		if unit==boss:
+@@ -249,6 +244,12 @@ func hurt(unit: Fighter, amount: int) -> void:
+ 		unit.body.create_tween().tween_callback(unit.body.queue_free).set_delay(2.2)
+ 	_on_kill(unit, p)
+ 
++func drop_gold(at: Vector3, amount: int) -> void:
++	var drop := GoldDrop.new(amount)
++	add_child(drop)
++	drop.position = flat(at)+UP
++	gold_drops.append(drop)
++
+ func _on_kill(_unit: Fighter, _point: Vector3) -> void:
+ 	pass
+ 
+@@ -268,7 +269,7 @@ func _move(unit: Fighter, goal: Vector3, amount: float) -> bool:
+ 		return false
+ 	var step := offset.normalized()*minf(amount, offset.length())
+ 	var ahead := model.position+step.normalized()*maxf(0.43,step.length()+0.16)
+-	if not clear_path(model.position,ahead) or (barrier.is_valid() and barrier.call(model.position,ahead)):
++	if not can_cross(model.position, ahead):
+ 		return false
+ 	model.position += step
+ 	model.rotation.y = atan2(-step.x,-step.z)
+@@ -277,14 +278,14 @@ func _move(unit: Fighter, goal: Vector3, amount: float) -> bool:
+ func _attack_interval(_unit: Fighter) -> float:
+ 	return 1.0
+ 
+-func _wander(unit: Fighter, dt: float) -> void:
++func _wander(unit: Enemy, dt: float) -> void:
+ 	var p := unit.body.position
+ 	if unit.rest>0:
+ 		unit.rest -= dt
+ 		unit.anim.play("Idle",0.17)
+ 		return
+ 	if p.distance_squared_to(unit.destination)<0.14:
+-		var radius := 2.4 if unit.seal>=0 else (10.0 if court.map_id==court.OUTDOOR else 6.5)
++		var radius := 10.0 if unit.seal < 0 and court.map_id == court.OUTDOOR else unit.patrol_radius
+ 		# After a long chase the home position can be around a blind corner.
+ 		# Try short local steps too, so a lost pursuer keeps exploring.
+ 		for attempt in 8:
+@@ -306,11 +307,13 @@ func _wander(unit: Fighter, dt: float) -> void:
+ 		unit.destination = unit.body.position
+ 		unit.rest = 0.35
+ 
+-func _enemy_turn(unit: Fighter, dt: float) -> void:
++func _enemy_turn(unit: Enemy, dt: float) -> void:
+ 	if unit.stun > 0:
+ 		unit.stun -= dt
+ 		return
+-	if unit.hp <= 0 or unit.delay > 0.0:
++	if unit.hp <= 0:
++		return
++	if unit.advance_attack(self, dt) or unit.delay > 0.0:
+ 		return
+ 	var p := unit.body.position
+ 	var goal := hero.position
+@@ -328,7 +331,7 @@ func _enemy_turn(unit: Fighter, dt: float) -> void:
+ 	if distance <= 15 and barrier.is_valid() and barrier.call(p,goal):
+ 		unit.anim.play("Idle",0.15)
+ 		return
+-	if distance > (15.0 if unit.alert else NOTICE) or not clear_path(p,goal):
++	if distance > (15.0 if unit.alert else unit.notice) or not clear_path(p,goal):
+ 		if unit.alert:
+ 			unit.destination = p
+ 			unit.alert = false
+@@ -338,35 +341,47 @@ func _enemy_turn(unit: Fighter, dt: float) -> void:
+ 	var victim: Fighter
+ 	for ally in allies:
+ 		var d := p.distance_to(ally.body.position)
+-		if d < distance and clear_path(p,ally.body.position):
++		if d < distance and can_cross(p, ally.body.position):
+ 			victim = ally
+ 			goal = ally.body.position
+ 			distance = d
+-	if distance > 1.59:
+-		if _move(unit,goal,dt*RUN_SPEED):
+-			unit.anim.play("Stride",0.11,1.85)
++	unit.engage(self, goal, distance, victim, dt)
++
++func hit_target(victim: Fighter) -> void:
++	if victim:
++		victim.hp = maxf(0, victim.hp - MOB_DAMAGE)
++		victim.bar.value = victim.hp
++		if victim.hp <= 0:
++			lose_ally(victim)
++	elif hero.position.y < 0.7:
++		if master:
++			master.take_hit(MOB_DAMAGE)
+ 		else:
+-			unit.anim.play("Idle",0.15)
+-	else:
+-		if flat(goal-p).length_squared() > 0.001:
+-			unit.body.look_at(flat(goal))
+-		unit.anim.play("Strike",0.08)
+-		unit.anim.seek(0)
+-		unit.delay = 1.39 if unit.seal>=0 else 1.87
+-		unit.delay *= _attack_interval(unit)
+-		if victim:
+-			victim.hp = maxf(0,victim.hp-MOB_DAMAGE)
+-			victim.bar.value = victim.hp
+-			if victim.hp <= 0:
+-				lose_ally(victim)
+-		elif hero.position.y < 0.7:
+-			if master:
+-				master.take_hit(MOB_DAMAGE)
+-			else:
+-				arena.damage_player(MOB_DAMAGE)
++			arena.damage_player(MOB_DAMAGE)
++
++func launch(attack: Node3D) -> void:
++	add_child(attack)
++	attacks.append(attack)
++
++func restore_attack(state: Dictionary) -> void:
++	match state.kind:
++		"Archer":
++			launch(Archer.Arrow.new(state.at, state.heading, state.remaining))
++		"Mage":
++			launch(EnemyMage.Sigil.new(state.source, state.at, state.elapsed))
+ 
+ func advance(dt: float) -> void:
++	for drop in gold_drops.duplicate():
++		if drop.advance(self,dt):
++			gold_drops.erase(drop)
++			drop.queue_free()
+ 	_watch_seals()
++	for attack in attacks.duplicate():
++		if attack.advance(self, dt):
++			attacks.erase(attack)
++			attack.queue_free()
++		if arena.life <= 0:
++			return
+ 	for unit in enemies.duplicate():
+ 		unit.delay -= dt
+ 		_enemy_turn(unit, dt)
+diff --git a/scripts/FieldSurface.gdshader b/scripts/FieldSurface.gdshader
+index d28ae9f..60c254c 100644
+--- a/scripts/FieldSurface.gdshader
++++ b/scripts/FieldSurface.gdshader
+@@ -30,6 +30,7 @@ void fragment() {
+ 		albedo *= mix(green,dirt,trail)*(0.73+soil.r*0.37+soil.b*0.16+soil.g*0.14);
+ 	} else if (UV.x<4.5) {
+ 		albedo *= 0.63+texture(grain,world_pos.xz/3.1+world_pos.y*0.29).r*0.68;
++		if (UV.x > 2.5 && UV.x < 3.5) { EMISSION = albedo * UV.y; }
+ 	} else {
+ 		if (UV.x<5.5) {
+ 			float shade = texture(grain,world_pos.xz*0.26+world_pos.y*0.17).r;
+diff --git a/scripts/Flask.gd b/scripts/Flask.gd
+index 6b94a27..12c91ff 100644
+--- a/scripts/Flask.gd
++++ b/scripts/Flask.gd
+@@ -1,6 +1,7 @@
+ extends RefCounted
+ 
+ enum Kind { HEALTH, MANA, RAGE }
++const TITLES := ["Health Potion","Mana Potion","Rage Potion"]
+ var kind: Kind
+ var amount: float
+ var percentage: bool
+@@ -13,19 +14,22 @@ func _init(type: Kind, strength: float, count: int, relative := true) -> void:
+ 	charges = count
+ 
+ func title() -> String:
+-	return ["Health Potion","Mana Potion","Rage Potion"][kind]
++	return TITLES[kind]
+ 
+ func description() -> String:
++	return title()+"   ·   "+effect()
++
++func effect() -> String:
+ 	var resource: String = ["health","mana","Rage"][kind]
+ 	if not percentage:
+-		return "%s   ·   +%d %s" % [title(),amount,resource]
+-	return "%s   ·   +%s%% of max %s" % [title(),String.num(amount*100,2).trim_suffix(".0"),resource]
++		return "+%d %s" % [amount,resource]
++	return "+%s%% of max %s" % [String.num(amount*100,2).trim_suffix(".0"),resource]
+ 
+ func can_use(arena, ui) -> bool:
+ 	if amount <= 0 or charges <= 0 or arena.life <= 0 or arena.won:
+ 		return false
+ 	match kind:
+-		Kind.HEALTH: return arena.life < arena.MAX_LIFE
++		Kind.HEALTH: return arena.life < arena.max_life
+ 		Kind.RAGE: return arena.warrior != null and arena.warrior.rage < arena.warrior.MAX_RAGE
+ 		Kind.MANA: return ui.mana < ui.max_mana
+ 	return false
+@@ -34,7 +38,7 @@ func drink(arena, ui) -> bool:
+ 	if not can_use(arena,ui):
+ 		return false
+ 	match kind:
+-		Kind.HEALTH: arena.restore_life(amount*arena.MAX_LIFE if percentage else amount)
++		Kind.HEALTH: arena.restore_life(amount*arena.max_life if percentage else amount)
+ 		Kind.RAGE: arena.warrior.gain_rage(roundi(amount*arena.warrior.MAX_RAGE if percentage else amount))
+ 		Kind.MANA: ui.mana = minf(ui.max_mana,ui.mana+(amount*ui.max_mana if percentage else amount))
+ 	charges -= 1
+diff --git a/scripts/FlaskIcon.gd b/scripts/FlaskIcon.gd
+index 22f72cd..a22cea7 100644
+--- a/scripts/FlaskIcon.gd
++++ b/scripts/FlaskIcon.gd
+@@ -1,5 +1,6 @@
+ extends Control
+ 
++const TINTS := [Color("ff8396"),Color("78c9ff"),Color("ffab54")]
+ var tint := Color.WHITE
+ 
+ func _init() -> void:
+diff --git b/scripts/GearIcon.gd b/scripts/GearIcon.gd
+new file mode 100644
+index 0000000..c4f9848
+--- /dev/null
++++ b/scripts/GearIcon.gd
+@@ -0,0 +1,94 @@
++extends Control
++
++# Draw in a 64-pixel square so the slot and the drag preview share the same art.
++var item: String
++
++func _init(id: String) -> void:
++	item = id
++	mouse_filter = Control.MOUSE_FILTER_IGNORE
++
++func _face(coords: Array, fill: String, edge := "") -> void:
++	var points := PackedVector2Array()
++	for i in range(0,coords.size(),2):
++		points.append(Vector2(coords[i],coords[i+1]))
++	draw_colored_polygon(points,Color(fill))
++	if edge:
++		points.append(points[0])
++		draw_polyline(points,Color(edge),1.6,true)
++
++func _draw() -> void:
++	draw_set_transform(Vector2.ZERO,0,Vector2.ONE*size.x/64.0)
++	match item:
++		"sword":
++			_face([16,39,45,9,60,4,55,19,25,48],"6c93b1","cceaff")
++			_face([16,39,45,9,60,4,21,43],"d6f1ff")
++			_face([21,43,60,4,50,17,25,44],"8cc4dc")
++			_face([7,54,18,40,24,46,10,58],"69393f","d5954b")
++			_face([4,53,10,50,14,55,10,61,4,59],"c77f32","ffe5a0")
++			_face([6,30,16,33,23,41,31,48,34,58,27,54,22,47,16,42,10,38],"b37731","ffe197")
++			_face([14,42,20,36,28,44,22,50],"229db8","ffe2a1")
++			_face([17,41,20,38,23,42,19,43],"b8ffff")
++		"leggings":
++			_face([13,7,51,7,54,24,49,56,35,57,32,28,28,57,15,56,10,24],"343958","ceb0a4")
++			_face([11,9,53,9,52,16,12,16],"825033","e1af65")
++			_face([25,8,39,8,38,16,26,16],"d99845","ffe4a3")
++			_face([29,10,35,10,35,14,29,14],"664027")
++			for side in [-1,1]:
++				draw_set_transform(Vector2(32,0)*size.x/64.0,0,Vector2(side,1)*size.x/64.0)
++				_face([4,20,21,18,20,31,12,37,4,31],"66669a","aab9e2")
++				_face([12,20,21,18,20,29,12,35],"444d7e")
++				_face([3,34,12,38,21,33,20,43,12,47,4,43],"526590","ebc080")
++				_face([5,45,12,49,19,45,18,57,5,57],"485882","aab9e2")
++				_face([6,21,11,21,10,31,6,28],"b8c2f0")
++		"helm":
++			_face([23,19,21,9,28,3,44,4,54,11,58,20,45,15,38,16,34,23],"a03133","f48762")
++			_face([23,13,28,5,41,6,32,9,29,15],"ff9258")
++			_face([11,33,14,22,25,14,37,13,49,19,53,33,49,51,37,59,18,54],"41536c","e5c181")
++			_face([13,31,17,21,28,15,37,15,35,35],"8cb5c9")
++			_face([18,27,22,20,29,18,23,27],"dff8ff")
++			_face([11,30,36,36,53,29,52,38,37,44,12,38],"111a2b","ffcf78")
++			_face([32,15,37,13,41,16,40,35,37,55,33,35],"c48235","ffe099")
++			_face([16,40,28,44,30,55,20,51],"7490a7")
++			for i in 3:
++				draw_line(Vector2(20+i*4,42+i),Vector2(21+i*4,49+i),Color("22334b"),1.8,true)
++		"ring":
++			var center := Vector2(30,37)
++			draw_circle(center,18,Color("9e562b"),false,9,true)
++			draw_circle(center-Vector2(1,2),18,Color("e9ab4e"),false,6,true)
++			draw_arc(center-Vector2(1,2),20,1.3,3.8,28,Color("fff2ad"),2.5,true)
++			draw_arc(center,15.2,0.2,1.75,16,Color("ffd987"),1.7,true)
++			_face([21,17,31,5,47,7,55,18,43,33,27,26],"b0602a","ffe69c")
++			_face([25,17,33,8,45,10,51,18,42,29,30,24],"a12b29","ffac55")
++			_face([25,17,33,8,45,10,41,17,33,19],"fc6740")
++			_face([41,17,51,18,42,29],"ef4428")
++			_face([29,15,34,9,40,11,34,13],"fff1c8")
++		"vest":
++			_face([11,13,22,6,25,12,32,16,39,12,42,6,53,13,48,29,45,40,49,53,32,59,15,53,19,40,16,29],"263d58","dcb275")
++			_face([16,17,22,12,32,20,42,12,48,17,45,32,32,39,19,32],"5596b3","bddedf")
++			_face([32,20,42,12,48,17,45,32,32,39],"39627f")
++			_face([7,13,19,6,24,9,17,22,5,25],"6d98b2","ffda90")
++			_face([57,13,45,6,40,9,47,22,59,25],"486e90","ffda90")
++			_face([18,37,32,42,46,37,46,43,32,48,18,43],"815332","e3bc76")
++			_face([32,21,36,26,32,36,28,26],"ffe39c")
++			_face([32,40,37,44,32,49,27,44],"5ac5db","ffdc8c")
++			draw_line(Vector2(19,50),Vector2(32,55),Color("85acc4"),2,true)
++		"boots":
++			for i in 2:
++				draw_set_transform(Vector2(3+17*i,2+9*i)*size.x/64.0,0,Vector2.ONE*size.x/64.0)
++				var leather := "aa5a34" if i else "743f32"
++				_face([12,8,32,6,27,32,34,40,33,48,20,49,18,46,10,51,1,50,1,43,12,34,14,24],leather,"e3a165")
++				_face([12,9,23,9,19,34,11,39,15,28],"d48849" if i else "915335")
++				_face([9,6,34,4,33,13,11,16],"6c3e2d","ffca78")
++				_face([12,29,28,26,28,31,12,34],"57352d","daa760")
++				_face([0,47,14,45,22,42,34,43,34,49,22,50,19,47,12,52,1,52],"382429","b37b4c")
++				draw_rect(Rect2(15,27,6,6),Color("ffdb82"),false,2)
++		"charm":
++			draw_arc(Vector2(32,4),21,0.15,PI-0.15,22,Color("c58541"),3,true)
++			draw_arc(Vector2(32,4),20,0.15,PI-0.15,22,Color("ffdf8d"),1.3,true)
++			draw_circle(Vector2(32,26),5,Color("ffde89"),false,2,true)
++			_face([32,25,49,37,45,51,32,61,19,51,15,37],"835932","ffdb8b")
++			_face([32,29,45,39,42,49,32,57,22,49,19,39],"0c7763","9ff7c5")
++			_face([32,29,19,39,28,41,35,37],"7ceabd")
++			_face([32,57,28,41,35,37,42,49],"1ab497")
++			_face([32,57,22,49,28,41],"084745")
++			_face([22,38,32,30,29,36],"e8ffde")
+diff --git b/scripts/GoldDrop.gd b/scripts/GoldDrop.gd
+new file mode 100644
+index 0000000..bb88102
+--- /dev/null
++++ b/scripts/GoldDrop.gd
+@@ -0,0 +1,36 @@
++extends Node3D
++
++const Parts = preload("res://scripts/Undead.gd")
++const REACH := 3.25
++var amount: int
++var age := 0.0
++var collecting := false
++
++func _init(value: int) -> void:
++	amount = value
++	name = "GoldDrop"
++	var coin := Parts.joint(self,Vector3.ZERO)
++	coin.rotation.x = PI*0.36
++	Parts.piece(coin,Vector3.ZERO,Vector3(0.52,0.10,0.52),Color("ffb320"),"disc",1.15)
++	Parts.piece(coin,Vector3.ZERO,Vector3(0.40,0.12,0.40),Color("b9670b"),"disc",0.7)
++	var crest := Parts.piece(coin,Vector3.ZERO,Vector3(0.18,0.14,0.18),Color("ffdf67"),"box",1.65)
++	crest.rotation.y = PI/4
++
++func advance(battle, dt: float) -> bool:
++	age += dt
++	rotation.y += dt*2.7
++	var hero = battle.hero
++	if not collecting:
++		position.y = 0.54 + 0.1*sin(age*4.5) + 0.83*sin(PI*minf(1.0,age/0.4))
++		if age < 0.4 or battle.flat(position-hero.position).length() > REACH:
++			return false
++		collecting = battle.clear_path(position,hero.position)
++		if not collecting:
++			return false
++	var target: Vector3 = hero.position+Vector3.UP
++	position = position.move_toward(target,dt*13.0)
++	if position.distance_to(target)>0.18:
++		return false
++	hero.gold += amount
++	battle.arena.show_floating_text(hero,"+%d gold" % amount,Color("ffda63"))
++	return true
+diff --git a/scripts/HeroCard.gd b/scripts/HeroCard.gd
+index 0b1a566..5caeb3f 100644
+--- a/scripts/HeroCard.gd
++++ b/scripts/HeroCard.gd
+@@ -2,17 +2,16 @@ extends Button
+ 
+ const Style = preload("res://scripts/MenuStyle.gd")
+ const RunSave = preload("res://scripts/RunSave.gd")
+-const TINT := {"Mage":"85cfff","Necromancer":"74dfb4","Rogue":"ef8e7d","Warrior":"f1c47b","Druid":"bfdb80"}
+-const STANCE := {"Mage":0.22,"Necromancer":0.20,"Rogue":-0.18,"Warrior":-0.33,"Druid":-0.21}
++const HeroView = preload("res://scripts/HeroView.gd")
+ var hue: Color
+ var model: Node3D
+-var viewport: SubViewport
++var viewport: HeroView
+ var highlighted := false
+ 
+ func setup(hero: String, health: int, choose: Callable) -> void:
+ 	text = hero
+ 	name = hero+"Card"
+-	hue = Color(TINT[hero])
++	hue = Color(HeroView.TINT[hero])
+ 	mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+ 	# Keep the button's name for keyboard navigation and accessibility.
+ 	for state in ["normal","hover","pressed","focus","disabled","hover_pressed"]:
+@@ -62,44 +61,15 @@ func reveal(index: int) -> void:
+ 	if viewport:
+ 		viewport.render_target_update_mode = SubViewport.UPDATE_WHEN_VISIBLE
+ 		return
+-	viewport = SubViewport.new()
+-	viewport.size = Vector2i(int(size.x)-4,292)
+-	viewport.own_world_3d = true
+-	viewport.transparent_bg = true
+-	viewport.msaa_3d = Viewport.MSAA_4X
+-	viewport.render_target_update_mode = SubViewport.UPDATE_WHEN_VISIBLE
++	viewport = HeroView.new()
+ 	add_child(viewport)
++	viewport.setup(text,Vector2i(int(size.x)-4,292),index)
++	model = viewport.model
+ 	var display := TextureRect.new()
+ 	display.texture = viewport.get_texture()
+ 	display.mouse_filter = Control.MOUSE_FILTER_IGNORE
+ 	Style.place(self,display,Rect2(2,10,size.x-4,292))
+-	var eye := Camera3D.new()
+-	viewport.add_child(eye)
+-	eye.projection = Camera3D.PROJECTION_ORTHOGONAL
+-	eye.size = 3.17 if text=="Druid" else (3.03 if text in ["Necromancer","Warrior"] else 2.94)
+-	eye.position = Vector3(0,2.1,6)
+-	eye.look_at(Vector3(0,eye.size*0.38,0))
+-	eye.environment = Environment.new()
+-	eye.environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+-	eye.environment.ambient_light_color = Color("c2d4eb")
+-	eye.environment.ambient_light_energy = 0.66
+-	_light(Vector3(-38,-33,0),Color("fff0d9"),1.38)
+-	_light(Vector3(-25,148,0),hue,1.78)
+-	model = load("res://assets/models/"+text.to_lower()+"-game.glb").instantiate()
+-	viewport.add_child(model)
+-	model.rotation.y = PI+STANCE[text]
+-	var clip: AnimationPlayer = model.find_child("AnimationPlayer",true,false)
+-	clip.get_animation("Idle").loop_mode = Animation.LOOP_LINEAR
+-	clip.play("Idle")
+-	clip.seek(index*0.68,true)
+-
+-func _light(angle: Vector3, tint: Color, strength: float) -> void:
+-	var lamp := DirectionalLight3D.new()
+-	viewport.add_child(lamp)
+-	lamp.rotation_degrees = angle
+-	lamp.light_color = tint
+-	lamp.light_energy = strength
+ 
+ func _process(delta: float) -> void:
+ 	if model and is_visible_in_tree():
+-		model.rotation.y = lerp_angle(model.rotation.y,PI+(0.0 if highlighted else STANCE[text]),minf(1,delta*6))
++		model.rotation.y = lerp_angle(model.rotation.y,PI+(0.0 if highlighted else HeroView.STANCE[text]),minf(1,delta*6))
+diff --git b/scripts/HeroView.gd b/scripts/HeroView.gd
+new file mode 100644
+index 0000000..3ed1c90
+--- /dev/null
++++ b/scripts/HeroView.gd
+@@ -0,0 +1,54 @@
++extends SubViewport
++
++const TINT := {"Mage":"85cfff","Necromancer":"74dfb4","Rogue":"ef8e7d","Warrior":"f1c47b","Druid":"bfdb80"}
++const STANCE := {"Mage":0.22,"Necromancer":0.20,"Rogue":-0.18,"Warrior":-0.33,"Druid":-0.21}
++var model: Node3D
++
++func setup(hero: String, dimensions: Vector2i, index := 0, form := "") -> void:
++	size = dimensions
++	own_world_3d = true
++	transparent_bg = true
++	msaa_3d = Viewport.MSAA_4X
++	render_target_update_mode = SubViewport.UPDATE_WHEN_VISIBLE
++	var hue := Color(TINT[hero])
++	var eye := Camera3D.new()
++	add_child(eye)
++	eye.projection = Camera3D.PROJECTION_ORTHOGONAL
++	eye.size = 3.17 if hero=="Druid" else (3.03 if hero in ["Necromancer","Warrior"] else 2.94)
++	eye.position = Vector3(0,2.1,6)
++	eye.look_at(Vector3(0,eye.size*0.38,0))
++	eye.environment = Environment.new()
++	eye.environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
++	eye.environment.ambient_light_color = Color("c2d4eb")
++	eye.environment.ambient_light_energy = 0.66
++	_light(Vector3(-38,-33,0),Color("fff0d9"),1.38)
++	_light(Vector3(-25,148,0),hue,1.78)
++	if form=="Lich":
++		# The crown and staff float well above the humanoid camera framing.
++		eye.size = 3.65
++		eye.look_at(Vector3(0,1.66,0))
++		var lich := preload("res://scripts/Undead.gd").new()
++		add_child(lich)
++		lich.build("Lich")
++		model = lich
++		model.rotation.y = PI+STANCE[hero]
++		return
++	if form=="Wolf":
++		model = preload("res://scripts/WolfModel.gd").instantiate()
++		eye.size = 2.45
++		eye.look_at(Vector3(0,1.01,0))
++	else:
++		model = load("res://assets/models/"+hero.to_lower()+"-game.glb").instantiate()
++	add_child(model)
++	model.rotation.y = PI+(0.72 if form=="Wolf" else STANCE[hero])
++	var clip: AnimationPlayer = model.find_child("AnimationPlayer",true,false)
++	clip.get_animation("Idle").loop_mode = Animation.LOOP_LINEAR
++	clip.play("Idle")
++	clip.seek(index*0.68,true)
++
++func _light(angle: Vector3, tint: Color, strength: float) -> void:
++	var lamp := DirectionalLight3D.new()
++	add_child(lamp)
++	lamp.rotation_degrees = angle
++	lamp.light_color = tint
++	lamp.light_energy = strength
+diff --git a/scripts/Inventory.gd b/scripts/Inventory.gd
+index 2d6557d..11d5db1 100644
+--- a/scripts/Inventory.gd
++++ b/scripts/Inventory.gd
+@@ -1,62 +1,132 @@
+-extends Node3D
++extends RefCounted
+ 
+-# Inventory system for the player character
+-var items = []
+-var max_slots = 20
+-var equipped_items = {}
++# A flask slot points at the same stack used by the hotbar and shared stash.
++const CAPACITY := 20
++const FLASKS := ["health","resource"]
++const GEAR := {
++	"ring":{"name":"Ember Ring","slot":"Ring","tint":"ff9563","damage":2},
++	"vest":{"name":"Ironbark Vest","slot":"Armor","tint":"79ccef","armor":15},
++	"boots":{"name":"Trail Boots","slot":"Shoes","tint":"eeb979"},
++	"charm":{"name":"Heartwood Charm","slot":"Charm","tint":"83e4b7"},
++	"sword":{"name":"Dawnsteel Sword","slot":"Weapon","tint":"98dcff","damage":4},
++	"leggings":{"name":"Sentinel Legguards","slot":"Legs","tint":"b6baff","armor":8},
++	"helm":{"name":"Crested Helm","slot":"Helmet","tint":"ffcf80","armor":5}
++}
++const ORIGINAL_GEAR := ["ring","vest","boots","charm"]
++const VITALITY := 20
++const SPEED := 1.0
++const NAME_LENGTH := 16
++var slots: Array[String] = []
++var worn: Array[String] = []
++var character_name := ""
+ 
+-func _ready() -> void:
+-	# Initialize inventory with some starter items
+-	add_item("Health Potion", 5)
+-	add_item("Mana Potion", 3)
+-	add_item("Iron Sword", 1)
++func _init() -> void:
++	slots.resize(CAPACITY)
++	slots.fill("")
++	for i in FLASKS.size():
++		slots[i] = FLASKS[i]
++	_add_starters()
+ 
+-func add_item(item_name: String, quantity: int = 1) -> bool:
+-	if get_item_count(item_name) + quantity > max_slots:
+-		return false
+-	
+-	# Check if item already exists
+-	for item in items:
+-		if item.name == item_name:
+-			item.quantity += quantity
+-			return true
+-	
+-	# Add new item
+-	items.append({"name": item_name, "quantity": quantity})
+-	return true
++func _add_starters() -> void:
++	for id in GEAR:
++		if not slots.has(id) and not worn.has(id):
++			slots[slots.find("")] = id
++
++func swap(first: int, second: int) -> void:
++	if first==second or slots[first].is_empty():
++		return
++	var item := slots[first]
++	slots[first] = slots[second]
++	slots[second] = item
+ 
+-func remove_item(item_name: String, quantity: int = 1) -> bool:
+-	for i in range(items.size()):
+-		if items[i].name == item_name:
+-			if items[i].quantity >= quantity:
+-				items[i].quantity -= quantity
+-				if items[i].quantity <= 0:
+-					items.remove_at(i)
+-				return true
+-	return false
+-
+-func get_item_count(item_name: String) -> int:
+-	for item in items:
+-		if item.name == item_name:
+-			return item.quantity
+-	return 0
+-
+-func is_full() -> bool:
+-	var total = 0
+-	for item in items:
+-		total += item.quantity
+-	return total >= max_slots
+-
+-func equip_item(item_name: String) -> bool:
+-	if get_item_count(item_name) <= 0:
++func equipped_in(kind: String) -> String:
++	for id in worn:
++		if GEAR[id].slot==kind:
++			return id
++	return ""
++
++# Equipped items live outside the backpack. A click uses the first free cell,
++# while a drag back to the backpack reserves the requested cell.
++func toggle(id: String, destination := -1, source := -1) -> bool:
++	if not GEAR.has(id):
+ 		return false
+-	
+-	equipped_items[item_name] = true
+-	remove_item(item_name, 1)
++	if worn.has(id):
++		if source>=0:
++			return false # A spare copy in the bag does not remove equipped gear.
++		if destination==-1:
++			destination = slots.find("")
++		if destination<0 or destination>=CAPACITY or slots[destination]!="":
++			return false
++		worn.erase(id)
++		slots[destination] = id
++	else:
++		if source<0:
++			source = slots.find(id)
++		if source<0 or source>=CAPACITY or slots[source]!=id or equipped_in(GEAR[id].slot)!="":
++			return false
++		slots[source] = ""
++		worn.append(id)
+ 	return true
+ 
+-func get_items() -> Array:
+-	return items
++func armor() -> int:
++	var total := 0
++	for id in worn:
++		total += GEAR[id].get("armor",0)
++	return total
++
++# Necromancer encounters use ten displayed damage per internal HP.
++static func damage_bonus(id: String, scale: int) -> int:
++	var bonus: int = GEAR[id].get("damage",0)
++	return 1 if scale==10 and bonus>0 else bonus
++
++func hit_damage(base: int, scale: int) -> int:
++	if base<=0:
++		return base
++	for id in worn:
++		base += damage_bonus(id,scale)
++	return base
++
++func snapshot() -> Dictionary:
++	return {"version":3,"slots":slots.duplicate(),"worn":worn.duplicate(),"name":character_name}
++
++static func valid(data: Dictionary) -> bool:
++	if not data.get("slots") is Array or data.slots.size()!=CAPACITY or not data.get("worn") is Array:
++		return false
++	var version = data.get("version",1)
++	if not data.get("name") is String or data.name.length()>NAME_LENGTH or version not in [1,2,3]:
++		return false
++	var seen := {}
++	for item in data.slots:
++		if item=="":
++			continue
++		if not item is String or (not GEAR.has(item) and item not in FLASKS):
++			return false
++		# A shared stash can supply extra copies of gear, never extra hotbar bindings.
++		if seen.has(item) and (version<3 or item in FLASKS):
++			return false
++		seen[item] = true
++	# Version one marked a backpack item as worn without moving it.
++	var legacy: bool = version==1
++	var equipped := {}
++	for item in data.worn:
++		if not item is String or not GEAR.has(item) or equipped.has(GEAR[item].slot):
++			return false
++		if version<3 and seen.has(item)!=legacy:
++			return false
++		equipped[GEAR[item].slot] = true
++		seen[item] = true
++	return seen.has_all(FLASKS) and (version==3 or seen.has_all(ORIGINAL_GEAR if legacy else GEAR.keys()))
+ 
+-func get_equipped_items() -> Dictionary:
+-	return equipped_items
+\ No newline at end of file
++func restore(data: Dictionary, boots: bool) -> void:
++	if data.is_empty():
++		# Older characters already have the boot bonus in their saved speed.
++		if boots:
++			toggle("boots")
++		return
++	slots.assign(data.slots)
++	worn.assign(data.worn)
++	character_name = data.name
++	if data.get("version",1)==1:
++		for id in worn:
++			slots[slots.find(id)] = ""
++		_add_starters()
+diff --git b/scripts/InventoryPanel.gd b/scripts/InventoryPanel.gd
+new file mode 100644
+index 0000000..f0fc19f
+--- /dev/null
++++ b/scripts/InventoryPanel.gd
+@@ -0,0 +1,298 @@
++extends ColorRect
++
++const Style = preload("res://scripts/MenuStyle.gd")
++const Inventory = preload("res://scripts/Inventory.gd")
++const Slot = preload("res://scripts/InventorySlot.gd")
++const HeroView = preload("res://scripts/HeroView.gd")
++const COLUMNS := 5
++const LEFT := 40
++const CENTER := 248
++const RIGHT := 526
++const EQUIPMENT := {
++	"Helmet":Rect2(40,18,68,64), "Weapon":Rect2(40,109,68,64),
++	"Ring":Rect2(19,212,51,52), "Charm":Rect2(78,212,51,52),
++	"Armor":Rect2(388,18,68,64), "Legs":Rect2(388,109,68,64), "Shoes":Rect2(388,200,68,64)
++}
++const WIDTH := 500
++@onready var panels = get_parent()
++@onready var bag: Inventory = panels.player.bag
++@onready var hero: String = panels.ui.chosen_class
++var frame: Panel
++var preview: HeroView
++var portrait: TextureRect
++var level_label: Label
++var name_button: Button
++var editor: LineEdit
++var captions: Array[Label] = []
++var values: Array[Label] = []
++var bars: Array[ProgressBar] = []
++var gold_label: Label
++var slots: Array[Slot] = []
++var equipment: Dictionary[String,Slot] = {}
++var selected := "sword"
++var selected_index := -1
++var title: Label
++var effect: Label
++var action: Button
++
++func _ready() -> void:
++	color = Color("030910b8")
++	size = Vector2(1280,720)
++	frame = Panel.new()
++	frame.add_theme_stylebox_override("panel",Style.box(Color("0b141dfb"),Color("aa905e"),10))
++	Style.place(self,frame,Rect2(108,44,1064,632))
++	frame.draw.connect(_backdrop)
++	_build_profile()
++	_build_grid()
++	visibility_changed.connect(_on_visibility_changed)
++
++func _backdrop() -> void:
++	var hue := Color(HeroView.TINT[hero])
++	var center := Vector2(CENTER,143)
++	frame.draw_line(Vector2(488,31),Vector2(488,601),Color("675c45"),1)
++	for i in 42:
++		frame.draw_circle(center,134-3*i,Color(hue,0.008))
++	for radius in [108,115]:
++		frame.draw_arc(center,radius,0.23,PI-0.23,80,Color(hue,0.18),1,true)
++		frame.draw_arc(center,radius,PI+0.23,TAU-0.23,80,Color(hue,0.37),1,true)
++	for i in 36:
++		var ray := Vector2.from_angle(i*TAU/36.0)
++		frame.draw_line(center+ray*116,center+ray*(124 if i%3==0 else 119),Color(hue,0.5),1,true)
++	frame.draw_set_transform(Vector2(CENTER,254),0,Vector2(1,0.19))
++	frame.draw_circle(Vector2.ZERO,87,Color(hue,0.1))
++	for radius in [81,87]:
++		frame.draw_circle(Vector2.ZERO,radius,Color(hue,0.58),false,1.5,true)
++	frame.draw_set_transform(Vector2.ZERO)
++
++func _build_profile() -> void:
++	portrait = TextureRect.new()
++	portrait.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
++	portrait.mouse_default_cursor_shape = CURSOR_HSIZE
++	portrait.tooltip_text = "Drag to turn your character"
++	portrait.gui_input.connect(_turn)
++	Style.place(frame,portrait,Rect2(CENTER-154,3,308,280))
++	for kind in EQUIPMENT:
++		var slot := Slot.new()
++		slot.kind = kind
++		slot.name = kind+"Slot"
++		_wire_slot(slot)
++		Style.place(frame,slot,EQUIPMENT[kind])
++		equipment[kind] = slot
++	level_label = Style.label(frame,"",Rect2(40,282,416,26),14,Style.GOLD)
++	name_button = Style.button(frame,"",Rect2(CENTER-145,307,290,43),_rename)
++	name_button.add_theme_font_size_override("font_size",29)
++	name_button.add_theme_stylebox_override("normal",StyleBoxEmpty.new())
++	for state in ["normal","hover","pressed"]:
++		var style := name_button.get_theme_stylebox(state).duplicate() as StyleBox
++		style.content_margin_left = 29
++		style.content_margin_right = 29
++		name_button.add_theme_stylebox_override(state,style)
++	name_button.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
++	name_button.tooltip_text = "Click to rename your character"
++	Style.label(name_button,"✎",Rect2(263,5,26,32),18,Style.GOLD)
++	editor = LineEdit.new()
++	editor.max_length = Inventory.NAME_LENGTH
++	editor.placeholder_text = hero
++	editor.alignment = HORIZONTAL_ALIGNMENT_CENTER
++	editor.add_theme_font_size_override("font_size",22)
++	editor.text_submitted.connect(_save_name)
++	editor.focus_exited.connect(_finish_edit)
++	Style.place(frame,editor,Rect2(CENTER-145,307,290,43))
++	editor.hide()
++	Style.ornament(frame,Vector2(CENTER,359),416)
++	var names := ["Health","Rage" if hero=="Warrior" else "Mana","Damage","Armor","Move speed"]
++	var colors := [Color("de6269"),Color("f6ae57" if hero=="Warrior" else "61b5ef")]
++	for i in names.size():
++		var y: int = [373,425,484,524,564][i]
++		var label := Style.label(frame,names[i],Rect2(LEFT,y,217,30),16,Style.SILVER)
++		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
++		captions.append(label)
++		var value := Style.label(frame,"",Rect2(305,y,151,30),17,Style.IVORY)
++		value.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
++		values.append(value)
++		if i<2:
++			var bar := ProgressBar.new()
++			bar.show_percentage = false
++			bar.add_theme_stylebox_override("background",Style.box(Color("24313e"),Color("24313e"),3))
++			bar.add_theme_stylebox_override("fill",Style.box(colors[i],colors[i],3))
++			Style.place(frame,bar,Rect2(LEFT,y+33,416,6))
++			bars.append(bar)
++
++func _wire_slot(slot: Slot) -> void:
++	slot.bag = bag
++	slot.mouse_entered.connect(_select.bind(slot))
++	slot.focus_entered.connect(_select.bind(slot))
++	slot.pressed.connect(_click.bind(slot))
++	slot.moved.connect(_move)
++
++func _build_grid() -> void:
++	Style.label(frame,"Inventory",Rect2(RIGHT,17,210,56),36,Style.IVORY,true).horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
++	gold_label = Style.label(frame,"",Rect2(RIGHT+212,24,219,42),21,Style.GOLD,true)
++	gold_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
++	Style.button(frame,"×",Rect2(RIGHT+460,25,40,40),panels._close_pause)
++	var grid := Control.new()
++	Style.place(frame,grid,Rect2(RIGHT,92,WIDTH,382))
++	for i in Inventory.CAPACITY:
++		var slot := Slot.new()
++		slot.index = i
++		slot.name = "Slot%d" % (i+1)
++		_wire_slot(slot)
++		Style.place(grid,slot,Rect2((i%COLUMNS)*102,floori(float(i)/COLUMNS)*98,92,88))
++		slots.append(slot)
++	var details := Panel.new()
++	details.add_theme_stylebox_override("panel",Style.box(Color("111e29"),Color("374451"),7))
++	Style.place(frame,details,Rect2(RIGHT,493,WIDTH,82))
++	title = Style.label(details,"",Rect2(18,9,333,32),23,Style.IVORY,true)
++	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
++	effect = Style.label(details,"",Rect2(18,43,338,27),15,Style.SILVER)
++	effect.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
++	action = Style.button(details,"",Rect2(361,19,122,44),_activate,true)
++	action.add_theme_font_size_override("font_size",18)
++	Style.label(frame,"Drag gear to its slot   ·   Click to equip, remove or use",Rect2(RIGHT,583,WIDTH,30),15,Style.SILVER)
++
++func _on_visibility_changed() -> void:
++	if not visible:
++		cancel_name()
++		if preview:
++			portrait.texture = null
++			preview.queue_free()
++			preview = null
++		return
++	var active = panels.arena.active_controller()
++	var form := ""
++	if hero=="Druid" and active.wolf_form:
++		form = "Wolf"
++	elif hero=="Necromancer" and active.lich_time>0:
++		form = "Lich"
++	preview = HeroView.new()
++	add_child(preview)
++	preview.setup(hero,Vector2i(portrait.size*2),0,form)
++	portrait.texture = preview.get_texture()
++
++func _turn(event: InputEvent) -> void:
++	if event is InputEventMouseMotion and event.button_mask&MOUSE_BUTTON_MASK_LEFT:
++		preview.model.rotate_y(event.relative.x*0.012)
++
++func _rename() -> void:
++	editor.text = name_button.text
++	name_button.hide()
++	editor.show()
++	editor.grab_focus()
++	editor.select_all()
++
++func _finish_edit() -> void:
++	if editor.visible:
++		_save_name(editor.text)
++
++func _save_name(value: String) -> void:
++	bag.character_name = value.strip_edges()
++	name_button.text = bag.character_name if bag.character_name else hero
++	cancel_name()
++	_progress()
++
++func cancel_name() -> void:
++	editor.hide()
++	name_button.show()
++
++func _progress() -> void:
++	var battle = panels.arena.population
++	var xp := "MAX" if battle.level==battle.unlocks.size() else "%d / %d XP" % [battle.xp,battle.xp_per_level]
++	var prefix := hero.to_upper()+"   ·   " if bag.character_name else ""
++	level_label.text = "%sLEVEL %d   ·   %s" % [prefix,battle.level,xp]
++
++func _attack(active) -> Dictionary:
++	match hero:
++		"Mage":
++			return {"title":"Fireball","damage":active.Catalog.stats("Fireball",active.levels).damage}
++		"Necromancer":
++			return {"title":"Bone Spear","damage":active.SPEAR_DAMAGE}
++		"Druid":
++			return active.Skills.stats("M1",active.ranks,active.wolf_form)
++		_:
++			return active.Skills.stats("M1",active.ranks)
++
++func refresh() -> void:
++	var arena = panels.arena
++	var active = arena.active_controller()
++	gold_label.text = "Gold   %d" % panels.player.gold
++	name_button.text = bag.character_name if bag.character_name else hero
++	_progress()
++	var amounts := [arena.life,active.rage if arena.warrior else int(panels.ui.mana)]
++	var caps := [arena.max_life,active.MAX_RAGE if arena.warrior else panels.ui.max_mana]
++	for i in 2:
++		bars[i].max_value = caps[i]
++		bars[i].value = amounts[i]
++		values[i].text = "%s / %d" % [String.num(amounts[i],2).trim_suffix(".0"),caps[i]]
++	var skill := _attack(active)
++	var scale: int = active.battle.hp_scale
++	captions[2].text = "Damage  ·  "+skill.title
++	values[2].text = str(bag.hit_damage(skill.damage,scale)*scale)
++	values[3].text = "%d%%" % bag.armor()
++	values[4].text = String.num(panels.player.movement_speed(),2).trim_suffix(".0")
++	for i in slots.size():
++		slots[i].display(bag.slots[i],panels.flasks)
++	for kind in equipment:
++		equipment[kind].display(bag.equipped_in(kind),panels.flasks)
++	if not bag.slots.has(selected) and not bag.worn.has(selected):
++		selected = bag.slots[bag.slots.find_custom(func(id): return id!="")]
++	if selected_index<0 or bag.slots[selected_index]!=selected:
++		selected_index = -1 if bag.worn.has(selected) else bag.slots.find(selected)
++	_details()
++
++func _details() -> void:
++	for slot in slots:
++		slot.set_highlight(slot.index==selected_index)
++	for kind in equipment:
++		equipment[kind].set_highlight(Inventory.GEAR.has(selected) and Inventory.GEAR[selected].slot==kind)
++	var flask := Inventory.FLASKS.find(selected)
++	if flask>=0:
++		var stack = panels.flasks[flask]
++		title.text = stack.title()+"   ×%d" % stack.charges
++		title.add_theme_color_override("font_color",slots[bag.slots.find(selected)].tint)
++		effect.text = stack.effect()
++		action.disabled = not stack.can_use(panels.arena,panels.ui)
++		action.text = "Empty" if stack.charges==0 else ("Full" if action.disabled else "Use")
++		return
++	var data: Dictionary = Inventory.GEAR[selected]
++	title.text = data.name+("   ·   "+data.slot if not bag.worn.has(selected) else "")
++	title.add_theme_color_override("font_color",Color(data.tint))
++	var spare := selected_index>=0 and bag.worn.has(selected)
++	var full := selected_index<0 and not bag.slots.has("")
++	action.disabled = spare or full
++	action.text = "Equipped" if spare else ("Bag full" if full else ("Unequip" if selected_index<0 else "Equip"))
++	if data.has("damage"):
++		var scale: int = panels.arena.population.hp_scale
++		effect.text = "+%d damage per hit" % (Inventory.damage_bonus(selected,scale)*scale)
++	elif data.has("armor"):
++		effect.text = "+%d%% armor" % data.armor
++	elif selected=="boots":
++		effect.text = "+%d move speed" % Inventory.SPEED
++	elif selected=="charm":
++		effect.text = "+%d maximum health" % Inventory.VITALITY
++
++func _select(slot: Slot) -> void:
++	if slot.item!="" and (slot.item!=selected or slot.index!=selected_index) and not get_viewport().gui_is_dragging():
++		selected = slot.item
++		selected_index = slot.index
++		_details()
++
++func _activate() -> void:
++	var flask := Inventory.FLASKS.find(selected)
++	if flask>=0:
++		panels.use_flask(flask,true)
++	else:
++		panels.toggle_gear(selected,-1,selected_index)
++
++func _click(slot: Slot) -> void:
++	if slot.item!="":
++		_select(slot)
++		_activate()
++
++func _move(source: Slot, destination: Slot) -> void:
++	selected = source.item
++	selected_index = destination.index
++	if source.kind!="" or destination.kind!="":
++		panels.toggle_gear(selected,destination.index,source.index)
++	else:
++		bag.swap(source.index,destination.index)
++		refresh()
+diff --git b/scripts/InventorySlot.gd b/scripts/InventorySlot.gd
+new file mode 100644
+index 0000000..8fc7019
+--- /dev/null
++++ b/scripts/InventorySlot.gd
+@@ -0,0 +1,123 @@
++extends Button
++
++const Style = preload("res://scripts/MenuStyle.gd")
++const Inventory = preload("res://scripts/Inventory.gd")
++const GearIcon = preload("res://scripts/GearIcon.gd")
++const FlaskIcon = preload("res://scripts/FlaskIcon.gd")
++const Flask = preload("res://scripts/Flask.gd")
++const MINT := Color("87edbf")
++var bag: Inventory
++var index := -1
++var kind := ""
++var item := ""
++var glyph: Control
++var placeholder: Control
++var badge: Label
++var count: Label
++var caption: Label
++var flask_kind := -1
++var tint: Color
++var normal: StyleBoxFlat
++var highlighted: StyleBoxFlat
++
++signal moved(source: Button, destination: Button)
++
++func _ready() -> void:
++	# Leave descriptive button text available to accessibility and keyboard users.
++	clip_text = true
++	for state in ["font_color","font_hover_color","font_pressed_color","font_hover_pressed_color","font_focus_color"]:
++		add_theme_color_override(state,Color.TRANSPARENT)
++	add_theme_stylebox_override("focus",Style.box(Color.TRANSPARENT,Style.IVORY,7))
++	if not kind.is_empty():
++		caption = Style.label(self,kind,Rect2(-7,size.y+1,size.x+14,21),13,Style.SILVER)
++		for id in Inventory.GEAR:
++			if Inventory.GEAR[id].slot==kind:
++				placeholder = GearIcon.new(id)
++				placeholder.modulate = Color("acbfce50")
++				_place_icon(placeholder,0.64)
++				break
++	else:
++		badge = Style.label(self,"",Rect2(3,2,22,22),14,Style.SILVER)
++		count = Style.label(self,"",Rect2(0,size.y-24,size.x-5,21),14,Style.IVORY)
++		count.add_theme_constant_override("outline_size",4)
++		count.add_theme_color_override("font_outline_color",Style.INK)
++		count.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
++
++func _place_icon(node: Control, ratio: float) -> void:
++	var extent := Vector2.ONE*roundf(minf(size.x,size.y)*ratio)
++	Style.place(self,node,Rect2((size-extent)*0.5,extent))
++
++func _icon() -> Control:
++	if flask_kind<0:
++		return GearIcon.new(item)
++	var vial := FlaskIcon.new()
++	vial.tint = tint
++	return vial
++
++func display(id: String, flasks: Array) -> void:
++	var flask := Inventory.FLASKS.find(id)
++	display_item(id,flasks[flask] if flask>=0 else null,str(flask+1))
++
++func display_item(id: String, stack: Flask, hotkey := "") -> void:
++	var occupied := not id.is_empty()
++	mouse_default_cursor_shape = CURSOR_POINTING_HAND if occupied else CURSOR_ARROW
++	focus_mode = FOCUS_ALL if occupied else FOCUS_NONE
++	if item!=id:
++		item = id
++		if glyph:
++			remove_child(glyph)
++			glyph.queue_free()
++			glyph = null
++		if occupied:
++			flask_kind = stack.kind if stack else -1
++			tint = FlaskIcon.TINTS[flask_kind] if stack else Color(Inventory.GEAR[item].tint)
++			glyph = _icon()
++			_place_icon(glyph,0.64 if kind.is_empty() else 0.79)
++	text = ""
++	if caption:
++		placeholder.visible = not occupied
++		caption.add_theme_color_override("font_color",Style.GOLD if occupied else Style.SILVER)
++		text = kind+" (empty)"
++	else:
++		count.text = ""
++		badge.text = ""
++	if stack:
++		count.text = "×%d" % stack.charges
++		badge.text = hotkey
++		text = stack.description()+"   "+count.text
++		glyph.modulate = Color.WHITE if stack.charges>0 else Color("707983")
++	elif occupied:
++		text = Inventory.GEAR[id].name
++		if caption:
++			text += " (equipped)"
++	var fill := Color("0c151e") if not occupied else Color("12212d").lerp(tint,0.07)
++	var edge := Color("2c3c47") if not occupied else tint.darkened(0.52)
++	if caption:
++		edge = MINT.darkened(0.32) if occupied else Color("53616b")
++		fill = fill if occupied else Color("101e29")
++	normal = Style.box(fill,edge,7)
++	highlighted = Style.box(fill,Style.GOLD,7)
++	set_highlight(false)
++	add_theme_stylebox_override("hover",Style.box(fill.lightened(0.06),Style.GOLD,7))
++	add_theme_stylebox_override("pressed",Style.box(fill.lightened(0.13),Style.IVORY,7))
++
++func set_highlight(selected: bool) -> void:
++	add_theme_stylebox_override("normal",highlighted if selected else normal)
++
++func _get_drag_data(_at: Vector2) -> Variant:
++	if item.is_empty():
++		return null
++	var ghost := Control.new()
++	Style.place(ghost,_icon(),Rect2(-28,-28,56,56))
++	set_drag_preview(ghost)
++	return self
++
++func _can_drop_data(_at: Vector2, data: Variant) -> bool:
++	if not data is Button or data.get_script()!=get_script() or data.bag!=bag or data==self or data.item=="":
++		return false
++	if not kind.is_empty():
++		return data.kind=="" and item=="" and Inventory.GEAR.has(data.item) and Inventory.GEAR[data.item].slot==kind
++	return data.kind=="" or item==""
++
++func _drop_data(_at: Vector2, data: Variant) -> void:
++	moved.emit(data,self)
+diff --git a/scripts/Mage.gd b/scripts/Mage.gd
+index b60aeaf..c2e55a3 100644
+--- a/scripts/Mage.gd
++++ b/scripts/Mage.gd
+@@ -155,7 +155,7 @@ func cast_spell(spell: String, aim: Vector3) -> bool:
+ 	if not unlocked(spell):
+ 		_say("%s unlocks at level %d" % [spell,battle.level_for(spell)])
+ 		return false
+-	if spell == "Healing Waters" and arena.life >= arena.MAX_LIFE:
++	if spell == "Healing Waters" and arena.life >= arena.max_life:
+ 		_say("Already at full life")
+ 		return false
+ 	if ui.mana < data.mana:
+diff --git a/scripts/MageHUD.gd b/scripts/MageHUD.gd
+index bf5fcc7..5c140d6 100644
+--- a/scripts/MageHUD.gd
++++ b/scripts/MageHUD.gd
+@@ -131,7 +131,7 @@ func _refresh_primary(chain: String) -> void:
+ 		var mana: int = Catalog.SPELLS[spell].mana
+ 		var learned: bool = master.unlocked(spell)
+ 		var enough: bool = master.ui.mana>=mana
+-		var full: bool = spell=="Healing Waters" and master.arena.life>=master.arena.MAX_LIFE
++		var full: bool = spell=="Healing Waters" and master.arena.life>=master.arena.max_life
+ 		buttons.M1.disabled = not learned or not enough or full
+ 		costs.M1.text = "%d MP" % mana if learned else "Lv %d" % master.battle.level_for(spell)
+ 		hue = GOLD if not learned else (STEEL if enough else RED)
+diff --git a/scripts/MainMenu.gd b/scripts/MainMenu.gd
+index 968b111..9f4880b 100644
+--- a/scripts/MainMenu.gd
++++ b/scripts/MainMenu.gd
+@@ -17,7 +17,6 @@ var cards: Array[HeroCard] = []
+ var status: Label
+ var load_button: Button
+ var start_button: Button
+-var destination := OptionButton.new()
+ var load_panel: Control
+ var rows: Array[SavedCharacter] = []
+ var load_status: Label
+@@ -47,35 +46,9 @@ func _ready() -> void:
+ 	for hero in RunSave.CLASSES:
+ 		var card := HeroCard.new()
+ 		Style.place(selection,card,Rect2(56+237*cards.size(),157,220,421))
+-		card.setup(hero,arena.MAX_LIFE,_begin)
++		card.setup(hero,arena.MAX_LIFE,ui.choose)
+ 		cards.append(card)
+ 	Style.button(selection,"Back",Rect2(56,619,170,54),_back)
+-	Style.label(selection,"Starting map",Rect2(731,619,165,54),19,Style.SILVER)
+-	destination.name = "Destination"
+-	destination.add_item("Random map")
+-	for title in court.NAMES:
+-		destination.add_item(title)
+-	destination.add_theme_font_size_override("font_size",19)
+-	destination.add_theme_color_override("font_color",Style.IVORY)
+-	destination.add_theme_stylebox_override("normal",Style.box(Color("101e29"),Color("94805b")))
+-	destination.add_theme_stylebox_override("hover",Style.box(Color("1d3040"),Style.GOLD))
+-	destination.get_popup().add_theme_font_size_override("font_size",18)
+-	destination.get_popup().add_theme_constant_override("v_separation",16)
+-	destination.get_popup().add_theme_stylebox_override("panel",Style.box(Style.INK,Style.GOLD))
+-	destination.alignment = HORIZONTAL_ALIGNMENT_CENTER
+-	Style.place(selection,destination,Rect2(908,619,316,54))
+-
+-func _begin(hero: String) -> void:
+-	var id := destination.selected-1
+-	if id<0 or id==court.map_id:
+-		ui.choose(hero)
+-		return
+-	# Court constructs the collision geometry before the character spawns.
+-	get_tree().set_meta("rake_destination",{"id":id,"hero":hero})
+-	if get_tree().reload_current_scene()!=OK:
+-		get_tree().remove_meta("rake_destination")
+-		_back()
+-		status.text = "Could not open the selected map."
+ 
+ func _frame_portal() -> void:
+ 	game_view = camera.transform
+@@ -89,7 +62,7 @@ func leave() -> void:
+ 	hide()
+ 	camera.transform = game_view
+ 	camera.fov = game_fov
+-	court.portal.hide()
++	court.portal.visible = arena.portal_open()
+ 	arena.get_node("HUD").show()
+ 
+ func _select() -> void:
+diff --git a/scripts/MenuStyle.gd b/scripts/MenuStyle.gd
+index b58ad01..ec32ccc 100644
+--- a/scripts/MenuStyle.gd
++++ b/scripts/MenuStyle.gd
+@@ -74,3 +74,13 @@ static func ornament(parent: Node, center: Vector2, width: float, color := GOLD)
+ 		diamond.rotation = PI/4
+ 		diamond.mouse_filter = Control.MOUSE_FILTER_IGNORE
+ 		place(parent,diamond,Rect2(center+Vector2(11*i,0)-diamond.pivot_offset,Vector2.ONE*d))
++
++static func inventory_frame(veil: ColorRect, title: String, size: Vector2) -> Panel:
++	veil.color = Color("030910b8")
++	veil.size = Vector2(1280,720)
++	var frame := Panel.new()
++	frame.add_theme_stylebox_override("panel",box(INK,Color("947c50"),10))
++	place(veil,frame,Rect2((veil.size-size)*0.5,size))
++	label(frame,title,Rect2(0,18,size.x,48),34,IVORY,true)
++	ornament(frame,Vector2(size.x*0.5,78),260)
++	return frame
+diff --git a/scripts/Minimap.gd b/scripts/Minimap.gd
+index a7b07e1..90b5272 100644
+--- a/scripts/Minimap.gd
++++ b/scripts/Minimap.gd
+@@ -73,11 +73,11 @@ func _bake_floor() -> void:
+ 		var corner := Vector2i(((pillar.position-origin)*SCALE).round())
+ 		floor_map.fill_rect(Rect2i(corner,Vector2i((pillar.size*SCALE).round())),Color.BLACK)
+ 	terrain = floor_map.get_data()
+-	if court.map_id==court.OUTDOOR:
+-		_bake_fields()
++	if court.map_id in [court.OUTDOOR, court.VILLAGE]:
++		_bake_outdoors()
+ 	chart.set_shader_parameter("floor_plan",ImageTexture.create_from_image(floor_map))
+ 
+-func _bake_fields() -> void:
++func _bake_outdoors() -> void:
+ 	# A second ink layer distinguishes crops and the road. It never grants sight.
+ 	var features := Image.create_empty(dimensions.x,dimensions.y,false,Image.FORMAT_R8)
+ 	for plot: Rect2 in court.crop_plots:
+@@ -85,6 +85,12 @@ func _bake_fields() -> void:
+ 		features.fill_rect(Rect2i(corner,Vector2i((plot.size*SCALE).round())),Color(0.5,0,0))
+ 	for y in range(SCALE,dimensions.y-SCALE):
+ 		var depth := -origin.y-(y+0.5)/SCALE
++		if court.map_id == court.VILLAGE:
++			for x in range(SCALE, dimensions.x-SCALE):
++				var tile := Vector3(origin.x+(x+0.5)/SCALE,0,-depth)
++				if court.Village.is_paved(tile):
++					features.set_pixel(x,y,Color.WHITE)
++			continue
+ 		var road: float = court._at(depth).x
+ 		var left := roundi((road-origin.x-1.25)*SCALE)
+ 		features.fill_rect(Rect2i(left,y,roundi(2.5*SCALE),1),Color.WHITE)
+@@ -154,7 +160,7 @@ func _track() -> void:
+ 		last_cell = cell
+ 		last_seal = arena.cleared
+ 		var exit_cell := _cell(court.exit_position)
+-		portal_known = arena.cleared==court.SEALS and exit_cell>=0 and explored[exit_cell]!=0
++		portal_known = arena.portal_open() and exit_cell >= 0 and explored[exit_cell] != 0
+ 		chart.set_shader_parameter("portal_known",portal_known)
+ 		if portal_known:
+ 			var portal: Vector3 = court.exit_position
+diff --git a/scripts/NecroBattle.gd b/scripts/NecroBattle.gd
+index 050c07d..2979a08 100644
+--- a/scripts/NecroBattle.gd
++++ b/scripts/NecroBattle.gd
+@@ -136,7 +136,7 @@ func _ally(unit: Fighter, index: int, dt: float) -> void:
+ func _attack_interval(unit: Fighter) -> float:
+ 	return 2.0 if unit.plague > 0 and master.knows("Wither") else 1.0
+ 
+-func _enemy_turn(unit: Fighter, dt: float) -> void:
++func _enemy_turn(unit: Enemy, dt: float) -> void:
+ 	if unit.plague > 0.0:
+ 		_disease(unit,dt)
+ 	super._enemy_turn(unit,dt)
+diff --git a/scripts/Necromancer.gd b/scripts/Necromancer.gd
+index 31f9f36..a7a0a1d 100644
+--- a/scripts/Necromancer.gd
++++ b/scripts/Necromancer.gd
+@@ -1,5 +1,6 @@
+ extends Node3D
+ const Battle = preload("res://scripts/NecroBattle.gd")
++const SPEAR_DAMAGE := 2
+ const Undead = preload("res://scripts/Undead.gd")
+ const FX = preload("res://scripts/NecroFX.gd")
+ const HUD = preload("res://scripts/NecroHUD.gd")
+@@ -274,7 +275,7 @@ func _projectiles(dt: float) -> void:
+ 				var close := Geometry3D.get_closest_point_to_segment(battle.flat(enemy.body.position), battle.flat(shot.at), battle.flat(point))
+ 				if enemy.body.position.distance_to(close) < 0.79:
+ 					shot.hits.append(enemy)
+-					battle.hurt(enemy, 2)
++					battle.hurt(enemy, SPEAR_DAMAGE)
+ 					effect("Ash",close,close,0.42)
+ 		shot.at = point
+ 		if blocked or shot.t >= 1.0:
+diff --git a/scripts/Panels.gd b/scripts/Panels.gd
+index 0c2c69e..b4ef404 100644
+--- a/scripts/Panels.gd
++++ b/scripts/Panels.gd
+@@ -3,18 +3,26 @@ extends CanvasLayer
+ @onready var ui = get_parent()
+ @onready var arena = ui.get_parent()
+ @onready var player = arena.player
++@onready var court = arena.get_node("Court")
+ 
+-var inventory_panel: Control
++const BagView = preload("res://scripts/InventoryPanel.gd")
++var inventory_panel: BagView
++var inventory_gold: Label
++const VillageTrade = preload("res://scripts/VillageTrade.gd")
++var trade: VillageTrade
+ var skill_tree_panel: Control
+ var is_open = false
+ const Flask = preload("res://scripts/Flask.gd")
+ const FLASK_ACTIONS := ["flask_1","flask_2"]
+ var flasks: Array[Flask] = []
+-var equipped := false
++var equipped: bool:
++	get:
++		return player.bag.worn.has("boots")
+ var learned := []
+ const Style = preload("res://scripts/MenuStyle.gd")
+ const RunSave = preload("res://scripts/RunSave.gd")
+ var world_map: Control
++var portal_menu: ColorRect
+ var pause_panel: Control
+ var save_button: Button
+ var save_status: Label
+@@ -29,16 +37,23 @@ func _ready():
+ 	else:
+ 		flasks = [Flask.new(Flask.Kind.HEALTH,0.25,5), Flask.new(Flask.Kind.MANA,0.25,3)]
+ 
+-	# Create inventory panel
+-	inventory_panel = create_panel("Inventory", 560, 440, Vector2(360, 140))
+-	inventory_panel.visible = false
+-	add_child(inventory_panel)
++	_build_inventory()
+ 
+ 	# Create skill tree panel
+ 	skill_tree_panel = create_panel("Skill Tree", 560, 440, Vector2(360, 140))
+ 	skill_tree_panel.visible = false
+ 	add_child(skill_tree_panel)
+ 	_build_pause()
++	if court.map_id == court.VILLAGE:
++		trade = VillageTrade.new()
++		add_child(trade)
++
++func _build_inventory() -> void:
++	inventory_panel = BagView.new()
++	inventory_panel.name = "InventoryPanel"
++	inventory_panel.hide()
++	add_child(inventory_panel)
++	inventory_gold = inventory_panel.gold_label
+ 
+ func _build_pause() -> void:
+ 	pause_panel = ColorRect.new()
+@@ -81,7 +96,59 @@ func _close_map() -> void:
+ 	world_map = null
+ 	get_tree().paused = false
+ 
++func _open_portal_menu() -> void:
++	get_tree().paused = true
++	portal_menu = ColorRect.new()
++	portal_menu.name = "PortalMenu"
++	portal_menu.color = Color("030910a8")
++	Style.place(self,portal_menu,Rect2(0,0,1280,720))
++	var frame := Panel.new()
++	var height: int = 176+52*court.COMBAT_COUNT
++	frame.add_theme_stylebox_override("panel",Style.box(Style.INK,Color("947c50"),10))
++	Style.place(portal_menu,frame,Rect2(410,(720-height)*0.5,460,height))
++	Style.label(frame,"Choose a map",Rect2(0,14,460,54),34,Style.IVORY,true)
++	Style.ornament(frame,Vector2(230,77),265)
++	for id in court.COMBAT_COUNT:
++		var row := Style.button(frame,court.NAMES[id],Rect2(38,98+52*id,384,44),_choose_map.bind(id))
++		Style.label(row,"◆",Rect2(12,0,36,44),17,Color(court.LIGHT[id]))
++		Style.label(row,"›",Rect2(336,0,36,44),26,Style.GOLD)
++	Style.button(frame,"Esc   ·   Cancel",Rect2(140,height-64,180,40),_close_portal_menu).add_theme_font_size_override("font_size",16)
++
++func _close_portal_menu() -> void:
++	portal_menu.hide()
++	portal_menu.queue_free()
++	portal_menu = null
++	get_tree().paused = false
++
++func _choose_map(id: int) -> void:
++	_close_portal_menu()
++	arena.enter_portal(id)
++
+ func _input(event):
++	if inventory_panel.visible and inventory_panel.editor.visible and event is InputEventKey:
++		if event.is_action_pressed("ui_cancel"):
++			inventory_panel.cancel_name()
++			get_viewport().set_input_as_handled()
++		return
++	if trade and trade.dialog:
++		if event.is_action_pressed("ui_cancel"):
++			trade.close()
++			get_viewport().set_input_as_handled()
++		return
++	if portal_menu:
++		if event.is_action_pressed("ui_cancel"):
++			_close_portal_menu()
++			get_viewport().set_input_as_handled()
++		return
++	if event is InputEventMouseButton and event.pressed:
++		if get_tree().paused or arena.won or arena.life <= 0 or get_viewport().gui_get_hovered_control():
++			return
++		if event.button_index == MOUSE_BUTTON_LEFT and trade and trade.interact(event.position):
++			get_viewport().set_input_as_handled()
++		elif event.button_index == MOUSE_BUTTON_RIGHT and court.village_portal_at(event.position):
++			_open_portal_menu()
++			get_viewport().set_input_as_handled()
++		return
+ 	if event is InputEventKey and event.pressed and not event.echo:
+ 		if world_map:
+ 			if event.is_action_pressed("world_map") or event.keycode==KEY_ESCAPE:
+@@ -194,42 +261,9 @@ func create_panel(title: String, width: int, height: int, position: Vector2) ->
+ 
+ 	return panel
+ 
+-func update_inventory():
+-	var container = VBoxContainer.new()
+-	container.name = "InventoryContainer"
+-	container.position = Vector2(20, 50)
+-	container.size = Vector2(520, 370)
+-	container.alignment = BoxContainer.ALIGNMENT_CENTER
+-	container.add_theme_constant_override("separation", 18)
+-
+-	# Clear existing children
+-	for child in inventory_panel.get_children():
+-		if child is Container:
+-			child.hide()
+-			child.queue_free()
+-
+-	inventory_panel.add_child(container)
+-
+-	for i in flasks.size():
+-		var flask := flasks[i]
+-		var button := Button.new()
+-		var key := "%d    " % (i+1) if arena.active_controller() else ""
+-		button.text = "%s%s    ×%d" % [key,flask.description(),flask.charges]
+-		button.custom_minimum_size = Vector2(200, 50)
+-		button.disabled = not flask.can_use(arena,ui)
+-		button.pressed.connect(use_flask.bind(i,true))
+-		container.add_child(button)
+-
+-	# Boots
+-	var boots_btn = Button.new()
+-	boots_btn.text = "Boots (+1 speed)"
+-	boots_btn.custom_minimum_size = Vector2(200, 50)
+-	boots_btn.position = Vector2(10, 110)
+-	if equipped:
+-		boots_btn.text = "Boots equipped"
+-		boots_btn.disabled = true
+-	boots_btn.connect("pressed",Callable(self,"equip_boots"))
+-	container.add_child(boots_btn)
++func update_inventory() -> void:
++	if inventory_panel.visible:
++		inventory_panel.refresh()
+ 
+ func use_flask(index: int, from_bag := false) -> void:
+ 	if get_tree().paused and not (from_bag and inventory_panel.visible):
+@@ -242,11 +276,21 @@ func use_flask(index: int, from_bag := false) -> void:
+ 	if inventory_panel.visible:
+ 		update_inventory()
+ 
+-func equip_boots():
++func equip_boots() -> void:
+ 	if not equipped:
+-		equipped = true
+-		player.speed += 1
+-		update_inventory()
++		toggle_gear("boots")
++
++func toggle_gear(id: String, destination := -1, source := -1) -> void:
++	if not player.bag.toggle(id,destination,source):
++		return
++	if id=="boots":
++		player.speed += player.bag.SPEED if equipped else -player.bag.SPEED
++	arena.life = minf(arena.life,arena.max_life)
++	arena._refresh()
++	var active = arena.active_controller()
++	if active:
++		active.hud._refresh()
++	update_inventory()
+ 
+ func update_skill_tree():
+ 	for child in skill_tree_panel.get_children():
+diff --git a/scripts/Player.gd b/scripts/Player.gd
+index be53b5b..77bdd46 100644
+--- a/scripts/Player.gd
++++ b/scripts/Player.gd
+@@ -7,6 +7,8 @@ signal dash_step(from: Vector3, to: Vector3)
+ @export var jump_speed := 7.5
+ @onready var animator := $Hero.find_child("AnimationPlayer", true, false) as AnimationPlayer
+ var cooldown := 0.0
++var gold := 0
++var bag := preload("res://scripts/Inventory.gd").new()
+ var hero_model: Node3D
+ var cast_animation: StringName
+ 
+@@ -140,6 +142,10 @@ func _face_cursor() -> void:
+ func holding_block() -> bool:
+ 	return has_shield and Input.is_action_pressed("warrior_block") and _space_unlocked()
+ 
++func movement_speed() -> float:
++	var wolf: bool = travel_name=="Bound" and get_parent().druid.wolf_form
++	return speed*1.25 if wolf else speed
++
+ func _physics_process(delta: float) -> void:
+ 	var direction := Input.get_vector("left", "right", "forward", "back")
+ 	travel_cooldown = maxf(0.0,travel_cooldown-delta)
+@@ -152,9 +158,8 @@ func _physics_process(delta: float) -> void:
+ 		if travel_time > 0.0:
+ 			return
+ 	var blocking := holding_block()
+-	var pace := speed*0.4 if blocking else speed
++	var pace := speed*0.4 if blocking else movement_speed()
+ 	if travel_name=="Bound" and get_parent().druid.wolf_form:
+-		pace *= 1.25
+ 		if not direction.is_zero_approx() and animator.current_animation!=cast_animation:
+ 			hero_model.rotation.y = atan2(-direction.x,-direction.y)
+ 	velocity.x = direction.x*pace
+diff --git a/scripts/RunSave.gd b/scripts/RunSave.gd
+index 84572da..c1e0773 100644
+--- a/scripts/RunSave.gd
++++ b/scripts/RunSave.gd
+@@ -9,6 +9,8 @@ const Combat = preload("res://scripts/CombatSave.gd")
+ const Court = preload("res://scripts/Court.gd")
+ const FX = preload("res://scripts/SpellEffects.gd")
+ const Catalog = preload("res://scripts/SpellCatalog.gd")
++const Inventory = preload("res://scripts/Inventory.gd")
++const Stash = preload("res://scripts/Stash.gd")
+ 
+ static func slot_for(hero: String) -> String:
+ 	return legacy_slot.get_basename()+"-"+hero.to_lower()+".save"
+@@ -22,9 +24,13 @@ static func saved_runs() -> Dictionary:
+ 		var data := _read_file(path) if FileAccess.file_exists(path) else legacy
+ 		if data.get("hero")==hero:
+ 			runs[hero] = data
++	# A transfer may have committed just before the game closed.
++	var stash := read_stash()
++	if stash.has("pending"):
++		runs[stash.pending.hero] = stash.pending
+ 	return runs
+ 
+-static func _read_file(path: String) -> Dictionary:
++static func _read_payload(path: String) -> Dictionary:
+ 	if not FileAccess.file_exists(path):
+ 		return {}
+ 	var file := FileAccess.open(path,FileAccess.READ)
+@@ -40,7 +46,13 @@ static func _read_file(path: String) -> Dictionary:
+ 	if hash(payload)!=checksum:
+ 		return {}
+ 	var data = bytes_to_var(payload)
+-	if not data is Dictionary or not CLASSES.has(data.get("hero")):
++	return data if data is Dictionary else {}
++
++static func _read_file(path: String) -> Dictionary:
++	return _validated_run(_read_payload(path))
++
++static func _validated_run(data: Dictionary) -> Dictionary:
++	if not CLASSES.has(data.get("hero")):
+ 		return {}
+ 	if not data.has_all(["map_id","map_seed","layout_state","position","life","charges","level","cleared",
+ 			"velocity","travel_time","travel_start","travel_end","travel_cooldown","facing","learned","speed",
+@@ -52,10 +64,21 @@ static func _read_file(path: String) -> Dictionary:
+ 		return {}
+ 	if data.map_id not in range(Court.NAMES.size()) or data.cleared not in range(Court.SEALS+1):
+ 		return {}
++	if data.map_id == Court.VILLAGE and (data.cleared != 0 or data.guarding or data.intro):
++		return {}
+ 	if not data.position is Vector3 or not data.position.is_finite() or data.life<=0:
+ 		return {}
+ 	if not data.charges is Array or data.charges.size()!=2:
+ 		return {}
++	if data.has("bag") and (not data.bag is Dictionary or not Inventory.valid(data.bag)):
++		return {}
++	if not data.get("gold",0) is int or data.get("gold",0)<0 or not data.get("gold_drops",[]) is Array:
++		return {}
++	for drop in data.get("gold_drops",[]):
++		if not drop is Array or drop.size()!=2 or not drop[0] is Vector3 or not drop[0].is_finite():
++			return {}
++		if not drop[1] is int or drop[1]<1 or drop[1]>3:
++			return {}
+ 	match data.hero:
+ 		"Mage":
+ 			if not data.has_all(["ranks","chain","fire","earth","blocks","bolt"]):
+@@ -78,9 +101,13 @@ static func write_run(ui) -> Error:
+ 	var arena = ui.get_parent()
+ 	if arena.life<=0 or arena.won or not CLASSES.has(ui.chosen_class):
+ 		return ERR_UNAVAILABLE
+-	var payload := var_to_bytes(capture(ui))
++	if _finish_transfer(read_stash()) != OK:
++		return ERR_FILE_CANT_WRITE
++	return _write_file(slot_for(ui.chosen_class),capture(ui))
++
++static func _write_file(slot: String, data: Dictionary) -> Error:
++	var payload := var_to_bytes(data)
+ 	# Keep the previous save intact until the new file can be read back.
+-	var slot := slot_for(ui.chosen_class)
+ 	var temp := slot+".tmp"
+ 	var file := FileAccess.open(temp,FileAccess.WRITE)
+ 	if not file:
+@@ -91,10 +118,85 @@ static func write_run(ui) -> Error:
+ 	file.store_32(hash(payload))
+ 	file.store_buffer(payload)
+ 	file.close()
+-	if _read_file(temp).get("hero")!=ui.chosen_class:
++	var written := _read_file(temp) if data.has("hero") else _read_payload(temp)
++	if written.is_empty():
+ 		return ERR_FILE_CANT_WRITE
+ 	return DirAccess.rename_absolute(ProjectSettings.globalize_path(temp),ProjectSettings.globalize_path(slot))
+ 
++static func stash_path() -> String:
++	return legacy_slot.get_basename()+".stash"
++
++static func read_stash() -> Dictionary:
++	if not FileAccess.file_exists(stash_path()):
++		return {"gold":0,"potions":[0,0,0],"slots":Stash.initial_slots([0,0,0])}
++	var data := _read_payload(stash_path())
++	if not _valid_balances(data):
++		return {}
++	if not data.has("slots"):
++		data.slots = Stash.initial_slots(data.potions)
++	if not Stash.valid_slots(data):
++		return {}
++	if data.has("pending") and (not data.pending is Dictionary or _validated_run(data.pending).is_empty()):
++		return {}
++	return data
++
++static func _valid_balances(data: Dictionary) -> bool:
++	if not data.get("potions") is Array or data.potions.size()!=3:
++		return false
++	for count in data.potions+[data.get("gold")]:
++		if not count is int or count < 0:
++			return false
++	return true
++
++# Commit both inventories in one atomic rename. If interrupted while updating
++# the class slot, saved_runs uses the bundled character until the next write.
++static func _finish_transfer(stash: Dictionary) -> Error:
++	if not stash.has("pending"):
++		return OK
++	var result := _write_file(slot_for(stash.pending.hero),stash.pending)
++	if result != OK:
++		return result
++	stash.erase("pending")
++	return _write_file(stash_path(),stash)
++
++static func save_transfer(ui, before: Dictionary, after: Dictionary, backpack: Array = []) -> Error:
++	var arena = ui.get_parent()
++	if arena.life<=0 or arena.won or arena.get_node("Court").map_id!=Court.VILLAGE:
++		return ERR_UNAVAILABLE
++	var current := read_stash()
++	if current.is_empty() or current != before or _finish_transfer(current)!=OK:
++		return ERR_FILE_CANT_WRITE
++	if not _valid_balances(after) or not Stash.valid_slots(after):
++		return ERR_INVALID_DATA
++	var data := capture(ui)
++	if not backpack.is_empty():
++		data.bag.slots = backpack.duplicate()
++	if not Stash.same_gear(arena.player.bag.slots+current.slots,data.bag.slots+after.slots):
++		return ERR_INVALID_DATA
++	data.gold += current.gold-after.gold
++	if data.gold<0:
++		return ERR_INVALID_DATA
++	var potions: Array = current.potions.duplicate()
++	for i in ui.panels.flasks.size():
++		var kind: int = ui.panels.flasks[i].kind
++		data.charges[i] += current.potions[kind]-after.potions[kind]
++		potions[kind] = after.potions[kind]
++		if data.charges[i]<0:
++			return ERR_INVALID_DATA
++	if potions!=after.potions or _validated_run(data).is_empty():
++		return ERR_INVALID_DATA
++	var transaction := {"gold":after.gold,"potions":potions,"slots":after.slots,"pending":data}
++	var result := _write_file(stash_path(),transaction)
++	if result != OK:
++		return result
++	_finish_transfer(transaction)
++	arena.player.gold = data.gold
++	arena.player.bag.slots.assign(data.bag.slots)
++	for i in ui.panels.flasks.size():
++		ui.panels.flasks[i].charges = data.charges[i]
++	arena.active_controller().hud._refresh()
++	return OK
++
+ # Only the character crosses a portal. A regular disk save also contains
+ # the current map, its encounters and any combat effects in flight.
+ static func capture_hero(ui) -> Dictionary:
+@@ -104,6 +206,8 @@ static func capture_hero(ui) -> Dictionary:
+ 	var active = arena.active_controller()
+ 	var data := {
+ 		"hero":ui.chosen_class,"maps_cleared":arena.maps_cleared,
++		"gold":player.gold,
++		"bag":player.bag.snapshot(),
+ 		"level":arena.population.level,"xp":arena.population.xp,"guardians":arena.population.guardians_defeated,
+ 		"travel_cooldown":player.travel_cooldown,"life":arena.life,"mana":ui.mana,
+ 		"max_mana":ui.max_mana,"boots":bag.equipped,"learned":bag.learned,
+@@ -146,14 +250,20 @@ static func capture(ui) -> Dictionary:
+ 	var player = arena.player
+ 	var data := capture_hero(ui)
+ 	data.merge({
+-		"map_id":court.map_id,"map_seed":court.map_seed,"layout_state":court.layout_state,
++		"map_id":court.map_id,"last_map":arena.last_map,"map_seed":court.map_seed,"layout_state":court.layout_state,
+ 		"cleared":arena.cleared,"intro":arena.intro,"explored":ui.minimap.snapshot(),
+ 		"guarding":arena.guarding,"foe":arena.foe.position,"enemy_life":arena.enemy_life,"timer":arena.timer,
+ 		"position":player.position,"velocity":player.velocity,"travel_time":player.travel_time,
+ 		"travel_start":player.travel_start,"travel_end":player.travel_end,"facing":player.hero_model.rotation.y
+ 	})
+ 	var battle = arena.population
++	data.gold_drops = []
++	for drop in battle.gold_drops:
++		data.gold_drops.append([drop.position,drop.amount])
+ 	data.patrol_state = battle.patrol_rng.state
++	data.enemy_attacks = []
++	for attack in battle.attacks:
++		data.enemy_attacks.append(attack.capture())
+ 	data.enemies = []
+ 	for unit in battle.enemies:
+ 		data.enemies.append(_fighter(unit))
+@@ -177,10 +287,12 @@ static func capture(ui) -> Dictionary:
+ 	return data
+ 
+ static func _fighter(unit) -> Dictionary:
+-	return {"kind":unit.kind,"at":unit.body.position,"yaw":unit.body.rotation.y,"hp":unit.hp,
++	var state := {"kind":unit.kind,"at":unit.body.position,"yaw":unit.body.rotation.y,"hp":unit.hp,
+ 		"delay":unit.delay,"stun":unit.stun,"alert":unit.alert,"expiry":unit.expiry,
+ 		"plague":unit.plague,"tick":unit.plague_tick,"seal":unit.seal,"home":unit.home,
+ 		"destination":unit.destination,"rest":unit.rest,"elapsed":unit.elapsed}
++	unit.capture_action(state)
++	return state
+ 
+ static func _apply_fighter(unit, state: Dictionary) -> void:
+ 	unit.body.position = state.at
+@@ -196,6 +308,7 @@ static func _apply_fighter(unit, state: Dictionary) -> void:
+ 	unit.destination = state.get("destination",state.at)
+ 	unit.rest = state.get("rest",0.0)
+ 	unit.elapsed = state.get("elapsed",0.0)
++	unit.restore_action(state)
+ 	if unit.bar:
+ 		unit.bar.value = unit.hp
+ 
+@@ -231,6 +344,7 @@ static func restore_hero(ui, data: Dictionary, arriving := false) -> void:
+ 	var arena = ui.get_parent()
+ 	var player = arena.player
+ 	arena.maps_cleared = data.get("maps_cleared",0)
++	player.gold = data.get("gold",0)
+ 	player.travel_cooldown = data.travel_cooldown
+ 	player.speed = data.speed
+ 	player.jump_speed = data.jump
+@@ -238,7 +352,7 @@ static func restore_hero(ui, data: Dictionary, arriving := false) -> void:
+ 	arena.life = data.life
+ 	ui.max_mana = data.max_mana
+ 	ui.mana = data.mana
+-	ui.panels.equipped = data.boots
++	player.bag.restore(data.get("bag",{}),data.boots)
+ 	ui.panels.learned.assign(data.learned)
+ 	for i in 2:
+ 		ui.panels.flasks[i].charges = data.charges[i]
+@@ -297,12 +411,16 @@ static func _restore_encounter(battle, data: Dictionary) -> void:
+ 	for state in data.get("enemies",[]):
+ 		var seal: int = state.get("seal",focused if state.kind=="Guardian" else -1)
+ 		var is_boss: bool = data.guarding and seal==focused
+-		var unit = battle.spawn(state.at,seal,arena.foe if is_boss else null)
++		var unit = battle.spawn(state.at, seal, arena.foe if is_boss else null, state.kind)
+ 		if is_boss:
+ 			battle.boss = unit
+ 		_apply_fighter(unit,state)
+ 		if unit.plague>0:
+ 			active.effect("Blight",state.at,state.at,unit.plague,unit.body)
++	for attack in data.get("enemy_attacks", []):
++		battle.restore_attack(attack)
++	for drop in data.get("gold_drops",[]):
++		battle.drop_gold(drop[0],drop[1])
+ 	if data.has("patrol_state"):
+ 		battle.patrol_rng.state = data.patrol_state
+ 	else:
+diff --git a/scripts/SavedCharacter.gd b/scripts/SavedCharacter.gd
+index f49ceb4..b8eb60d 100644
+--- a/scripts/SavedCharacter.gd
++++ b/scripts/SavedCharacter.gd
+@@ -26,8 +26,12 @@ func setup(card: HeroCard, data: Dictionary, resume: Callable) -> void:
+ 		add_theme_stylebox_override(state,StyleBoxEmpty.new())
+ 	for state in ["font_color","font_hover_color","font_pressed_color","font_focus_color","font_hover_pressed_color"]:
+ 		add_theme_color_override(state,Color.TRANSPARENT)
+-	var hero := Style.label(self,data.hero,Rect2(HERO_X,0,234,HEIGHT),26,Style.IVORY,true)
++	var nickname: String = data.get("bag",{}).get("name","")
++	var hero := Style.label(self,nickname if nickname else data.hero,Rect2(HERO_X,0,234,HEIGHT if not nickname else 53),26,Style.IVORY,true)
+ 	hero.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
++	hero.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
++	if nickname:
++		Style.label(self,data.hero,Rect2(HERO_X,46,234,25),15,Style.SILVER).horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+ 	Style.label(self,str(data.level),Rect2(LEVEL_X-48,0,96,HEIGHT),24,Style.GOLD)
+ 	var location := Style.label(self,Court.NAMES[data.map_id],Rect2(MAP_X,0,275,HEIGHT),21,Style.SILVER)
+ 	location.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+diff --git b/scripts/Stash.gd b/scripts/Stash.gd
+new file mode 100644
+index 0000000..0dfb4df
+--- /dev/null
++++ b/scripts/Stash.gd
+@@ -0,0 +1,138 @@
++extends RefCounted
++
++const Inventory = preload("res://scripts/Inventory.gd")
++const Flask = preload("res://scripts/Flask.gd")
++const CAPACITY := 50
++const POTIONS := ["health","mana","rage"]
++
++# All changes live here until both halves of the transfer can be saved together.
++var original: Dictionary
++var staged: Dictionary
++var backpack: Array[String]
++var carried: Array[Flask] = []
++var stored: Array[Flask] = []
++var starting_slots: Array[String]
++var total_gold: int
++
++func _init(panels, data: Dictionary) -> void:
++	original = data
++	staged = data.duplicate(true)
++	starting_slots = panels.player.bag.slots.duplicate()
++	backpack = starting_slots.duplicate()
++	total_gold = panels.player.gold+data.gold
++	for flask in panels.flasks:
++		carried.append(Flask.new(flask.kind,flask.amount,flask.charges,flask.percentage))
++	for i in POTIONS.size():
++		stored.append(Flask.new(i,0.25,data.potions[i]))
++
++static func initial_slots(potions: Array) -> Array[String]:
++	var slots: Array[String] = []
++	slots.resize(CAPACITY)
++	slots.fill("")
++	for i in POTIONS.size():
++		if potions[i]>0:
++			slots[slots.find("")] = POTIONS[i]
++	return slots
++
++static func valid_slots(data: Dictionary) -> bool:
++	if not data.get("slots") is Array or data.slots.size()!=CAPACITY:
++		return false
++	for id in data.slots:
++		if not id is String or (id!="" and not Inventory.GEAR.has(id) and not POTIONS.has(id)):
++			return false
++	for i in POTIONS.size():
++		if data.slots.count(POTIONS[i])!=(1 if data.potions[i]>0 else 0):
++			return false
++	return true
++
++static func same_gear(before: Array, after: Array) -> bool:
++	for id in Inventory.GEAR:
++		if before.count(id)!=after.count(id):
++			return false
++	return true
++
++func changed() -> bool:
++	return staged!=original or backpack!=starting_slots
++
++func gold(in_stash: bool) -> int:
++	return staged.gold if in_stash else total_gold-staged.gold
++
++func transfer_gold(from_stash: bool, all: bool) -> void:
++	var amount := gold(from_stash)
++	staged.gold += (amount if all else mini(1,amount))*(-1 if from_stash else 1)
++
++func slots(in_stash: bool) -> Array:
++	return staged.slots if in_stash else backpack
++
++func stack(in_stash: bool, index: int) -> Flask:
++	var id: String = slots(in_stash)[index]
++	var pos := POTIONS.find(id) if in_stash else Inventory.FLASKS.find(id)
++	if pos<0:
++		return null
++	return stored[pos] if in_stash else carried[pos]
++
++func _potion_slot(from_stash: bool, kind: int) -> int:
++	if not from_stash:
++		return staged.slots.find(POTIONS[kind])
++	for i in carried.size():
++		if carried[i].kind==kind:
++			return backpack.find(Inventory.FLASKS[i])
++	return -1
++
++func can_drop(from_stash: bool, source: int, to_stash: bool, target: int) -> bool:
++	var id: String = slots(from_stash)[source]
++	if id=="":
++		return false
++	if from_stash==to_stash:
++		return source!=target
++	var other: String = slots(to_stash)[target]
++	var flask := stack(from_stash,source)
++	if not flask:
++		return other=="" or Inventory.GEAR.has(other)
++	var existing := _potion_slot(from_stash,flask.kind)
++	if from_stash and existing<0:
++		return false
++	return flask.charges>0 and (other=="" or target==existing)
++
++# A click chooses a free cell or an existing stack. Dragging specifies a cell.
++func transfer(from_stash: bool, source: int, all: bool) -> String:
++	var flask := stack(from_stash,source)
++	var target := -1
++	if flask:
++		if flask.charges==0:
++			return "This potion stack is empty."
++		target = _potion_slot(from_stash,flask.kind)
++		if from_stash and target<0:
++			return "This character cannot use "+flask.title()+"s."
++	if target<0:
++		target = slots(not from_stash).find("")
++	if target<0:
++		return "Your backpack is full." if from_stash else "The shared stash is full."
++	move(from_stash,source,not from_stash,target,all)
++	return ""
++
++func move(from_stash: bool, source: int, to_stash: bool, target: int, all := true) -> void:
++	if not can_drop(from_stash,source,to_stash,target):
++		return
++	var a := slots(from_stash)
++	var b := slots(to_stash)
++	var flask := stack(from_stash,source)
++	if from_stash==to_stash or not flask:
++		var id: String = a[source]
++		a[source] = b[target]
++		b[target] = id
++		return
++	# Each character has two hotbar flasks, even when a stack is depleted.
++	# Stash potions use their actual type so Warriors never inherit mana as Rage.
++	var pos := _potion_slot(from_stash,flask.kind)
++	if pos>=0 and target!=pos:
++		b[pos] = ""
++	var hotkey := 0 if flask.kind==Flask.Kind.HEALTH else 1
++	var amount := flask.charges if all else 1
++	var change := -amount if from_stash else amount
++	carried[hotkey].charges -= change
++	stored[flask.kind].charges += change
++	staged.potions[flask.kind] = stored[flask.kind].charges
++	b[target] = Inventory.FLASKS[hotkey] if from_stash else POTIONS[flask.kind]
++	if from_stash and flask.charges==0:
++		a[source] = ""
+diff --git b/scripts/StashPanel.gd b/scripts/StashPanel.gd
+new file mode 100644
+index 0000000..31837eb
+--- /dev/null
++++ b/scripts/StashPanel.gd
+@@ -0,0 +1,134 @@
++extends ColorRect
++
++const Style = preload("res://scripts/MenuStyle.gd")
++const Save = preload("res://scripts/RunSave.gd")
++const Stash = preload("res://scripts/Stash.gd")
++const Slot = preload("res://scripts/StashSlot.gd")
++const Inventory = preload("res://scripts/Inventory.gd")
++const LEFT := 30
++const RIGHT := 485
++const BAG_WIDTH := 408
++const STASH_WIDTH := 703
++
++var panels
++var close: Callable
++var session: Stash
++var frame: Panel
++var bag_slots: Array[Slot] = []
++var chest_slots: Array[Slot] = []
++var bag_count: Label
++var chest_count: Label
++var bag_gold: Label
++var chest_gold: Label
++var deposit: Button
++var withdraw: Button
++var status: Label
++var save_button: Button
++
++func open(owner_panels, on_close: Callable) -> void:
++	panels = owner_panels
++	close = on_close
++	name = "StashPanel"
++	size = Vector2(1280,720)
++	color = Color("030910bc")
++	frame = Panel.new()
++	frame.add_theme_stylebox_override("panel",Style.box(Color("0b141dfc"),Color("aa905e"),10))
++	Style.place(self,frame,Rect2(32,52,1216,616))
++	frame.draw.connect(_lines)
++	var hero: String = panels.ui.chosen_class
++	var nickname: String = panels.player.bag.character_name
++	var identity := nickname+"   ·   "+hero if nickname else hero
++	bag_count = _heading(LEFT,BAG_WIDTH,"Backpack",identity)
++	chest_count = _heading(RIGHT,STASH_WIDTH,"Shared Stash","Available to all characters")
++	Style.button(frame,"Esc   ·   Cancel",Rect2(791,544,181,46),close).add_theme_font_size_override("font_size",17)
++	save_button = Style.button(frame,"Save & Close",Rect2(988,544,200,46),_save,true)
++	save_button.disabled = true
++	status = Style.label(frame,"",Rect2(LEFT,565,743,29),15,Style.SILVER)
++	status.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
++	var original := Save.read_stash()
++	if original.is_empty():
++		_message("The stash could not be read. Your belongings are unchanged.",true)
++		return
++	session = Stash.new(panels,original)
++	_grid(false,LEFT,5,Vector2(76,82),bag_slots)
++	_grid(true,RIGHT,10,Vector2(64,64),chest_slots)
++	bag_gold = Style.label(frame,"",Rect2(LEFT,457,226,46),22,Style.GOLD,true)
++	bag_gold.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
++	deposit = Style.button(frame,"Deposit gold  →",Rect2(260,459,178,42),_gold.bind(false))
++	withdraw = Style.button(frame,"←  Withdraw gold",Rect2(RIGHT,459,187,42),_gold.bind(true))
++	for button in [deposit,withdraw]:
++		button.add_theme_font_size_override("font_size",17)
++	chest_gold = Style.label(frame,"",Rect2(RIGHT+205,457,STASH_WIDTH-205,46),22,Style.GOLD,true)
++	chest_gold.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
++	var help := Style.label(frame,"Click to transfer one   ·   Shift-click for all   ·   Drag to place a stack",Rect2(LEFT,535,743,30),16,Style.IVORY)
++	help.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
++	_refresh()
++
++func _heading(x: int, width: int, title: String, subtitle: String) -> Label:
++	var heading := Style.label(frame,title,Rect2(x,10,width-100,47),32,Style.IVORY,true)
++	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
++	var sub := Style.label(frame,subtitle,Rect2(x,53,width-5,25),15,Style.SILVER)
++	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
++	sub.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
++	var count := Style.label(frame,"",Rect2(x+width-94,17,94,34),17,Style.GOLD)
++	count.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
++	return count
++
++func _lines() -> void:
++	frame.draw_line(Vector2(461,29),Vector2(461,504),Color("675c45"),1)
++	frame.draw_line(Vector2(LEFT,520),Vector2(1188,520),Color("675c45"),1)
++
++func _grid(stored: bool, x: int, columns: int, cell: Vector2, cells: Array[Slot]) -> void:
++	var capacity := Stash.CAPACITY if stored else Inventory.CAPACITY
++	for i in capacity:
++		var slot := Slot.new()
++		slot.session = session
++		slot.in_stash = stored
++		slot.index = i
++		slot.name = ("Stash" if stored else "Bag")+"Slot%d" % (i+1)
++		slot.pressed.connect(_click.bind(slot))
++		slot.moved.connect(_move)
++		var origin := Vector2(x,91)+Vector2(i%columns,floori(float(i)/columns))*(cell+Vector2(7,7))
++		Style.place(frame,slot,Rect2(origin,cell))
++		cells.append(slot)
++
++func _refresh() -> void:
++	for slot in bag_slots:
++		slot.refresh()
++	for slot in chest_slots:
++		slot.refresh()
++	bag_count.text = "%d / %d" % [bag_slots.size()-session.backpack.count(""),bag_slots.size()]
++	chest_count.text = "%d / %d" % [chest_slots.size()-session.staged.slots.count(""),chest_slots.size()]
++	bag_gold.text = "Gold   %d" % session.gold(false)
++	chest_gold.text = "Gold   %d" % session.gold(true)
++	deposit.disabled = session.gold(false)==0
++	withdraw.disabled = session.gold(true)==0
++	save_button.disabled = not session.changed()
++	_message("Saving updates this character and the shared stash." if save_button.disabled else "Unsaved changes. Esc cancels all transfers.")
++
++func _message(message: String, warning := false) -> void:
++	status.text = message
++	status.add_theme_color_override("font_color",Color("ffaa96") if warning else Style.SILVER)
++
++func _gold(from_stash: bool) -> void:
++	session.transfer_gold(from_stash,Input.is_key_pressed(KEY_SHIFT))
++	_refresh()
++
++func _click(slot: Slot) -> void:
++	if slot.item=="":
++		return
++	var error := session.transfer(slot.in_stash,slot.index,Input.is_key_pressed(KEY_SHIFT))
++	if error:
++		_message(error,true)
++	else:
++		_refresh()
++
++func _move(source: Slot, target: Slot) -> void:
++	session.move(source.in_stash,source.index,target.in_stash,target.index)
++	_refresh()
++
++func _save() -> void:
++	if Save.save_transfer(panels.ui,session.original,session.staged,session.backpack)==OK:
++		close.call()
++	else:
++		_message("Could not save. Reopen the stash and try again.",true)
+diff --git b/scripts/StashSlot.gd b/scripts/StashSlot.gd
+new file mode 100644
+index 0000000..9ba1e1a
+--- /dev/null
++++ b/scripts/StashSlot.gd
+@@ -0,0 +1,18 @@
++extends "res://scripts/InventorySlot.gd"
++
++const Stash = preload("res://scripts/Stash.gd")
++var session: Stash
++var in_stash: bool
++
++func refresh() -> void:
++	var id: String = session.slots(in_stash)[index]
++	var flask := session.stack(in_stash,index)
++	display_item(id,flask)
++	tooltip_text = text
++	if in_stash and flask and flask.kind!=Flask.Kind.HEALTH and flask.kind!=session.carried[1].kind:
++		tooltip_text += "\nThis character cannot use this potion."
++		glyph.modulate = Color("84919e")
++
++func _can_drop_data(_at: Vector2, data: Variant) -> bool:
++	return data is Button and data.get_script()==get_script() and data.session==session \
++		and session.can_drop(data.in_stash,data.index,in_stash,index)
+diff --git b/scripts/Village.gd b/scripts/Village.gd
+new file mode 100644
+index 0000000..177e5a6
+--- /dev/null
++++ b/scripts/Village.gd
+@@ -0,0 +1,134 @@
++extends "res://scripts/Fields.gd"
++
++const VillageMesh = preload("res://scripts/VillageMesh.gd")
++const EDGE := 17
++const NORTH := 19
++const PLAZA := Vector3(0,0,-1.8)
++const MARKET := Vector3(5.85,0,1.9)
++const STASH := Vector3(-3.72,0,0.2)
++const TARGETS := {
++	"Market": AABB(MARKET-Vector3(1.8,0,1.1),Vector3(3.6,2.7,2.2)),
++	"Stash": AABB(STASH-Vector3(0.94,0,0.57),Vector3(1.88,1.36,1.14))
++}
++
++static func in_reach(target: AABB, at: Vector3) -> bool:
++	var nearest := at.clamp(target.position,target.end)
++	return at.distance_squared_to(nearest) <= 2.25*2.25
++
++func build(area: Node3D) -> void:
++	court = area
++	rng = court.rng
++	court.spawn_points.append(Vector3(0,0,1.5))
++	court.exit_position = Vector3(0,0,-5.5)
++	_sunlight()
++	# Reveal the player behind buildings without erasing nearby shop fittings.
++	court.surface.set_shader_parameter("cutaway_scale",0.46)
++	var sun := court.get_parent().get_node("Moon") as DirectionalLight3D
++	sun.rotation_degrees = Vector3(-35,-32,0)
++	sun.light_color = Color("ffddb1")
++	var village := VillageMesh.new(rng)
++	_square(village)
++	_buildings(village)
++	_gateway(village)
++	village.finish(court, court.surface)
++	_gardens()
++
++func _square(mesh: VillageMesh) -> void:
++	var south: int = -court.START_DEPTH
++	court._solid(court.walls, Vector3(0,-0.5,(south-NORTH)*0.5), Vector3(EDGE*2+2,1,south+NORTH+2))
++	for depth in range(court.START_DEPTH, NORTH+1):
++		court.map_banks.append(Vector2(-EDGE, EDGE))
++	for x in [-EDGE,EDGE]:
++		_rail(mesh, Vector3(x,0,south), Vector3(x,0,-NORTH))
++	for z in [-NORTH,south]:
++		_rail(mesh, Vector3(-EDGE,0,z), Vector3(EDGE,0,z))
++	# Lawn continues beyond the fence. Leave the paving flush with the collision floor.
++	var a := Vector3(-54,-0.025,32)
++	var b := Vector3(54,-0.025,32)
++	var c := Vector3(54,-0.025,-64)
++	var d := Vector3(-54,-0.025,-64)
++	var lawn := Vector3.ONE*4
++	mesh.ground(a,d,c,Color.WHITE,Color.WHITE,Color.WHITE,lawn)
++	mesh.ground(a,c,b,Color.WHITE,Color.WHITE,Color.WHITE,lawn)
++	for row in range(-23,20):
++		for col in range(-18,19):
++			var p := Vector3((col+0.5*(row&1))*0.72,0.012,row*0.5)
++			if not is_paved(p):
++				continue
++			var edge := absf(p.x) > 1.6 and p.distance_to(PLAZA) > 4.0
++			var stone := Color("a28766" if edge else "b8ab94").srgb_to_linear()
++			stone *= rng.randf_range(0.72,1.13)
++			mesh.panel(p,Vector3.BACK*0.24,Vector3.RIGHT*0.35,stone)
++
++static func is_paved(p: Vector3) -> bool:
++	return p.distance_squared_to(PLAZA) < 4.55*4.55 or absf(p.x) < 2.0 or (absf(p.z+1.5) < 1.1 and absf(p.x) < 9.0)
++
++func _obstacle(p: Vector3, size: Vector3) -> void:
++	court._solid(court.walls,p+UP*size.y*0.5,size)
++	var footprint := Vector2(size.x,size.z)
++	court.map_pillars.append(Rect2(Vector2(p.x,p.z)-footprint*0.5, footprint))
++
++func _buildings(mesh: VillageMesh) -> void:
++	var sites := [Vector3(-7.3,0,-5.7),Vector3(7.5,0,-6.45),Vector3(-10,0,-14),
++		Vector3(0,0,-14.5),Vector3(10,0,-14),Vector3(-12,0,4.2),Vector3(12,0,4.2)]
++	var roofs := ["9a4025","345464","6b493c","3d665b"]
++	for i in sites.size():
++		var p: Vector3 = sites[i]
++		var roof := Color(roofs[i%roofs.size()]).srgb_to_linear()
++		mesh.cottage(p,roof,mesh.LIME*rng.randf_range(0.75,1.0))
++		_obstacle(p,Vector3(5.1,4.6,4.56))
++		court._lamp(p+Vector3(-0.83,1.85,2.88),Color("ffb55e"),2.6,3.6)
++	mesh.crate(Vector3(-3.92,0,-3.36))
++	_obstacle(Vector3(-3.92,0,-3.36), Vector3(0.9,0.93,0.9))
++	var well := Vector3(-6.3,0,2.05)
++	mesh.well(well)
++	_obstacle(well,Vector3(2.1,2.7,2.1))
++	mesh.chest(STASH)
++	_obstacle(STASH,TARGETS.Stash.size)
++	mesh.stall(MARKET)
++	mesh.crate(MARKET+Vector3(2.13,0,0.47))
++	_obstacle(MARKET+Vector3(2.13,0,0.47), Vector3(0.9,0.93,0.9))
++	_obstacle(MARKET,Vector3(3.4,2.5,1.65))
++
++func _gateway(mesh: VillageMesh) -> void:
++	var arch: Vector3 = court.exit_position+Vector3.FORWARD*0.63
++	mesh.arch(arch, Color("82776a").srgb_to_linear())
++	for side in [-1,1]:
++		_obstacle(arch+Vector3(side*3.2,0,0),Vector3(1.4,4,1.5))
++		var post := Vector3(side*2.94,0,-2.36)
++		mesh.beam(post,post+UP*1.95,0.135,0.105,mesh.DARK)
++		mesh.lantern(post+UP*2)
++		_obstacle(post,Vector3(0.35,2.5,0.35))
++		court.lanterns.append(court._lamp(post+UP*2.18,Color("ffb565"),4.5,4.8))
++
++func _gardens() -> void:
++	_templates()
++	var trees: Array[Vector3] = []
++	for side in [-1,1]:
++		# Keep the approach to the market visible under the tree canopy.
++		var south_tree := Vector3(11.6,0,7.6) if side==1 else Vector3(8.7,0,6.6)
++		for p in [Vector3(13.5,0,-6),Vector3(5.5,0,-11),south_tree,Vector3(9.8,0,-0.65)]:
++			p.x *= side
++			trees.append(p)
++			_obstacle(p,Vector3(0.85,3,0.85))
++		for z in range(-27,18,4):
++			trees.append(Vector3(side*rng.randf_range(20,23),0,z))
++	for x in range(-17,18,4):
++		trees.append(Vector3(x,0,rng.randf_range(-26,-21)))
++	for i in oaks.size():
++		var sites: Array[Vector3] = []
++		for j in range(i,trees.size(),oaks.size()):
++			sites.append(trees[j])
++		_batch(oaks[i],sites,0.82,1.21)
++	var tufts: Array[Vector3] = []
++	var blooms: Array[Vector3] = []
++	for i in 3400:
++		var p := Vector3(rng.randf_range(-22,22),0,rng.randf_range(-24,14))
++		if is_paved(p):
++			continue
++		if rng.randf() < 0.14:
++			blooms.append(p)
++		else:
++			tufts.append(p)
++	_batch(grass,tufts,0.55,1.12)
++	_batch(flowers,blooms,0.75,1.14,BLOOMS)
+diff --git b/scripts/VillageMesh.gd b/scripts/VillageMesh.gd
+new file mode 100644
+index 0000000..c6e4cd0
+--- /dev/null
++++ b/scripts/VillageMesh.gd
+@@ -0,0 +1,142 @@
++extends "res://scripts/FieldMesh.gd"
++
++# Buildings and their fittings share the field material and camera cutaway.
++const DARK := Color(0.085, 0.036, 0.024)
++const LIME := Color(0.82, 0.61, 0.38)
++const STONE := Color(0.34, 0.31, 0.28)
++const GLASS := Color(1.0, 0.47, 0.095)
++
++func panel(center: Vector3, u: Vector3, v: Vector3, color: Color, glow := 0.0) -> void:
++	var mask := Vector2(3, glow) if glow > 0 else TIMBER
++	tri(center-u-v, center-u+v, center+u+v, color, mask)
++	tri(center+u+v, center+u-v, center-u-v, color, mask)
++
++func box(center: Vector3, size: Vector3, color: Color, rotation := Basis.IDENTITY) -> void:
++	var x := rotation.x * size.x * 0.5
++	var y := rotation.y * size.y * 0.5
++	var z := rotation.z * size.z * 0.5
++	panel(center+x, y, z, color)
++	panel(center-x, z, y, color)
++	panel(center+y, z, x, color)
++	panel(center-y, x, z, color)
++	panel(center+z, x, y, color)
++	panel(center-z, y, x, color)
++
++func cottage(p: Vector3, roof: Color, plaster: Color) -> void:
++	box(p+UP*1.52, Vector3(5,3.04,4.4), plaster)
++	box(p+UP*0.23, Vector3(5.18,0.46,4.54), STONE)
++	for side in [-1, 1]:
++		var face := p+Vector3(0,0,2.21*side)
++		tri(face+Vector3(-2.5*side,3,0), face+UP*4.9, face+Vector3(2.5*side,3,0), plaster, TIMBER)
++		for x in [-2.4,-0.75,0.75,2.4]:
++			box(face+Vector3(x,1.56,0), Vector3(0.16,3.1,0.16), DARK)
++		box(face+UP*2.99, Vector3(5.18,0.21,0.2), DARK)
++		box(face+UP*3.94, Vector3(0.16,1.85,0.16), DARK)
++		for direction in [-1,1]:
++			var foot := face+Vector3(direction*1.52,3.04,side*0.04)
++			beam(foot,face+Vector3(0,4.27,side*0.04),0.105,0.105,DARK,4)
++		var flank := p+Vector3(side*2.51,0,0)
++		box(flank+UP*1.6, Vector3(0.14,3.12,0.15), DARK)
++		box(flank+UP*2.94, Vector3(0.17,0.19,4.5), DARK)
++		for z in [-1.12,1.12]:
++			_window(flank+Vector3(0,1.68,z), Basis(UP,side*PI/2))
++		_window(p+Vector3(side*1.57,1.68,2.22), Basis.IDENTITY)
++		# Overlapping tile courses, ridge, carved eaves and contrasting verge boards.
++		var slope := Basis(Vector3.BACK, -side*atan(0.76))
++		var ridge := p+UP*4.96
++		for row in 9:
++			var at: Vector3 = ridge+slope.x*side*(0.2+row*0.41)
++			box(at, Vector3(0.46,0.17,5.25), roof*rng.randf_range(0.81,1.14), slope)
++			for edge in [-1,1]:
++				box(at+Vector3(0,0,edge*2.64), Vector3(0.43,0.22,0.12), DARK, slope)
++	box(p+UP*5.06, Vector3(0.25,0.23,5.52), DARK)
++	var chimney := p+Vector3(1.46,4.12,-0.93)
++	box(chimney, Vector3(0.64,2.44,0.66), STONE)
++	box(chimney+UP*1.22, Vector3(0.82,0.23,0.83), DARK)
++	var door := p+Vector3(0,1.15,2.29)
++	box(door, Vector3(1.27,2.3,0.18), DARK)
++	for i in 5:
++		box(door+Vector3((i-2)*0.216,0,0.11), Vector3(0.2,2.02,0.07), WOOD*rng.randf_range(0.7,1.05))
++	for y in [-0.65,0.65]:
++		box(door+UP*y+Vector3.BACK*0.16, Vector3(1.12,0.095,0.065), DARK)
++	box(door+Vector3(0.38,0,0.18), Vector3(0.14,0.14,0.12), Color("e4ac45").srgb_to_linear())
++	box(door+Vector3(0,-1.05,0.33), Vector3(1.72,0.2,0.69), STONE)
++	box(door+Vector3(0,1.31,0.32), Vector3(1.96,0.16,1.15), roof, Basis(Vector3.RIGHT,0.23))
++	lantern(door+Vector3(-0.83,0.46,0.32))
++
++func _window(p: Vector3, basis: Basis) -> void:
++	box(p, Vector3(1.1,1.31,0.12), DARK, basis)
++	panel(p+basis.z*0.075, basis.x*0.45, UP*0.54, GLASS, 1.65)
++	box(p+basis.z*0.097, Vector3(0.064,1.15,0.07), DARK, basis)
++	box(p+basis.z*0.097, Vector3(0.91,0.07,0.07), DARK, basis)
++	box(p+basis.z*0.1-UP*0.65, Vector3(1.27,0.12,0.34), WOOD, basis)
++	var planter := p+basis.z*0.16-UP*0.62
++	box(planter,Vector3(1.16,0.2,0.34),BARK,basis)
++	for i in 5:
++		var sprig := planter+basis.x*((i-2)*0.21)+UP*0.14
++		crown(sprig,Vector3(0.17,0.14,0.15),Color("52752c").srgb_to_linear())
++		formation(sprig+UP*0.09,Vector3(0.08,0.13,0.08),Color("ef6339" if i%2 else "ffd56a").srgb_to_linear())
++
++func crate(p: Vector3) -> void:
++	box(p+UP*0.45,Vector3(0.88,0.9,0.88),WOOD)
++	for side in [-1,1]:
++		var edge := p+Vector3(0.41*side,0.45,0)
++		box(edge+Vector3.BACK*0.45,Vector3(0.09,0.84,0.08),BARK)
++		box(edge+UP*0.46,Vector3(0.08,0.07,0.89),BARK)
++		box(p+UP*0.45+Vector3(0,0.41*side,0.45),Vector3(0.9,0.09,0.08),BARK)
++	box(p+Vector3(0,0.45,0.46),Vector3(1.06,0.1,0.06),BARK,Basis(Vector3.BACK,PI/4))
++
++func chest(p: Vector3) -> void:
++	var brass := Color("e6ad50").srgb_to_linear()
++	var oak := Color("853b24").srgb_to_linear()
++	box(p+UP*0.43,Vector3(1.82,0.77,1.04),DARK)
++	for i in 3:
++		box(p+UP*(0.23+i*0.214),Vector3(1.83,0.2,1.06),oak*(0.84+i*0.13))
++	for y in [0.12,0.8]:
++		box(p+UP*y,Vector3(1.88,0.1,1.13),brass)
++	for side in [-1,1]:
++		box(p+Vector3(side*0.69,0.46,0),Vector3(0.145,0.72,1.11),brass)
++		for y in [0.24,0.67]:
++			box(p+Vector3(side*0.69,y,0.565),Vector3.ONE*0.067,DARK)
++	# Barrel lid with two brass bands following the curve.
++	var axis := p+UP*0.84
++	for i in 8:
++		var turn := Basis(Vector3.RIGHT,(i-3.5)*PI/8)
++		box(axis+turn.y*0.25,Vector3(1.82,0.49,0.203),oak*(1.0 if i%2 else 0.79),turn)
++		for side in [-1,1]:
++			box(axis+turn.y*0.51+Vector3.RIGHT*side*0.69,Vector3(0.15,0.065,0.22),brass,turn)
++	var lock := p+Vector3(0,0.77,0.58)
++	box(lock,Vector3(0.36,0.4,0.1),brass)
++	box(lock+Vector3.BACK*0.06,Vector3(0.21,0.21,0.04),DARK,Basis(Vector3.BACK,PI/4))
++	panel(lock+Vector3.BACK*0.084,Vector3(0.065,0.065,0),Vector3(-0.065,0.065,0),Color("36ffc8"),1.8)
++
++func well(p: Vector3) -> void:
++	for row in 3:
++		for i in 12:
++			var basis := Basis(UP, (i+0.5*row)*TAU/12)
++			var radius := 0.89 if row == 2 else 0.85
++			box(p+basis.z*radius+UP*(0.145+row*0.29), Vector3(0.45,0.28,0.33), STONE*rng.randf_range(0.7,1.25), basis)
++	panel(p+UP*0.51, Vector3.BACK*0.72, Vector3.RIGHT*0.72, Color("369597").srgb_to_linear(), 0.5)
++	for side in [-1,1]:
++		box(p+Vector3(side*0.88,1.56,0), Vector3(0.17,2.12,0.18), DARK)
++		box(p+Vector3(0,2.48,side*0.52), Vector3(2.6,0.16,1.26), BARK, Basis(Vector3.RIGHT,side*0.49))
++	beam(p+Vector3(-1.16,1.8,0),p+Vector3(1.16,1.8,0),0.14,0.14,WOOD)
++	beam(p+UP*1.8, p+UP*0.53, 0.025,0.025,LIME)
++
++func stall(p: Vector3) -> void:
++	for side in [-1,1]:
++		for z in [-0.63,0.63]:
++			box(p+Vector3(side*1.51,1.15,z), Vector3(0.12,2.35,0.12), BARK)
++	box(p+UP*0.44, Vector3(3.21,0.86,1.5), BARK)
++	box(p+UP*0.9, Vector3(3.48,0.14,1.7), WOOD)
++	for i in 9:
++		var tint := LIME if i%2 else Color("ad3b29").srgb_to_linear()
++		var at := p+Vector3((i-4)*0.4,2.45,0)
++		box(at, Vector3(0.4,0.09,2.18), tint, Basis(Vector3.RIGHT,0.18))
++		box(at+Vector3(0,-0.31,1.05), Vector3(0.39,0.29,0.065), tint)
++	for i in 3:
++		var crate := p+Vector3(i-1,1,0.34)
++		box(crate, Vector3(0.96,0.22,0.68), WOOD*1.2)
++		for j in 10:
++			var fruit := crate+Vector3(rng.randf_range(-0.34,0.34),0.12,rng.randf_range(-0.23,0.23))
++			formation(fruit,Vector3(0.12,0.17,0.12),Color(["bf2917","9cac32","ed9521"][i]).srgb_to_linear())
+diff --git b/scripts/VillageTrade.gd b/scripts/VillageTrade.gd
+new file mode 100644
+index 0000000..efe75e3
+--- /dev/null
++++ b/scripts/VillageTrade.gd
+@@ -0,0 +1,84 @@
++extends Control
++
++const Village = preload("res://scripts/Village.gd")
++const Style = preload("res://scripts/MenuStyle.gd")
++const StashPanel = preload("res://scripts/StashPanel.gd")
++
++@onready var panels = get_parent()
++@onready var player = panels.player
++var hints := {}
++var dialog: ColorRect
++
++func _ready() -> void:
++	name = "VillageTrade"
++	mouse_filter = Control.MOUSE_FILTER_IGNORE
++	for site in Village.TARGETS:
++		var hint := Style.label(self,"",Rect2(0,0,158,32),15,Style.GOLD)
++		hint.add_theme_stylebox_override("normal",Style.box(Style.INK,Color("947c50")))
++		hint.hide()
++		hints[site] = hint
++
++func _process(_dt: float) -> void:
++	var camera := get_viewport().get_camera_3d()
++	var pointer := get_viewport().get_mouse_position()
++	for site in hints:
++		var hint: Label = hints[site]
++		var bounds: AABB = Village.TARGETS[site]
++		var top := bounds.get_center()+Vector3.UP*bounds.size.y*0.5
++		if get_tree().paused or panels.arena.won or camera.is_position_behind(top):
++			hint.hide()
++			continue
++		var near := Village.in_reach(bounds,player.position)
++		hint.visible = near or _points_at(bounds,pointer)
++		if hint.visible:
++			hint.position = camera.unproject_position(top)-Vector2(79,44)
++			hint.text = "Open shop" if site=="Market" else "Shared stash"
++			if not near:
++				hint.text = "Move closer"
++
++func _points_at(bounds: AABB, pointer: Vector2) -> bool:
++	var camera := get_viewport().get_camera_3d()
++	return bounds.intersects_ray(camera.project_ray_origin(pointer),camera.project_ray_normal(pointer)) != null
++
++func interact(pointer: Vector2) -> bool:
++	for site in hints:
++		var bounds: AABB = Village.TARGETS[site]
++		var hint: Label = hints[site]
++		if not _points_at(bounds,pointer) and not (hint.visible and hint.get_global_rect().has_point(pointer)):
++			continue
++		# Clicking a distant stall should never fire the player's primary ability.
++		if Village.in_reach(bounds,player.position):
++			if site=="Market":
++				_open_market()
++			else:
++				_open_stash()
++		return true
++	return false
++
++func _frame(title: String, size: Vector2) -> Panel:
++	get_tree().paused = true
++	dialog = ColorRect.new()
++	add_child(dialog)
++	return Style.inventory_frame(dialog,title,size)
++
++func close() -> void:
++	dialog.hide()
++	dialog.queue_free()
++	dialog = null
++	get_tree().paused = false
++
++func _open_market() -> void:
++	var frame := _frame("Village Market",Vector2(490,360))
++	Style.label(frame,"Gold   %d" % player.gold,Rect2(0,96,490,40),23,Style.GOLD,true)
++	var stock := Panel.new()
++	stock.add_theme_stylebox_override("panel",Style.box(Color("101e29"),Color("364652")))
++	Style.place(frame,stock,Rect2(36,157,418,94))
++	Style.label(stock,"No goods for sale",Rect2(0,0,418,94),21,Style.SILVER,true)
++	Style.button(frame,"Esc   ·   Close",Rect2(155,284,180,44),close).add_theme_font_size_override("font_size",17)
++
++func _open_stash() -> void:
++	get_tree().paused = true
++	var stash := StashPanel.new()
++	dialog = stash
++	add_child(stash)
++	stash.open(panels,close)
+diff --git b/scripts/WolfModel.gd b/scripts/WolfModel.gd
+new file mode 100644
+index 0000000..30fa7bd
+--- /dev/null
++++ b/scripts/WolfModel.gd
+@@ -0,0 +1,65 @@
++extends RefCounted
++
++const MODEL = preload("res://assets/models/wolf-game.glb")
++static var _coat: ArrayMesh
++static var _skin: Skin
++
++static func instantiate() -> Node3D:
++	var wolf := MODEL.instantiate() as Node3D
++	var fur := wolf.find_children("*","MeshInstance3D",true,false)[0] as MeshInstance3D
++	if not _coat:
++		_skin = fur.skin.duplicate()
++		_coat = _rebind(fur.mesh,_skin)
++	fur.mesh = _coat
++	fur.skin = _skin
++	return wolf
++
++static func _rebind(source: ArrayMesh, skin: Skin) -> ArrayMesh:
++	# This model is rigidly skinned. Some back tufts and the four knee caps
++	# were exported with the entire weight on a paw, so they swung with it.
++	var binds := {}
++	for index in skin.get_bind_count():
++		binds[skin.get_bind_name(index)] = index
++	# Lift the tail at its root so the tip clears the floor at full swing.
++	var lift := Transform3D(Basis(Vector3.RIGHT,deg_to_rad(-16)),Vector3.ZERO)
++	skin.set_bind_pose(binds.Brush,lift*skin.get_bind_pose(binds.Brush))
++	var shins := {}
++	for leg in ["Fore-1","Fore1","Hind-1","Hind1"]:
++		shins[binds[leg+"Paw"]] = binds[leg+"Shin"]
++	var arrays := source.surface_get_arrays(0)
++	var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
++	var bones: PackedInt32Array = arrays[Mesh.ARRAY_BONES]
++	for i in vertices.size():
++		var paw := bones[i*4]
++		if not shins.has(paw):
++			continue
++		# Measure in the bind pose, before the character's scale and animation.
++		# The foot ends 0.05 above the ankle. The joint cap surrounds the shin pivot.
++		if (skin.get_bind_pose(paw)*vertices[i]).y < 0.10:
++			continue
++		var shin: int = shins[paw]
++		var knee := skin.get_bind_pose(shin)*vertices[i]
++		bones[i*4] = shin if knee.length()<0.10 else binds.Body
++	arrays[Mesh.ARRAY_BONES] = bones
++	var corrected := ArrayMesh.new()
++	corrected.add_surface_from_arrays(source.surface_get_primitive_type(0),arrays,[],_lods(source))
++	corrected.surface_set_material(0,source.surface_get_material(0))
++	corrected.surface_set_name(0,source.surface_get_name(0))
++	return corrected
++
++static func _lods(source: ArrayMesh) -> Dictionary:
++	# Reuse the imported index buffers at every camera distance.
++	var surface := RenderingServer.mesh_get_surface(source.get_rid(),0)
++	var stride := RenderingServer.mesh_surface_get_format_index_stride(surface.format,surface.vertex_count)
++	var lods := {}
++	for level in surface.get("lods",[]):
++		var bytes: PackedByteArray = level.index_data
++		var indices := PackedInt32Array()
++		if stride==2:
++			indices.resize(bytes.size()/2)
++			for i in indices.size():
++				indices[i] = bytes.decode_u16(i*2)
++		else:
++			indices = bytes.to_int32_array()
++		lods[level.edge_length] = indices
++	return lods
+diff --git a/scripts/WorldMap.gd b/scripts/WorldMap.gd
+index 1cac281..6606499 100644
+--- a/scripts/WorldMap.gd
++++ b/scripts/WorldMap.gd
+@@ -49,7 +49,10 @@ func open(map: Minimap, close: Callable) -> void:
+ 	var title := Style.label(self,court.NAMES[court.map_id],Rect2(45,15,534,64),35,Style.IVORY,true)
+ 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+ 	var fraction := 100.0*known.count(255)/maxi(1,map.terrain.count(255))
+-	Style.label(self,"%.1f%% explored     ·     %d / %d seals" % [fraction,map.arena.cleared,court.SEALS],Rect2(660,25,389,45),18,Style.SILVER)
++	var progress := "%.1f%% explored" % fraction
++	if court.map_id != court.VILLAGE:
++		progress += "     ·     %d / %d seals" % [map.arena.cleared, court.SEALS]
++	Style.label(self,progress,Rect2(660,25,389,45),18,Style.SILVER)
+ 	Style.button(self,"M   Close",Rect2(1072,23,164,47),close)
+ 	Style.label(self,"You",Rect2(65,664,53,33),17,Style.IVORY)
+ 	Style.label(self,"Drag to pan      ·      Scroll to zoom",Rect2(134,664,333,33),16,Style.SILVER)
+diff --git b/scripts/mobs/Archer.gd b/scripts/mobs/Archer.gd
+new file mode 100644
+index 0000000..699d3f5
+--- /dev/null
++++ b/scripts/mobs/Archer.gd
+@@ -0,0 +1,59 @@
++extends "res://scripts/mobs/Enemy.gd"
++
++const MODEL = preload("res://assets/models/archer-game.glb")
++
++func _init(health: int):
++	super(MODEL.instantiate(), "Archer", health)
++	body.scale = Vector3.ONE * 0.9
++	reach = 8.5
++	attack_interval = 2.2
++
++func attack(battle, _goal: Vector3, _victim) -> void:
++	var heading := -body.basis.z.normalized()
++	battle.launch(Arrow.new(body.position + Vector3.UP, heading))
++
++class Arrow extends Node3D:
++	const Parts = preload("res://scripts/Undead.gd")
++	const SPEED := 13.0
++	var heading: Vector3
++	var remaining: float
++
++	func _init(origin: Vector3, direction: Vector3, travel := 10.0):
++		position = origin
++		heading = direction
++		remaining = travel
++		rotation.y = atan2(-heading.x, -heading.z)
++		Parts.rod(self, Vector3.BACK * 0.6, Vector3.ZERO, 0.045, Color("f5ac51"), "shaft", 2.0)
++		Parts.rod(self, Vector3.BACK * 0.1, Vector3.FORWARD * 0.15, 0.16, Color("ffedac"), "point", 3.5)
++		for side in [-1, 1]:
++			Parts.rod(self, Vector3.BACK * 0.42, Vector3(side * 0.08, 0, 0.64), 0.07, Color("bf4026"))
++
++	func advance(battle, dt: float) -> bool:
++		var step := minf(remaining, SPEED * dt)
++		var end := position + heading * step
++		if not battle.can_cross(position, end):
++			return true
++		# Sweep the whole frame so fast shots can hit an intervening summon.
++		var target = null
++		var first := INF
++		if battle.hero.position.y < 0.7:
++			first = _contact(battle.hero.position, end)
++		for ally in battle.allies:
++			var distance := _contact(ally.body.position, end)
++			if distance < first:
++				first = distance
++				target = ally
++		if first < INF:
++			battle.hit_target(target)
++			return true
++		position = end
++		remaining -= step
++		return remaining <= 0
++
++	func _contact(feet: Vector3, end: Vector3) -> float:
++		var center := Vector3(feet.x, position.y, feet.z)
++		var closest := Geometry3D.get_closest_point_to_segment(center, position, end)
++		return position.distance_squared_to(closest) if closest.distance_squared_to(center) <= 0.45 * 0.45 else INF
++
++	func capture() -> Dictionary:
++		return {"kind":"Archer", "at":position, "heading":heading, "remaining":remaining}
+diff --git b/scripts/mobs/Bat.gd b/scripts/mobs/Bat.gd
+new file mode 100644
+index 0000000..8d35f5a
+--- /dev/null
++++ b/scripts/mobs/Bat.gd
+@@ -0,0 +1,65 @@
++extends "res://scripts/mobs/Leaper.gd"
++
++const FUR := Color("352138")
++const BONE := Color("ac7c97")
++const EYES := Color("ff5348")
++
++func _init(health: int):
++	super("Bat", health, 1.85)
++	reach = 5.6
++	run_speed = 5.1
++	attack_interval = 2.5
++	recovery = 0.48
++	Parts.piece(rig, Vector3.ZERO, Vector3(0.52, 0.52, 0.78), FUR)
++	Parts.piece(rig, Vector3(0, 0.1, -0.33), Vector3(0.51, 0.42, 0.38), FUR)
++	for side in [-1, 1]:
++		Parts.rod(rig, Vector3(side * 0.14, 0.22, -0.3), Vector3(side * 0.27, 0.59, -0.2), 0.21, BONE, "point")
++		Parts.piece(rig, Vector3(side * 0.1, 0.15, -0.5), Vector3(0.09, 0.075, 0.05), EYES, "round", 4.0)
++		Parts.rod(rig, Vector3(side * 0.09, 0.02, -0.45), Vector3(side * 0.09, -0.12, -0.46), 0.07, Parts.IVORY, "point")
++		_wing(side)
++		var foot := Vector3(side * 0.13, -0.17, 0.21)
++		Parts.rod(rig, foot, foot + Vector3(0, -0.12, 0.24), 0.08, BONE, "point")
++	Parts.piece(rig, Vector3(0, -0.08, -0.25), Vector3(0.35, 0.34, 0.4), Color("85435d"))
++
++func _wing(side: int) -> void:
++	var wing := Parts.joint(rig, Vector3(side * 0.15, 0, 0))
++	wing.name = "Left" if side < 0 else "Right"
++	var wrist := Vector3(0.56 * side, 0.15, -0.37)
++	Parts.rod(wing, Vector3.ZERO, wrist, 0.095, BONE)
++	var points := [
++		Vector3(1.27 * side, 0, -0.25), Vector3(0.86 * side, -0.07, 0.06),
++		Vector3(0.83 * side, 0, 0.52), Vector3(0.49 * side, -0.07, 0.24),
++		Vector3(0.33 * side, 0, 0.69), Vector3(0, 0, 0.3), Vector3.ZERO,
++	]
++	var web := ImmediateMesh.new()
++	var material := StandardMaterial3D.new()
++	material.cull_mode = BaseMaterial3D.CULL_DISABLED
++	material.albedo_color = Color("96375e")
++	material.roughness = 0.78
++	web.surface_begin(Mesh.PRIMITIVE_TRIANGLES, material)
++	for i in points.size() - 1:
++		if i % 2 == 0:
++			Parts.rod(wing, wrist, points[i], 0.055, FUR)
++		var a: Vector3 = points[i] - wrist
++		var b: Vector3 = points[i + 1] - wrist
++		web.surface_set_normal(a.cross(b).normalized() * -side)
++		web.surface_add_vertex(wrist)
++		web.surface_add_vertex(points[i])
++		web.surface_add_vertex(points[i + 1])
++	web.surface_end()
++	var membrane := MeshInstance3D.new()
++	membrane.mesh = web
++	wing.add_child(membrane)
++
++func animate(motion: Animation, clip: String) -> void:
++	motion.length = 0.33 if clip == "Idle" else 0.42
++	motion.loop_mode = Animation.LOOP_LINEAR
++	track(motion, "Rig/Left:rotation:z", [-0.72, 0.52, -0.72])
++	track(motion, "Rig/Right:rotation:z", [0.72, -0.52, 0.72])
++
++func pose() -> void:
++	var dive := minf(1, age / duration)
++	var climb := maxf(0, (age - duration) / recovery)
++	rig.position.y = lerpf(altitude, 0.68, dive * dive) + sin(PI * dive) * 0.38
++	rig.position.y += (altitude - 0.68) * sin(climb * PI * 0.5)
++	rig.rotation.x = -0.45 * dive if climb == 0 else 0.45 * (1 - climb)
+diff --git b/scripts/mobs/Enemy.gd b/scripts/mobs/Enemy.gd
+new file mode 100644
+index 0000000..7f4858a
+--- /dev/null
++++ b/scripts/mobs/Enemy.gd
+@@ -0,0 +1,76 @@
++extends "res://scripts/mobs/Fighter.gd"
++
++const REVENANT = preload("res://assets/models/revenant-game.glb")
++
++var attack_interval: float
++var run_speed := 6.6
++var notice := 9.5
++var reach := 1.59
++var patrol_radius := 6.5
++
++func place(at: Vector3, rng: RandomNumberGenerator) -> void:
++	body.position = at
++	home = at
++	destination = at
++	anim = body.find_child("AnimationPlayer", true, false)
++	for clip in ["Idle", "Stride"]:
++		anim.get_animation(clip).loop_mode = Animation.LOOP_LINEAR
++	anim.play("Idle")
++	anim.seek(rng.randf() * anim.current_animation_length)
++	delay = 1.6 if seal == 0 else rng.randf_range(0.0, 0.65)
++
++func react_to_hit() -> void:
++	var clip := "Fall" if hp == 0 else "Stagger"
++	if anim.has_animation(clip):
++		anim.play(clip, 0.065)
++	elif hp > 0:
++		anim.play("Guard", 0.065)
++	else:
++		anim.stop()
++		body.create_tween().tween_property(body, "rotation:x", -PI * 0.47, 0.34)
++
++func chase(battle, goal: Vector3, dt: float) -> void:
++	if battle._move(self, goal, dt * run_speed):
++		anim.play("Stride", 0.11, 1.85)
++	else:
++		anim.play("Idle", 0.15)
++
++func strike(battle, goal: Vector3) -> void:
++	var direction: Vector3 = battle.flat(goal - body.position)
++	if direction.length_squared() > 0.001:
++		body.rotation.y = atan2(-direction.x, -direction.z)
++	anim.play("Strike", 0.08)
++	anim.seek(0)
++	delay = attack_interval * battle._attack_interval(self)
++
++# Recheck range and line of sight at impact. Windups can be dodged, and
++# the original target may have disappeared while the attack was in progress.
++func hit_nearest(battle, radius: float, forward_only := false) -> void:
++	var target = null
++	var found := false
++	var forward := -body.basis.z.normalized()
++	for candidate in battle.allies + [null]:
++		var point: Vector3 = candidate.body.position if candidate else battle.flat(battle.hero.position)
++		var offset := point - body.position
++		if offset.length() > radius or not battle.can_cross(body.position, point):
++			continue
++		if forward_only and offset.dot(forward) < 0:
++			continue
++		radius = offset.length()
++		target = candidate
++		found = true
++	if found:
++		battle.hit_target(target)
++
++func advance_attack(_battle, _dt: float) -> bool:
++	return false
++
++func engage(battle, goal: Vector3, distance: float, victim, dt: float) -> void:
++	if distance > reach:
++		chase(battle, goal, dt)
++	else:
++		strike(battle, goal)
++		attack(battle, goal, victim)
++
++func attack(battle, _goal: Vector3, victim) -> void:
++	battle.hit_target(victim)
+diff --git b/scripts/mobs/Fighter.gd b/scripts/mobs/Fighter.gd
+new file mode 100644
+index 0000000..72452d4
+--- /dev/null
++++ b/scripts/mobs/Fighter.gd
+@@ -0,0 +1,37 @@
++extends RefCounted
++
++var kind: String
++var body: Node3D
++var bar: ProgressBar
++var anim: AnimationPlayer
++var hp: float
++var maximum: int
++var delay := 0.0
++var stun := 0.0
++var plague := 0.0
++var plague_tick := 0.0
++var expiry := -1.0
++var alert := false
++var ranged := false
++# -1 is a sentry, 0 is the opening guardian, 1..5 protect their own seals.
++var seal := -1
++var home: Vector3
++var destination: Vector3
++var rest := 0.0
++var elapsed := 0.0
++
++func _init(model: Node3D, role: String, health: int):
++	body = model
++	kind = role
++	hp = health
++	maximum = health
++	ranged = role == "Archer"
++
++func bar_height() -> float:
++	return 2.04
++
++func capture_action(_state: Dictionary) -> void:
++	pass
++
++func restore_action(_state: Dictionary) -> void:
++	pass
+diff --git b/scripts/mobs/Guardian.gd b/scripts/mobs/Guardian.gd
+new file mode 100644
+index 0000000..fa114ed
+--- /dev/null
++++ b/scripts/mobs/Guardian.gd
+@@ -0,0 +1,7 @@
++extends "res://scripts/mobs/Enemy.gd"
++
++func _init(gate: int, health: int, model: Node3D = null):
++	super(model if model else REVENANT.instantiate(), "Guardian", health)
++	seal = gate
++	attack_interval = 1.39
++	patrol_radius = 2.4
+diff --git b/scripts/mobs/Leaper.gd b/scripts/mobs/Leaper.gd
+new file mode 100644
+index 0000000..5652564
+--- /dev/null
++++ b/scripts/mobs/Leaper.gd
+@@ -0,0 +1,104 @@
++extends "res://scripts/mobs/Enemy.gd"
++
++const Parts = preload("res://scripts/Undead.gd")
++# Keep the combat footprint on the ground for aiming and collision. The
++# articulated model moves above it, including on the way back from a dive.
++var rig: Node3D
++var altitude: float
++var duration := 0.55
++var recovery := 0.0
++var launch_point: Vector3
++var landing: Vector3
++var age := -1.0
++
++func _init(role: String, health: int, height: float):
++	super(Node3D.new(), role, health)
++	body.name = role
++	altitude = height
++	rig = Parts.joint(body, Vector3.UP * altitude)
++	rig.name = "Rig"
++
++func place(at: Vector3, rng: RandomNumberGenerator) -> void:
++	var player := AnimationPlayer.new()
++	player.name = "AnimationPlayer"
++	body.add_child(player)
++	var library := AnimationLibrary.new()
++	for clip in ["Idle", "Stride", "Strike", "Stagger", "Fall"]:
++		var motion := Animation.new()
++		motion.length = 0.46
++		if clip == "Fall":
++			track(motion, "Rig:rotation:x", [0.0, -PI * 0.5])
++			track(motion, "Rig:position:y", [altitude, 0.16])
++		elif clip == "Stagger":
++			track(motion, "Rig:rotation:x", [0.0, 0.45, 0.0])
++		else:
++			animate(motion, clip)
++		library.add_animation(clip, motion)
++	player.add_animation_library("", library)
++	super.place(at, rng)
++
++func track(motion: Animation, path: NodePath, keys: Array) -> void:
++	var index := motion.add_track(Animation.TYPE_VALUE)
++	motion.track_set_path(index, path)
++	for i in keys.size():
++		motion.track_insert_key(index, motion.length * i / (keys.size() - 1), keys[i])
++
++func animate(_motion: Animation, _clip: String) -> void:
++	pass
++
++func bar_height() -> float:
++	return rig.position.y + 0.8
++
++func attack(battle, goal: Vector3, _victim) -> void:
++	launch_point = body.position
++	landing = battle.flat(goal).move_toward(launch_point, 0.48)
++	age = 0.0
++
++func advance_attack(battle, dt: float) -> bool:
++	if age < 0:
++		return false
++	var previous := age
++	age += dt
++	var progress := minf(1, age / duration)
++	var next := launch_point.lerp(landing, progress)
++	if recovery > 0 and age > duration:
++		next = landing.move_toward(launch_point, 2.0 * (age - duration) / recovery)
++	if not battle.can_cross(body.position, next):
++		_finish()
++		return true
++	body.position = next
++	pose()
++	if previous < duration and age >= duration:
++		hit_nearest(battle, 1.12)
++	if age >= duration + recovery:
++		_finish()
++	return true
++
++func pose() -> void:
++	rig.position.y = altitude + 1.25 * sin(PI * age / duration)
++
++func _finish() -> void:
++	age = -1
++	rig.position.y = altitude
++	rig.rotation.x = 0
++	anim.play("Idle", 0.12)
++
++func react_to_hit() -> void:
++	if age >= 0:
++		_finish()
++	super.react_to_hit()
++
++func capture_action(state: Dictionary) -> void:
++	if age >= 0:
++		state.leap = {"start":launch_point, "end":landing, "age":age}
++
++func restore_action(data: Dictionary) -> void:
++	if not data.has("leap"):
++		return
++	var state: Dictionary = data.leap
++	launch_point = state.start
++	landing = state.end
++	age = state.age
++	anim.play("Strike")
++	anim.seek(age, true)
++	pose()
+diff --git b/scripts/mobs/Mage.gd b/scripts/mobs/Mage.gd
+new file mode 100644
+index 0000000..63450bc
+--- /dev/null
++++ b/scripts/mobs/Mage.gd
+@@ -0,0 +1,67 @@
++extends "res://scripts/mobs/Enemy.gd"
++
++const MODEL = preload("res://assets/models/mage-game.glb")
++const Parts = preload("res://scripts/Undead.gd")
++const VIOLET := Color("bd58ff")
++
++func _init(health: int):
++	super(MODEL.instantiate(), "Mage", health)
++	body.scale = Vector3.ONE * 0.94
++	reach = 8.0
++	attack_interval = 3.25
++	# A broken halo distinguishes hostile casters from the playable Mage.
++	for i in 6:
++		var offset := Vector3.RIGHT.rotated(Vector3.UP, i * TAU / 6) * 0.42
++		Parts.piece(body, Vector3.UP * 2.53 + offset, Vector3(0.12, 0.32, 0.12), VIOLET, "point", 3.2)
++
++func bar_height() -> float:
++	return 2.78
++
++func attack(battle, goal: Vector3, _victim) -> void:
++	battle.launch(Sigil.new(battle.flat(body.position), battle.flat(goal)))
++
++class Sigil extends Node3D:
++	const RADIUS := 1.85
++	const WINDUP := 1.15
++	var source: Vector3
++	var elapsed: float
++	var charge: Node3D
++
++	func _init(origin: Vector3, target: Vector3, age := 0.0):
++		source = origin
++		position = target
++		elapsed = age
++		charge = Parts.joint(self, Vector3.ZERO)
++		for i in 24:
++			var a := Vector3.RIGHT.rotated(Vector3.UP, i * TAU / 24) * RADIUS
++			var b := a.rotated(Vector3.UP, TAU / 24)
++			Parts.rod(self, a + Vector3.UP * 0.08, b + Vector3.UP * 0.08, 0.055, VIOLET, "shaft", 2.2)
++			if i % 4 == 0:
++				Parts.rod(charge, a, a.rotated(Vector3.UP, TAU / 3), 0.05, Color("ff80db"), "shaft", 2.8)
++		_sample()
++
++	func _sample() -> void:
++		var progress := minf(1, elapsed / WINDUP)
++		charge.scale = Vector3.ONE * lerpf(0.16, 1.0, progress)
++		charge.rotation.y = progress * TAU / 3
++		charge.position.y = 0.11 + maxf(0, elapsed - WINDUP) * 5.0
++
++	func _inside(battle, point: Vector3) -> bool:
++		return position.distance_squared_to(battle.flat(point)) <= RADIUS * RADIUS and battle.can_cross(position, point)
++
++	func advance(battle, dt: float) -> bool:
++		var previous := elapsed
++		elapsed += dt
++		_sample()
++		if previous < WINDUP and elapsed >= WINDUP:
++			if not battle.can_cross(source, position):
++				return true
++			for ally in battle.allies.duplicate():
++				if _inside(battle, ally.body.position):
++					battle.hit_target(ally)
++			if _inside(battle, battle.hero.position):
++				battle.hit_target(null)
++		return elapsed >= WINDUP + 0.18
++
++	func capture() -> Dictionary:
++		return {"kind":"Mage", "at":position, "source":source, "elapsed":elapsed}
+diff --git b/scripts/mobs/Spider.gd b/scripts/mobs/Spider.gd
+new file mode 100644
+index 0000000..9b97acc
+--- /dev/null
++++ b/scripts/mobs/Spider.gd
+@@ -0,0 +1,45 @@
++extends "res://scripts/mobs/Leaper.gd"
++
++const SHELL := Color("252137")
++const JOINT := Color("70516c")
++const MARK := Color("ff481e")
++
++func _init(health: int):
++	super("Spider", health, 0.45)
++	run_speed = 7.5
++	reach = 3.8
++	duration = 0.46
++	attack_interval = 2.0
++	Parts.piece(rig, Vector3(0, 0.08, 0.32), Vector3(0.85, 0.76, 0.94), SHELL)
++	Parts.piece(rig, Vector3(0, 0, -0.26), Vector3(0.68, 0.51, 0.66), SHELL)
++	for side in [-1, 1]:
++		# Orange chevrons along the back, fangs and two pairs of eyes.
++		Parts.rod(rig, Vector3(0, 0.47, 0.33), Vector3(side * 0.21, 0.38, 0.1), 0.105, MARK, "point", 1.7)
++		Parts.rod(rig, Vector3(0, 0.47, 0.33), Vector3(side * 0.21, 0.38, 0.56), 0.105, MARK, "point", 1.7)
++		Parts.rod(rig, Vector3(side * 0.16, -0.035, -0.51), Vector3(side * 0.1, -0.28, -0.67), 0.125, Parts.IVORY, "point")
++		Parts.piece(rig, Vector3(side * 0.085, 0.08, -0.56), Vector3.ONE * 0.13, MARK, "round", 3.0)
++		Parts.piece(rig, Vector3(side * 0.21, 0.08, -0.5), Vector3.ONE * 0.085, MARK, "round", 3.0)
++		for index in 4:
++			_leg(side, index)
++
++func _leg(side: int, index: int) -> void:
++	var spread := index - 1.5
++	var leg := Parts.joint(rig, Vector3(side * 0.19, 0, spread * 0.16))
++	leg.name = "Leg%d" % (index if side < 0 else index + 4)
++	var knee := Vector3(side * (0.62 - absf(spread) * 0.13), 0.31, spread * 0.34)
++	var tip := Vector3(knee.x * 1.45, -altitude, spread * 0.51)
++	Parts.rod(leg, Vector3.ZERO, knee, 0.105, JOINT)
++	Parts.piece(leg, knee, Vector3.ONE * 0.15, SHELL)
++	Parts.rod(leg, knee, tip, 0.13, SHELL, "point")
++
++func animate(motion: Animation, clip: String) -> void:
++	var walking := clip == "Stride"
++	motion.length = 0.45 if walking else 0.95
++	for i in 8:
++		var side := -1 if i < 4 else 1
++		var alternate := (i % 2 == 0) == (side < 0)
++		var swing := (0.25 if walking else 0.035) * (-1 if alternate else 1)
++		var lift := (0.22 if walking else 0.03) * side
++		var leg := "Rig/Leg%d:rotation:" % i
++		track(motion, leg + "y", [swing, -swing, swing])
++		track(motion, leg + "z", [0.0, lift if alternate else 0.0, 0.0, 0.0 if alternate else lift, 0.0])
+diff --git b/scripts/mobs/Thrall.gd b/scripts/mobs/Thrall.gd
+new file mode 100644
+index 0000000..2c646d4
+--- /dev/null
++++ b/scripts/mobs/Thrall.gd
+@@ -0,0 +1,6 @@
++extends "res://scripts/mobs/Enemy.gd"
++
++func _init(health: int):
++	super(REVENANT.instantiate(), "Thrall", health)
++	attack_interval = 1.87
++	body.scale = Vector3.ONE * 0.81
+diff --git b/scripts/mobs/Wolf.gd b/scripts/mobs/Wolf.gd
+new file mode 100644
+index 0000000..bdb1334
+--- /dev/null
++++ b/scripts/mobs/Wolf.gd
+@@ -0,0 +1,54 @@
++extends "res://scripts/mobs/Enemy.gd"
++
++const MODEL = preload("res://scripts/WolfModel.gd")
++const Parts = preload("res://scripts/Undead.gd")
++const BITE_TIME := 0.25
++var bite_in := 0.0
++
++func _init(health: int):
++	super(MODEL.instantiate(), "Wolf", health)
++	notice = 12.5
++	run_speed = 8.6
++	reach = 1.4
++	attack_interval = 1.15
++	# Keep the red, studded collar on the moving neck throughout the bite.
++	var skeleton := body.find_children("*", "Skeleton3D", true, false)[0] as Skeleton3D
++	var fur := body.find_children("*", "MeshInstance3D", true, false)[0] as MeshInstance3D
++	var coat := fur.get_active_material(0).duplicate() as StandardMaterial3D
++	coat.albedo_color = Color("ea946a")
++	fur.material_override = coat
++	var collar := BoneAttachment3D.new()
++	skeleton.add_child(collar)
++	collar.bone_name = "Neck"
++	Parts.piece(collar, Vector3.ZERO, Vector3(0.72, 0.18, 0.83), Color("c62421"), "shaft", 0.6).rotation.x = PI / 2
++	for i in 8:
++		var point := Vector3(0.36 * cos(i * PI / 4), 0.41 * sin(i * PI / 4), 0)
++		Parts.rod(collar, point * 0.95, point * 1.4, 0.13, Parts.BRASS, "point", 0.5)
++
++func bar_height() -> float:
++	return 1.5
++
++func attack(_battle, _goal: Vector3, _victim) -> void:
++	bite_in = BITE_TIME
++
++func advance_attack(battle, dt: float) -> bool:
++	if bite_in <= 0:
++		return false
++	bite_in -= dt
++	if bite_in <= 0:
++		hit_nearest(battle, reach + 0.2, true)
++	return true
++
++func react_to_hit() -> void:
++	bite_in = 0
++	super.react_to_hit()
++
++func capture_action(state: Dictionary) -> void:
++	if bite_in > 0:
++		state.bite_in = bite_in
++
++func restore_action(state: Dictionary) -> void:
++	bite_in = state.get("bite_in", 0.0)
++	if bite_in > 0:
++		anim.play("Strike")
++		anim.seek(BITE_TIME - bite_in, true)
+diff --git b/tests/destinations.gd b/tests/destinations.gd
+new file mode 100644
+index 0000000..da17490
+--- /dev/null
++++ b/tests/destinations.gd
+@@ -0,0 +1,104 @@
++extends SceneTree
++
++const Main = preload("res://scenes/Main.tscn")
++const Court = preload("res://scripts/Court.gd")
++const Save = preload("res://scripts/RunSave.gd")
++var failed := false
++
++func _initialize() -> void:
++	run.call_deferred()
++
++func check(ok: bool, why: String) -> void:
++	if not ok:
++		push_error(why)
++		failed = true
++
++func click(point: Vector2, button := MOUSE_BUTTON_LEFT) -> void:
++	var move := InputEventMouseMotion.new()
++	move.position = point
++	root.push_input(move,true)
++	for down in [true,false]:
++		var event := InputEventMouseButton.new()
++		event.button_index = button
++		event.pressed = down
++		event.position = point
++		root.push_input(event,true)
++		await process_frame
++	await process_frame
++
++func key(code: Key) -> void:
++	for down in [true,false]:
++		var event := InputEventKey.new()
++		event.keycode = code
++		event.pressed = down
++		root.push_input(event,true)
++		await process_frame
++
++func run() -> void:
++	for id in Court.COMBAT_COUNT:
++		var who: String = Save.CLASSES.keys()[id % Save.CLASSES.size()]
++		var w = Main.instantiate()
++		root.add_child(w)
++		current_scene = w
++		var ui = w.get_node("GameUI")
++		ui.choose(who)
++		var panels = ui.panels
++		w.last_map = 0 # The first selection deliberately revisits the map just cleared.
++		w.maps_cleared = 2
++		w.population._award_xp(249)
++		w.life = 72
++		w.player.position.x += id*0.5
++		await physics_frame
++		await physics_frame
++		var center: Vector3 = w.get_node("Court").portal.global_position
++		var camera := root.get_camera_3d()
++		var point := camera.unproject_position(center)
++		if who == "Mage":
++			w.mage.prepare("Q")
++			await click(camera.unproject_position(center+Vector3(2,1.7,0)),MOUSE_BUTTON_RIGHT)
++			check(not paused and w.mage.chain.is_empty(),"A click outside the rim should clear the spell")
++			w.mage.prepare("Q")
++			w.mage.prepare("Q")
++			await click(point,MOUSE_BUTTON_RIGHT)
++			check(paused and panels.portal_menu != null and w.mage.chain=="QQ","Portal click consumed the prepared spell or failed to open")
++			await key(KEY_I)
++			check(not panels.inventory_panel.visible,"Inventory opened behind the map picker")
++			await key(KEY_ESCAPE)
++			check(not paused and panels.portal_menu==null and not w.won,"Escape should return to the village")
++		await click(point,MOUSE_BUTTON_RIGHT)
++		if not paused or not panels.portal_menu:
++			check(false,who+" could not open the village portal")
++			break
++		var rows = panels.portal_menu.find_children("*","Button",true,false)
++		check(rows.size()==Court.COMBAT_COUNT+1,"Expected all combat maps and Cancel")
++		for i in Court.COMBAT_COUNT:
++			check(rows[i].text==Court.NAMES[i] and rows[i].is_visible_in_tree(),"Wrong destination at row "+str(i))
++			check(root.get_visible_rect().encloses(rows[i].get_global_rect()),"Destination outside the viewport")
++		if id == 0:
++			await click(rows.back().get_global_rect().get_center())
++			check(not paused and panels.portal_menu==null and not w.won,"Cancel should return to the village")
++			await click(point,MOUSE_BUTTON_RIGHT)
++			rows = panels.portal_menu.find_children("*","Button",true,false)
++		await click(rows[id].get_global_rect().get_center())
++		await process_frame
++		w = current_scene
++		check(not paused and w.get_node("Court").map_id==id,"Did not enter "+Court.NAMES[id])
++		check(w.get_node("GameUI").chosen_class==who and w.life==72 and w.maps_cleared==2,"Travel changed hero or awarded a clear")
++		check(w.population.level==3 and w.population.xp==9 and w.population.enemies.size()==21,"Lost progress or missing encounter")
++		if who == "Mage":
++			check(w.mage.prepared_spell=="Fireball","Travel lost the prepared spell")
++		if id == 0:
++			var court = w.get_node("Court")
++			w.cleared = Court.SEALS
++			w.guarding = false
++			w._refresh()
++			w.player.position = court.exit_position+Vector3.BACK*3
++			await physics_frame
++			await physics_frame
++			await click(root.get_camera_3d().unproject_position(court.portal.global_position),MOUSE_BUTTON_RIGHT)
++			check(court.portal.visible and not paused and w.mage.chain.is_empty(),"Combat exits should leave right-click to the hero")
++		root.remove_child(w)
++		w.free()
++	if not failed:
++		print("PASS: village portal clicks, cancellation, all destinations, replay and hero carryover")
++	quit(1 if failed else 0)
+diff --git a/tests/dungeon.gd b/tests/dungeon.gd
+index f8d731e..6b86b48 100644
+--- a/tests/dungeon.gd
++++ b/tests/dungeon.gd
+@@ -79,7 +79,7 @@ func run() -> void:
+ 		if choice.to_lower() in args:
+ 			who = choice
+ 	var attack_distance := 2.7 if who=="Warrior" else 6.0
+-	for id in Court.NAMES.size():
++	for id in Court.COMBAT_COUNT:
+ 		var game := scene.instantiate() as Node3D
+ 		var court := game.get_node("Court")
+ 		court.map_id = id
+@@ -158,7 +158,7 @@ func run() -> void:
+ 		for frame in 3:
+ 			await process_frame
+ 		var next = current_scene
+-		if not next or next.get_node("Court").map_id==id or next.cleared!=0 or next.maps_cleared!=1:
++		if not next or next.get_node("Court").map_id!=Court.VILLAGE or next.cleared!=0 or next.maps_cleared!=1:
+ 			push_error("Portal failed on "+Court.NAMES[id])
+ 			quit(1)
+ 			return
+diff --git b/tests/inventory.gd b/tests/inventory.gd
+new file mode 100644
+index 0000000..9e9b858
+--- /dev/null
++++ b/tests/inventory.gd
+@@ -0,0 +1,210 @@
++extends SceneTree
++
++const Save = preload("res://scripts/RunSave.gd")
++const Inventory = preload("res://scripts/Inventory.gd")
++var failed := false
++
++func _initialize() -> void:
++	run.call_deferred()
++
++func check(ok: bool, message: String) -> void:
++	if not ok:
++		failed = true
++		push_error(message)
++
++func key(code: Key, unicode := 0) -> void:
++	for down in [true,false]:
++		var event := InputEventKey.new()
++		event.keycode = code
++		event.physical_keycode = code
++		event.unicode = unicode
++		event.pressed = down
++		root.push_input(event,true)
++		await process_frame
++
++func mouse(at: Vector2, down: bool) -> void:
++	var event := InputEventMouseButton.new()
++	event.position = at
++	event.button_index = MOUSE_BUTTON_LEFT
++	event.button_mask = MOUSE_BUTTON_MASK_LEFT if down else 0
++	event.pressed = down
++	root.push_input(event,true)
++	await process_frame
++
++func click(button: Button) -> void:
++	var pos := button.get_global_rect().get_center()
++	await mouse(pos,true)
++	await mouse(pos,false)
++
++func drag(source: Control, destination: Vector2) -> void:
++	var pos := source.get_global_rect().get_center()
++	await mouse(pos,true)
++	for point in [pos+Vector2(18,0),destination]:
++		var motion := InputEventMouseMotion.new()
++		motion.position = point
++		motion.relative = point-pos
++		motion.button_mask = MOUSE_BUTTON_MASK_LEFT
++		root.push_input(motion,true)
++		await process_frame
++		pos = point
++	await mouse(destination,false)
++
++func start(hero: String) -> void:
++	var scene = load("res://scenes/Main.tscn").instantiate()
++	root.add_child(scene)
++	current_scene = scene
++	scene.get_node("GameUI").choose(hero)
++	await physics_frame
++	await physics_frame
++
++func mage() -> void:
++	await start("Mage")
++	var w = current_scene
++	var ui = w.get_node("GameUI")
++	var panels = ui.panels
++	var view = panels.inventory_panel
++	var bag: Inventory = w.player.bag
++	w.player.gold = 9
++	w.life = 50
++	await key(KEY_I)
++	check(paused and view.visible and view.slots.size()==20 and bag.slots.count("")==11,"Missing slots")
++	for kind in ["Helmet","Weapon","Armor","Legs","Shoes","Ring","Charm"]:
++		check(view.equipment[kind].item=="" and view.equipment[kind].is_visible_in_tree(),"Missing empty "+kind+" slot")
++	check(view.gold_label.text.ends_with("9") and view.values[2].text=="25","Starting stats")
++	var facing: float = w.player.hero_model.rotation.y
++	var angle: float = view.preview.model.rotation.y
++	await drag(view.portrait,view.portrait.get_global_rect().get_center()+Vector2(80,0))
++	check(view.preview.model.rotation.y!=angle and w.player.hero_model.rotation.y==facing,"Rotating the preview changed the player")
++	await drag(view.slots[6],view.equipment.Helmet.get_global_rect().get_center())
++	await drag(view.slots[0],view.equipment.Weapon.get_global_rect().get_center())
++	check(bag.worn.is_empty() and bag.slots[6]=="sword" and bag.slots[0]=="health" and w.life==50,"Incompatible drops changed inventory")
++	await drag(view.slots[6],view.equipment.Weapon.get_global_rect().get_center())
++	check(bag.slots[6]=="" and view.equipment.Weapon.item=="sword" and view.values[2].text=="29","Equipping weapon by drag")
++	await drag(view.equipment.Weapon,view.slots[1].get_global_rect().get_center())
++	check(view.equipment.Weapon.item=="sword" and bag.slots[1]=="resource","Overwrote an occupied backpack cell")
++	await drag(view.equipment.Weapon,view.slots[18].get_global_rect().get_center())
++	check(view.equipment.Weapon.item=="" and bag.slots[18]=="sword" and view.values[2].text=="25","Dragging weapon back to bag")
++	await drag(view.slots[2],view.slots[19].get_global_rect().get_center())
++	check(bag.slots[2]=="" and bag.slots[19]=="ring" and bag.worn.is_empty(),"Moving to an empty slot")
++	await drag(view.slots[0],view.slots[19].get_global_rect().get_center())
++	check(bag.slots[0]=="ring" and bag.slots[19]=="health" and w.life==50 and bag.worn.is_empty(),"Swap consumed or equipped an item")
++	await drag(view.slots[19],Vector2(1180,200))
++	check(bag.slots[19]=="health" and panels.flasks[0].charges==5,"Dropping outside lost a potion")
++	await click(view.slots[0])
++	check(bag.worn==["ring"] and view.values[2].text=="27","Ring damage")
++	await click(view.action)
++	check(bag.worn.is_empty() and view.values[2].text=="25","Unequipping from details")
++	for i in [0,3,4,5]:
++		await click(view.slots[i])
++	check(w.player.speed==7 and view.values[4].text=="7" and view.values[3].text=="15%","Boots and vest")
++	check(w.life==50 and w.max_life==120 and w.mage.hud.bars[0].max_value==120,"Charm and health bar")
++	await click(view.slots[19])
++	check(w.life==80 and panels.flasks[0].charges==4 and view.values[0].text=="80 / 120","Moved potion and bonus health")
++	w.damage_player(20)
++	check(w.life==63,"Armor mitigation")
++	w.restore_life(100)
++	check(w.life==120,"Healing was capped at base life")
++	await click(view.equipment.Charm)
++	check(w.max_life==100 and w.life==100,"Removing the charm must cap current health")
++	await click(view.slots[bag.slots.find("charm")])
++	await drag(view.slots[7],view.equipment.Legs.get_global_rect().get_center())
++	await click(view.slots[8])
++	await click(view.slots[18])
++	check(view.equipment.Helmet.item=="helm" and view.equipment.Legs.item=="leggings" and view.equipment.Armor.item=="vest","Armor pieces displayed in wrong slots")
++	check(view.equipment.Shoes.item=="boots" and view.equipment.Ring.item=="ring" and view.equipment.Charm.item=="charm","Missing equipped items")
++	check(bag.slots.count("")==18 and bag.worn.size()==7,"Equipped items still use backpack space")
++	check(view.values[2].text=="31" and view.values[3].text=="28%","Gear damage and armor totals")
++	w.damage_player(25)
++	check(w.life==82,"Armor pieces did not reduce incoming damage together")
++	await click(view.name_button)
++	view.editor.text = "Nora"
++	view.editor.caret_column = 4
++	await key(KEY_I,105)
++	await key(KEY_ENTER)
++	check(paused and view.visible and bag.character_name=="Norai" and not view.editor.visible,"Renaming triggered a hotkey")
++	await click(view.name_button)
++	view.editor.text = "Cancel"
++	await key(KEY_ESCAPE)
++	check(paused and view.visible and bag.character_name=="Norai" and not view.editor.visible,"Esc did not cancel renaming")
++	await key(KEY_I)
++	check(not paused and view.preview==null,"Preview still open")
++	var snapshot := bag.snapshot()
++	check(Inventory.valid(snapshot),"Valid inventory rejected")
++	var duplicate := snapshot.duplicate(true)
++	duplicate.worn.append("ring")
++	check(not Inventory.valid(duplicate),"Duplicate worn item allowed")
++	check(Save.write_run(ui)==OK,"Save failed")
++	var disk = Save.saved_runs()["Mage"]
++	check(disk.bag==snapshot,"On-disk gear")
++	var old = disk.duplicate(true)
++	old.erase("bag")
++	check(not Save._validated_run(old).is_empty(),"Old save rejected")
++	var legacy := Inventory.new()
++	legacy.restore({},old.boots)
++	check(legacy.worn==["boots"] and not legacy.slots.has("boots") and legacy.slots.size()==20,"Old boots not preserved")
++	var prior := {"name":"Mira","slots":["health","resource","ring","vest","boots","charm"],"worn":["boots","ring"]}
++	while prior.slots.size()<20:
++		prior.slots.append("")
++	prior.slots[19] = prior.slots[3]
++	prior.slots[3] = ""
++	check(Inventory.valid(prior),"Old backpack rejected")
++	legacy.restore(prior,true)
++	check(Inventory.valid(legacy.snapshot()) and legacy.character_name=="Mira" and legacy.slots[19]=="vest","Lost prior item positions or character name")
++	check(legacy.equipped_in("Shoes")=="boots" and legacy.equipped_in("Ring")=="ring" and legacy.slots.has("sword"),"Old worn flags or new starter equipment missing")
++	set_meta("rake_resume",disk)
++	reload_current_scene()
++	await scene_changed
++	w = current_scene
++	check(w.player.bag.snapshot()==snapshot and w.player.speed==7 and w.max_life==120,"Reloaded gear")
++	w.enter_portal(0)
++	await scene_changed
++	w = current_scene
++	check(w.player.bag.snapshot()==snapshot and w.player.speed==7 and w.max_life==120,"Portal changed gear or slot positions")
++	var target = w.population.enemies[0]
++	var before: int = target.hp
++	w.population.hurt(target,5)
++	check(target.hp==before-11,"Sword and ring did not affect combat")
++	await key(KEY_I)
++	view = w.get_node("GameUI").panels.inventory_panel
++	check(view.equipment.Weapon.item=="sword" and view.values[3].text=="28%","Equipped slots missing after reload and travel")
++	await click(view.equipment.Shoes)
++	check(w.player.speed==6,"Removing saved boots left a speed bonus")
++	await key(KEY_ESCAPE)
++
++func other_class(hero: String) -> void:
++	await start(hero)
++	var w = current_scene
++	var view = w.get_node("GameUI").panels.inventory_panel
++	await key(KEY_I)
++	check(view.preview.model and view.name_button.text==hero and w.player.bag.worn.is_empty(),hero+" preview or bag leaked between characters")
++	var damage := int(view.values[2].text)
++	await click(view.slots[2])
++	check(damage>0 and int(view.values[2].text)==damage+(10 if hero=="Necromancer" else 2),hero+" damage")
++	if hero=="Warrior":
++		await click(view.slots[1])
++		check(w.warrior.rage==25 and view.values[1].text=="25 / 100","Rage potion")
++	await key(KEY_ESCAPE)
++	if hero=="Druid":
++		w.druid.set_form(true,false)
++		await key(KEY_I)
++		check(view.captions[2].text.contains("Fang") and view.values[2].text=="15" and view.values[4].text=="7.5","Wolf stats")
++		await key(KEY_ESCAPE)
++	elif hero=="Necromancer":
++		w.necromancer._enter_lich(12)
++		await key(KEY_I)
++		check(view.preview.model.get_script()==w.necromancer.lich.get_script(),"Lich preview")
++		await key(KEY_ESCAPE)
++
++func run() -> void:
++	Save.legacy_slot = "user://test-inventory-%d.save" % Time.get_ticks_usec()
++	await mage()
++	current_scene.queue_free()
++	await process_frame
++	for hero in ["Warrior","Rogue","Druid","Necromancer"]:
++		await other_class(hero)
++		current_scene.queue_free()
++		await process_frame
++	DirAccess.remove_absolute(ProjectSettings.globalize_path(Save.slot_for("Mage")))
++	if not failed:
++		print("PASS: 20 slots, equipment drag/drop, gear bonuses, potions, 3D previews, renaming, migration, save/load and portal travel")
++	quit(1 if failed else 0)
+diff --git a/tests/menus.gd b/tests/menus.gd
+index 0a09c2a..0305b31 100644
+--- a/tests/menus.gd
++++ b/tests/menus.gd
+@@ -124,21 +124,32 @@ func run() -> void:
+ 	var expected := {}
+ 	for who in Save.CLASSES:
+ 		await click("New Game")
+-		var chooser = current_scene.get_node("GameUI").menu.destination
+-		check(chooser.selected==0 and chooser.item_count==Court.NAMES.size()+1,"Missing random or named starting maps")
+-		if who=="Mage":
+-			chooser.select(Court.OUTDOOR+1)
+ 		await click(who)
+ 		w = current_scene
+ 		var ui = w.get_node("GameUI")
+-		if who=="Mage":
+-			check(w.get_node("Court").map_id==Court.OUTDOOR,"Could not start in the fields")
++		check(w.get_node("Court").map_id == Court.VILLAGE and w.population.enemies.is_empty(), who+" did not start in the village")
++		check(w.player.is_on_floor() and ui.minimap.portal_known and w.get_node("Court").portal.visible, "Missing village floor or portal")
+ 		if ui.chosen_class!=who:
+ 			push_error("Character selection failed for "+who)
+ 			quit(1)
+ 			return
+ 		check(not paused and w.get_node("HUD").visible,"Opening a run did not restore gameplay")
+ 		check(ui.minimap.visible and ui.minimap.mouse_filter==Control.MOUSE_FILTER_IGNORE,who+" inactive or blocking minimap")
++		Input.action_press("forward")
++		for i in 150:
++			await physics_frame
++			if not is_instance_valid(w) or w.won:
++				break
++		Input.action_release("forward")
++		for i in 4:
++			await process_frame
++		w = current_scene
++		ui = w.get_node("GameUI")
++		if w.get_node("Court").map_id not in range(Court.COMBAT_COUNT):
++			push_error("Walking through the village portal failed")
++			quit(1)
++			return
++		check(ui.chosen_class == who and w.total_seals() == 0 and w.maps_cleared == 0, "First village trip changed progression")
+ 		setup_run(w,who)
+ 		await physics_frame
+ 		await escape()
+diff --git a/tests/minimap.gd b/tests/minimap.gd
+index f78d309..1855f33 100644
+--- a/tests/minimap.gd
++++ b/tests/minimap.gd
+@@ -29,7 +29,7 @@ func check_fullscreen(ui) -> void:
+ 		check(false,"M did not open the map")
+ 		return
+ 	check(paused and not map.visible and view.size==Vector2(1280,720),"Map did not cover or pause the game")
+-	check(view.atlas.get_shader_parameter("fog")==map.fog and not view.show_portal,"Fog mismatch or exit spoiler")
++	check(view.atlas.get_shader_parameter("fog")==map.fog and view.show_portal == (map.court.map_id == Court.VILLAGE),"Fog mismatch or exit spoiler")
+ 	var focus: Vector2 = view.focus
+ 	var wheel := InputEventMouseButton.new()
+ 	wheel.pressed = true
+@@ -79,7 +79,10 @@ func run() -> void:
+ 		var initial: int = map.explored.count(255)
+ 		var start_cell: int = map._cell(start)
+ 		check(initial>0 and map.explored[start_cell]==255,"Spawn missing on map")
+-		check(map.explored[map._cell(court.exit_position)]==0,"Unvisited exit visible")
++		if id == Court.VILLAGE:
++			check(map.portal_known and map.chart.get_shader_parameter("outdoors"),"Village portal or streets missing")
++		else:
++			check(map.explored[map._cell(court.exit_position)]==0,"Unvisited exit visible")
+ 		var previous: Vector2 = map.chart.get_shader_parameter("focus")
+ 		Input.action_press("forward")
+ 		for frame in 20:
+@@ -91,6 +94,14 @@ func run() -> void:
+ 		map._track()
+ 		check(is_equal_approx(map.arrow.rotation,PI/2),"East-facing player marker")
+ 		await check_fullscreen(ui)
++		if id == Court.VILLAGE:
++			var house: Rect2 = court.map_pillars[0]
++			var center := Vector3(house.get_center().x,0,house.get_center().y)
++			check(map.terrain[map._cell(center)]==0,"Cottage marked as walkable")
++			check(hero.test_move(Transform3D(Basis.IDENTITY,center+Vector3.BACK*3.2),Vector3.FORWARD*2),"Cottage lacks collision")
++			root.remove_child(w)
++			w.free()
++			continue
+ 		if id==Court.OUTDOOR:
+ 			check(map.chart.get_shader_parameter("outdoors") and not court.crop_plots.is_empty(),"Missing outdoor landmarks")
+ 			var tree := Vector3.ZERO
+diff --git b/tests/mobs.gd b/tests/mobs.gd
+new file mode 100644
+index 0000000..aec9f78
+--- /dev/null
++++ b/tests/mobs.gd
+@@ -0,0 +1,186 @@
++extends SceneTree
++
++const Main = preload("res://scenes/Main.tscn")
++const Save = preload("res://scripts/RunSave.gd")
++var world
++var battle
++var failed := false
++
++func _initialize() -> void:
++	run.call_deferred()
++
++func check(ok: bool, why: String) -> void:
++	if not ok:
++		failed = true
++		push_error(why)
++
++func frames(count: int) -> void:
++	for i in count:
++		await physics_frame
++
++func start() -> void:
++	world = Main.instantiate()
++	world.get_node("Court").map_id = 6
++	world.get_node("Court").map_seed = 57321
++	root.add_child(world)
++	current_scene = world
++	world.get_node("GameUI").choose("Mage")
++	battle = world.population
++	for unit in battle.enemies:
++		unit.delay = 9999
++	await frames(2)
++
++func resident(kind: String):
++	for unit in battle.enemies:
++		if unit.kind == kind:
++			return unit
++	return null
++
++func stage(kind: String, distance: float):
++	world.life = 100
++	world.mage.invulnerable = 0
++	var unit = resident(kind)
++	unit.body.position = battle.flat(world.player.position) + Vector3.FORWARD * distance
++	unit.delay = 0
++	unit.elapsed = 0
++	return unit
++
++func resume() -> void:
++	var snapshot := Save.capture(world.get_node("GameUI"))
++	set_meta("rake_resume", bytes_to_var(var_to_bytes(snapshot)))
++	reload_current_scene()
++	await scene_changed
++	world = current_scene
++	battle = world.population
++	check(battle.enemies.size() == snapshot.enemies.size(), "Survivor count changed")
++	for i in battle.enemies.size():
++		check(battle.enemies[i].kind == snapshot.enemies[i].kind, "Lost mob type on reload")
++
++func check_archer() -> void:
++	var archer = stage("Archer", 6.0)
++	await frames(8)
++	check(battle.attacks.size() == 1 and world.life == 100, "Expected an arrow in flight")
++	await resume()
++	check(battle.attacks.size() == 1, "Arrow lost on reload")
++	await frames(30)
++	check(world.life == 98.5 and battle.attacks.is_empty(), "Arrow did not land once")
++	archer = stage("Archer", 6.0)
++	var origin: Vector3 = world.player.position
++	await frames(6)
++	world.player.position.x += 2
++	await frames(50)
++	check(world.life == 100, "Arrow followed a sidestep")
++	world.player.position = origin
++	archer.delay = 0
++	await frames(6)
++	battle.level = battle.level_for("Stone Wall")
++	check(world.mage.cast_spell("Earth Shield", origin), "Could not cast Earth Shield")
++	await frames(30)
++	check(world.life == 100 and world.mage.blocks == 0, "Earth Shield did not absorb the arrow")
++	archer.delay = 9999
++
++func check_mage() -> void:
++	var mage = stage("Mage", 5.5)
++	var origin: Vector3 = world.player.position
++	await frames(20)
++	check(battle.attacks.size() == 1 and world.life == 100, "Missing spell warning")
++	world.player.position.x += 2.5
++	await frames(70)
++	check(world.life == 100 and battle.attacks.is_empty(), "Spell followed the player")
++	world.player.position = origin
++	mage.delay = 0
++	await frames(45)
++	await resume()
++	await frames(30)
++	check(world.life == 98.5, "Spell did not hit on schedule after reload")
++	await resume()
++	await frames(15)
++	check(world.life == 98.5 and battle.attacks.is_empty(), "Spell repeated after reload")
++	mage = resident("Mage")
++	battle.hurt(mage, 1)
++	battle.hurt(mage, 999)
++	check(battle.xp == 5, "Enemy Mage XP")
++
++func check_bat() -> void:
++	var bat = stage("Bat", 5.0)
++	var origin: Vector3 = world.player.position
++	await frames(12)
++	check(bat.rig.position.y > bat.altitude and world.life == 100, "Bat did not rise before diving")
++	await resume()
++	bat = resident("Bat")
++	await frames(21)
++	check(bat.rig.position.y < 1.1 and bat.body.position.distance_to(origin) < 0.8, "Bat did not dive")
++	await frames(35)
++	check(world.life == 98.5 and bat.body.position.distance_to(origin) > 1.5, "Bat strike or retreat failed")
++	bat = stage("Bat", 5.0)
++	await frames(10)
++	var wall := origin + Vector3.FORWARD * 2
++	check(world.mage.cast_spell("Stone Wall", wall), "Could not cast Stone Wall")
++	await frames(35)
++	check(bat.body.position.z < wall.z and world.life == 100, "Bat crossed a barrier")
++	bat.delay = 9999
++	await frames(210)
++
++func check_spider() -> void:
++	var spider = stage("Spider", 6.0)
++	var origin: Vector3 = world.player.position
++	await frames(12)
++	check(spider.anim.current_animation == "Stride" and spider.body.position.z > -5, "Spider did not run")
++	await frames(20)
++	check(spider.rig.position.y > 1.5 and world.life == 100, "Spider jump missing or early damage")
++	await resume()
++	spider = resident("Spider")
++	await frames(20)
++	check(world.life == 98.5 and is_equal_approx(spider.rig.position.y, spider.altitude), "Landing after reload")
++	spider = stage("Spider", 3.0)
++	await frames(5)
++	world.player.position.x += 2
++	await frames(30)
++	check(world.life == 100 and spider.body.position.distance_to(origin) < 0.6, "Spider tracked a moving target midair")
++	world.player.position = origin
++	spider.delay = 9999
++
++func check_wolf() -> void:
++	for other in battle.enemies:
++		other.body.position = other.home
++	var wolf = stage("Wolf", 10.0)
++	await frames(20)
++	check(wolf.alert and wolf.body.position.z > -7.5, "Wolf did not sprint from long range")
++	wolf = stage("Wolf", 1.25)
++	await frames(8)
++	check(wolf.bite_in > 0 and world.life == 100, "Missing bite windup")
++	await resume()
++	await frames(12)
++	check(world.life == 98.5, "Bite did not resume")
++	wolf = stage("Wolf", 1.25)
++	await frames(6)
++	world.player.position.z += 2
++	await frames(20)
++	check(world.life == 100, "Bite hit out of reach")
++	battle.hurt(wolf, 1)
++	battle.hurt(wolf, 999)
++	check(battle.xp == 10, "Wolf XP")
++
++func check_arrow_wall() -> void:
++	var archer = stage("Archer", 6.0)
++	await frames(6)
++	check(battle.attacks.size() == 1, "Archer did not fire before the wall")
++	var wall: Vector3 = world.player.position + Vector3.FORWARD * 3
++	check(world.mage.cast_spell("Stone Wall", wall), "Could not raise wall in flight")
++	await frames(30)
++	check(world.life == 100 and battle.attacks.is_empty(), "Arrow passed a new wall")
++	archer.delay = 9999
++
++func run() -> void:
++	await start()
++	await check_archer()
++	await check_mage()
++	await check_bat()
++	await check_spider()
++	await check_wolf()
++	await check_arrow_wall()
++	root.remove_child(world)
++	world.free()
++	if not failed:
++		print("PASS: mob attacks, evasion and combat reload")
++	quit(1 if failed else 0)
+diff --git a/tests/portals.gd b/tests/portals.gd
+index 2953200..7dc94d8 100644
+--- a/tests/portals.gd
++++ b/tests/portals.gd
+@@ -84,7 +84,29 @@ func run() -> void:
+ 			court = w.get_node("Court")
+ 			ui = w.get_node("GameUI")
+ 			a = w.active_controller()
+-			check(not paused and ui.chosen_class==who and court.map_id!=old_id,who+" did not enter a new map")
++			check(court.map_id == Court.VILLAGE and ui.chosen_class == who, "Missing village return")
++			check(court.gates.is_empty() and not w.guarding and not w.foe.visible and w.population.enemies.is_empty(), "Village has enemies or gates")
++			check(w.maps_cleared == lap+1 and w.cleared == 0 and w.total_seals() == (lap+1)*Court.SEALS, "Village seal total")
++			check(w.life == before.life and w.population.xp == before.xp and a.points() == points, "Village changed progress")
++			check(court.portal.visible and ui.minimap.portal_known and w.player.position.distance_to(court.exit_position) > 3, "Unsafe village arrival")
++			if lap == 0:
++				w.player.position.x += 1
++				check(Save.write_run(ui) == OK, "Could not save in village")
++				set_meta("rake_resume", Save.saved_runs()[who])
++				reload_current_scene()
++				await scene_changed
++				w = current_scene
++				court = w.get_node("Court")
++				check(court.map_id == Court.VILLAGE and w.last_map == old_id and is_equal_approx(w.player.position.x, 1.0), "Village save lost return route")
++				check(w.population.enemies.is_empty() and court.portal.visible, "Village reload started combat")
++			w.player.position = court.exit_position
++			for frame in 6:
++				await process_frame
++			w = current_scene
++			court = w.get_node("Court")
++			ui = w.get_node("GameUI")
++			a = w.active_controller()
++			check(not paused and ui.chosen_class==who and court.map_id in range(Court.COMBAT_COUNT) and court.map_id!=old_id,who+" did not enter a new map")
+ 			check(w.maps_cleared==lap+1 and w.cleared==0 and w.total_seals()==(lap+1)*Court.SEALS,"Incorrect total seals")
+ 			check(not court.portal.visible and not ui.minimap.portal_known and ui.minimap.explored[ui.minimap._cell(court.exit_position)]==0,"Stale map discovery")
+ 			check(w.intro and w.guarding and w.player.position.distance_to(court.spawn_points[0])<0.2,"Unsafe arrival")
+@@ -102,8 +124,8 @@ func run() -> void:
+ 				"Druid": check(a.ranks[0]==1 and a.wolf_form and a.wolf.visible and a.hud.titles.M2.text=="Rend","Druid form or talent reset")
+ 		root.remove_child(w)
+ 		w.free()
+-		print("Checked ",who," • two portals and save/load")
++		print("Checked ",who," • two village round trips and save/load")
+ 		DirAccess.remove_absolute(ProjectSettings.globalize_path(Save.slot_for(who)))
+ 	if not failed:
+-		print("PASS: locked exit, discovery, consecutive maps, character progression, summons, items, save/load")
++		print("PASS: locked exit, discovery, village round trips, character progression, summons, items, save/load")
+ 	quit(1 if failed else 0)
+diff --git a/tests/roaming.gd b/tests/roaming.gd
+index dcb899f..1b5215c 100644
+--- a/tests/roaming.gd
++++ b/tests/roaming.gd
+@@ -14,7 +14,7 @@ func check(ok: bool, why: String) -> void:
+ 		push_error(why)
+ 
+ func run() -> void:
+-	for id in Court.NAMES.size():
++	for id in Court.COMBAT_COUNT:
+ 		var w = Main.instantiate()
+ 		var court = w.get_node("Court")
+ 		court.map_id = id
+@@ -38,6 +38,8 @@ func run() -> void:
+ 		check(entries.size()==21 and seals.size()==6 and sections==[3,3,3,3,3],"Missing residents at map entry")
+ 		for i in 96:
+ 			await physics_frame
++		for kind in battle.SENTRIES:
++			check(entries.any(func(unit): return unit.kind == kind), "Missing " + kind + " on " + Court.NAMES[id])
+ 		var walked := 0
+ 		for unit in entries:
+ 			if unit.body.position.distance_to(unit.home)>0.25:
+@@ -90,7 +92,7 @@ func run() -> void:
+ 		for i in battle.enemies.size():
+ 			var unit = battle.enemies[i]
+ 			var state: Dictionary = data.enemies[i]
+-			check(unit.seal==state.seal and unit.home==state.home and unit.destination==state.destination and unit.body.position==state.at,"Lost patrol or guardian on load")
++			check(unit.kind==state.kind and unit.seal==state.seal and unit.home==state.home and unit.destination==state.destination and unit.body.position==state.at,"Lost patrol or guardian on load")
+ 		print("Checked ",Court.NAMES[id]," • ",walked," moving at 1.6 s • ",who)
+ 		root.remove_child(w)
+ 		w.free()
+diff --git a/tests/spells.gd b/tests/spells.gd
+index aa32453..e457b35 100644
+--- a/tests/spells.gd
++++ b/tests/spells.gd
+@@ -192,8 +192,8 @@ func run() -> void:
+ 	check(mage.prepared_spell=="Healing Waters" and mage.ui.mana==100,"Full life wasted RR or mana")
+ 	check(Catalog.for_chain("RQ")=="Water Stream","RQ lost Water Stream")
+ 	reset_target()
+-	await cast("ER",target)
+-	check(mage.ward.lifetime==15.0 and mage.hud.status.text.contains("15 s"),"Shield is not a 15 second ward")
++	await cast("EE",target)
++	check(is_instance_valid(mage.ward) and mage.ward.lifetime==15.0 and mage.hud.status.text.contains("15 s"),"Shield is not a 15 second ward")
+ 	await frames(860)
+ 	check(is_instance_valid(mage.ward) and mage.blocks==1 and mage.ward.light.light_energy>0,"Ward expired early")
+ 	await frames(45)
+@@ -211,8 +211,8 @@ func run() -> void:
+ 			check(mage.prepared_spell==spell,"Wrong spell for "+recipe)
+ 	await click(Vector2(640,350),MOUSE_BUTTON_RIGHT)
+ 	check(mage.chain.is_empty(),"Right click failed to clear")
+-	await click(mage.hud.buttons.Q.get_global_rect().get_center())
+ 	await click(mage.hud.buttons.E.get_global_rect().get_center())
++	await click(mage.hud.buttons.R.get_global_rect().get_center())
+ 	check(mage.prepared_spell=="Stone Wall" and mage.casts.is_empty(),"Clicking rune slots cast a spell")
+ 	await key(KEY_X)
+ 	check(paused and mage.hud.rows.size()==Catalog.SPELLS.size() and mage.hud.selected=="Stone Wall","Book lost the selection")
+diff --git b/tests/trade.gd b/tests/trade.gd
+new file mode 100644
+index 0000000..6215794
+--- /dev/null
++++ b/tests/trade.gd
+@@ -0,0 +1,303 @@
++extends SceneTree
++
++const Main = preload("res://scenes/Main.tscn")
++const Court = preload("res://scripts/Court.gd")
++const Village = preload("res://scripts/Village.gd")
++const Save = preload("res://scripts/RunSave.gd")
++const Stash = preload("res://scripts/Stash.gd")
++var failed := false
++
++func _initialize() -> void:
++	run.call_deferred()
++
++func check(ok: bool, message: String) -> void:
++	if not ok:
++		failed = true
++		push_error(message)
++
++func start(who: String, zone := Court.VILLAGE) -> void:
++	if current_scene:
++		var old := current_scene
++		root.remove_child(old)
++		old.free()
++	var world = Main.instantiate()
++	world.get_node("Court").map_id = zone
++	world.get_node("Court").map_seed = 57315
++	root.add_child(world)
++	current_scene = world
++	world.get_node("GameUI").choose(who)
++	await physics_frame
++	await physics_frame
++
++func resume(who: String) -> void:
++	set_meta("rake_resume",Save.saved_runs()[who])
++	reload_current_scene()
++	await scene_changed
++	await physics_frame
++	await physics_frame
++
++func click(point: Vector2) -> void:
++	var move := InputEventMouseMotion.new()
++	move.position = point
++	root.push_input(move,true)
++	for down in [true,false]:
++		var event := InputEventMouseButton.new()
++		event.button_index = MOUSE_BUTTON_LEFT
++		event.pressed = down
++		event.position = point
++		root.push_input(event,true)
++		await process_frame
++	await process_frame
++
++func mouse(at: Vector2, down: bool) -> void:
++	var event := InputEventMouseButton.new()
++	event.position = at
++	event.button_index = MOUSE_BUTTON_LEFT
++	event.button_mask = MOUSE_BUTTON_MASK_LEFT if down else 0
++	event.pressed = down
++	root.push_input(event,true)
++	await process_frame
++
++func drag(source: Control, destination: Vector2) -> void:
++	var pos := source.get_global_rect().get_center()
++	await mouse(pos,true)
++	for point in [pos+Vector2(18,0),destination]:
++		var motion := InputEventMouseMotion.new()
++		motion.position = point
++		motion.relative = point-pos
++		motion.button_mask = MOUSE_BUTTON_MASK_LEFT
++		root.push_input(motion,true)
++		await process_frame
++		pos = point
++	await mouse(destination,false)
++
++func key(code: Key) -> void:
++	for down in [true,false]:
++		var event := InputEventKey.new()
++		event.pressed = down
++		event.keycode = code
++		root.push_input(event,true)
++		await process_frame
++
++func visit(site: String, x: float) -> void:
++	current_scene.player.position = Vector3(x,0,1.5)
++	await physics_frame
++	await physics_frame
++	await click(root.get_camera_3d().unproject_position(Village.TARGETS[site].get_center()))
++
++func button(b: Button) -> void:
++	await click(b.get_global_rect().get_center())
++
++func drops() -> void:
++	for who in Save.CLASSES:
++		await start(who,0)
++		var battle = current_scene.population
++		var victim = battle.enemies[0]
++		battle.hurt(victim,999)
++		battle.hurt(victim,999)
++		battle.hurt(battle.boss,999)
++		check(battle.gold_drops.size()==2,who+" should get one drop per kill")
++		check(current_scene.player.gold==0,"Gold awarded before reaching the drop")
++		for drop in battle.gold_drops:
++			check(drop.amount in range(1,4),"Unexpected gold amount")
++		if who=="Necromancer":
++			check(battle.loot.size()==2,"Gold displaced soul drops")
++	await start("Mage",0)
++	var w = current_scene
++	var battle = w.population
++	var ui = w.get_node("GameUI")
++	for enemy in battle.enemies:
++		enemy.delay = 9999
++	var victim = battle.enemies[0]
++	victim.body.position = w.player.position+Vector3.FORWARD*5
++	battle.hurt(victim,999)
++	for i in 35:
++		await physics_frame
++	var value: int = battle.gold_drops[0].amount
++	check(w.player.gold==0 and Save.write_run(ui)==OK,"Save with uncollected gold")
++	await resume("Mage")
++	w = current_scene
++	battle = w.population
++	check(battle.gold_drops.size()==1 and battle.gold_drops[0].amount==value,"Lost a drop on reload")
++	w.player.position = battle.gold_drops[0].position.slide(Vector3.UP)
++	for i in 45:
++		await physics_frame
++	check(w.player.gold==value and battle.gold_drops.is_empty(),"Nearby gold was not collected exactly once")
++	check(Save.write_run(w.get_node("GameUI"))==OK,"Save after collecting gold")
++	await resume("Mage")
++	w = current_scene
++	check(w.player.gold==value and w.population.gold_drops.is_empty(),"Reload duplicated or lost gold")
++	w.cleared = Court.SEALS
++	w.guarding = false
++	w.intro = false
++	w._refresh()
++	w.player.position = w.get_node("Court").exit_position
++	for i in 6:
++		await process_frame
++	check(current_scene.get_node("Court").map_id==Court.VILLAGE and current_scene.player.gold==value,"Lost gold on return")
++	current_scene.enter_portal(2)
++	await scene_changed
++	check(current_scene.player.gold==value,"Lost gold when entering combat")
++
++func trade() -> void:
++	await start("Mage")
++	var w = current_scene
++	w.player.gold = 9
++	var panels = w.get_node("GameUI").panels
++	var shop = panels.trade
++	w.mage.prepare("Q")
++	w.mage.prepare("Q")
++	for site in Village.TARGETS:
++		await visit(site,0)
++		check(not paused and not shop.dialog and w.mage.chain=="QQ","Distant interaction opened the menu or cast a spell")
++	await visit("Market",3.3)
++	check(paused and shop.dialog!=null and w.mage.chain=="QQ","Nearby market click")
++	check(shop.dialog.find_children("*","Button",true,false).size()==1,"Shop should have no items")
++	await key(KEY_I)
++	check(not panels.inventory_panel.visible,"Inventory opened behind the shop")
++	await key(KEY_ESCAPE)
++	await key(KEY_I)
++	check(paused and panels.inventory_gold.is_visible_in_tree() and panels.inventory_gold.text.ends_with("9"),"Gold missing in inventory")
++	await key(KEY_ESCAPE)
++	panels.toggle_gear("vest")
++	check(Save._write_file(Save.stash_path(),{"gold":0,"potions":[0,0,0]})==OK,"Old stash setup")
++	await visit("Stash",-1.7)
++	var chest = shop.dialog
++	check(paused and chest.bag_slots.size()==20 and chest.chest_slots.size()==50 and chest.withdraw.disabled,"Empty shared inventory")
++	check(chest.bag_slots[4].global_position.x<chest.chest_slots[0].global_position.x,"Reversed stash panels")
++	check(not panels.inventory_panel.visible and chest.find_children("*","SubViewport",true,false).is_empty(),"Stash exposed the character model")
++	check(chest.bag_slots[3].item=="" and chest.session.backpack==w.player.bag.slots,"Stash showed worn gear or lost bag order")
++	var shift := InputEventKey.new()
++	shift.keycode = KEY_SHIFT
++	shift.pressed = true
++	Input.parse_input_event(shift)
++	await process_frame
++	await button(chest.deposit)
++	await button(chest.bag_slots[0])
++	shift.pressed = false
++	Input.parse_input_event(shift)
++	await process_frame
++	check(chest.session.gold(true)==9 and chest.deposit.disabled and chest.session.staged.potions[0]==5,"Shift should transfer the entire stack")
++	await drag(chest.bag_slots[6],chest.chest_slots[49].get_global_rect().get_center())
++	check(chest.chest_slots[49].item=="sword" and chest.bag_slots[6].item=="","Gear drop in final stash cell")
++	await key(KEY_ESCAPE)
++	check(w.player.gold==9 and Save.read_stash().gold==0 and w.player.bag.slots[6]=="sword" and panels.flasks[0].charges==5,"Cancel changed inventory")
++	await visit("Stash",-1.7)
++	chest = shop.dialog
++	await button(chest.deposit)
++	await button(chest.deposit)
++	await button(chest.bag_slots[0])
++	await button(chest.bag_slots[1])
++	await button(chest.bag_slots[6])
++	await drag(chest.chest_slots[2],chest.chest_slots[49].get_global_rect().get_center())
++	await drag(chest.bag_slots[2],chest.bag_slots[17].get_global_rect().get_center())
++	await button(chest.save_button)
++	check(not paused and w.player.gold==7 and panels.flasks[0].charges==4,"Stash deposit")
++	var saved := Save.read_stash()
++	check(saved.gold==2 and saved.potions==[1,1,0] and saved.slots[49]=="sword" and saved.slots[0]=="health","Incorrect stash contents")
++	check(w.player.bag.slots[17]=="ring" and w.player.bag.slots[6]=="" and w.player.bag.armor()==15,"Backpack changes lost or armor unequipped")
++	await key(KEY_I)
++	check(panels.inventory_panel.title.text.find("Dawnsteel")==-1,"Stashed item still selected in inventory")
++	await key(KEY_ESCAPE)
++	await start("Warrior")
++	shop = current_scene.get_node("GameUI").panels.trade
++	await visit("Stash",-1.7)
++	chest = shop.dialog
++	check(chest.session.gold(true)==2 and chest.chest_slots[49].item=="sword" and chest.bag_slots[3].item=="vest","Wrong character inventory or stash")
++	await button(chest.chest_slots[1])
++	check(chest.session.staged.potions[1]==1 and chest.save_button.disabled,"Warrior took an unusable flask")
++	await button(chest.withdraw)
++	await button(chest.chest_slots[0])
++	await drag(chest.chest_slots[49],chest.bag_slots[12].get_global_rect().get_center())
++	await button(chest.save_button)
++	check(current_scene.player.gold==1 and Save.read_stash().gold==1,"Warrior withdrawal")
++	check(current_scene.player.bag.slots.count("sword")==2 and Save.read_stash().slots[49]=="","Shared gear transfer")
++	await resume("Mage")
++	check(current_scene.player.gold==7 and Save.read_stash().potions==[0,1,0],"Loading Mage rewound the shared inventory")
++	check(not current_scene.player.bag.slots.has("sword") and current_scene.player.bag.slots[17]=="ring","Reload recreated deposited gear")
++	await resume("Warrior")
++	check(current_scene.player.gold==1 and current_scene.get_node("GameUI").panels.flasks[0].charges==6,"Withdrawn resources lost on reload")
++	await key(KEY_I)
++	var view = current_scene.get_node("GameUI").panels.inventory_panel
++	await button(view.slots[12])
++	check(view.slots[6].item=="sword" and view.slots[12].item=="" and view.equipment.Weapon.item=="sword","Equipping the second copy moved the first")
++	await button(view.slots[6])
++	check(view.equipment.Weapon.item=="sword","Clicking spare removed equipped gear")
++	await key(KEY_ESCAPE)
++	var before := Save.read_stash()
++	var after := before.duplicate(true)
++	after.gold = 99
++	check(Save.save_transfer(current_scene.get_node("GameUI"),before,after)!=OK,"Overdraft accepted")
++	check(Save.read_stash()==before and current_scene.player.gold==1,"Failed transfer changed balance")
++	after = before.duplicate(true)
++	after.potions[1] = 0
++	after.slots[1] = ""
++	check(Save.save_transfer(current_scene.get_node("GameUI"),before,after)!=OK,"Warrior took Mana Potions")
++
++	after = before.duplicate(true)
++	after.slots[3] = "vest"
++	check(Save.save_transfer(current_scene.get_node("GameUI"),before,after)!=OK,"Created free gear by transferring")
++	check(Save.read_stash()==before,"Bad transfer changed stash")
++
++func limits() -> void:
++	# All checks below use a separate draft, without touching either live inventory.
++	var panels = current_scene.get_node("GameUI").panels
++	var draft := Stash.new(panels,Save.read_stash())
++	var initial := draft.backpack.duplicate()
++	var rage: int = panels.flasks[1].charges
++	draft.move(false,1,true,49)
++	check(draft.staged.slots[49]=="rage" and draft.staged.potions[2]==rage and draft.carried[1].charges==0,"Dragging a Rage stack")
++	draft.move(true,49,false,15)
++	check(draft.backpack[15]=="resource" and draft.backpack[1]=="" and draft.carried[1].charges==rage,"Repositioned flask binding")
++	check(draft.staged.slots[49]=="" and draft.staged.potions[2]==0,"Empty potion stack left in stash")
++	draft.move(false,15,false,1)
++	check(draft.backpack==initial and not draft.changed(),"Reverting all edits left a dirty draft")
++	draft.staged.slots.fill("helm")
++	draft.staged.potions.fill(0)
++	check(draft.transfer(false,2,false)!="" and draft.backpack==initial,"Full stash lost a gear item")
++	check(draft.transfer(false,0,false)!="" and draft.carried[0].charges==panels.flasks[0].charges,"Full stash consumed a potion")
++	draft.move(false,2,true,49)
++	check(draft.staged.slots[49]=="ring" and draft.backpack[2]=="helm","Occupied cells did not swap")
++	for i in draft.backpack.size():
++		if draft.backpack[i]=="":
++			draft.backpack[i] = "vest"
++	check(draft.transfer(true,49,false)!="" and draft.staged.slots[49]=="ring","Full backpack lost gear")
++	check(panels.player.bag.slots==initial and Save.read_stash().slots.count("helm")==0,"Draft mutated live state")
++
++func recovery() -> void:
++	# Simulate a shutdown between the stash commit and the class slot update.
++	var stash := Save.read_stash()
++	var hero: Dictionary = Save.saved_runs().Warrior
++	stash.gold += hero.gold
++	hero.gold = 0
++	stash.pending = hero
++	check(Save._write_file(Save.stash_path(),stash)==OK,"Set up interrupted transfer")
++	await resume("Warrior")
++	check(current_scene.player.gold==0 and Save.read_stash().gold==2,"Interrupted deposit duplicated gold")
++	check(Save.write_run(current_scene.get_node("GameUI"))==OK,"Retry interrupted transfer")
++	check(not Save.read_stash().has("pending") and Save.saved_runs().Warrior.gold==0,"Transfer did not settle")
++	check(Save._write_file(Save.stash_path(),{"gold":2,"potions":[2,0,3]})==OK,"Set up pre-grid stash")
++	var migrated := Save.read_stash()
++	check(migrated.slots.size()==50 and migrated.slots[0]=="health" and migrated.slots[1]=="rage" and migrated.potions==[2,0,3],"Failed balance migration")
++	migrated.slots.resize(49)
++	check(Save._write_file(Save.stash_path(),migrated)==OK and Save.read_stash().is_empty(),"Short stash grid accepted")
++	var file := FileAccess.open(Save.stash_path(),FileAccess.WRITE)
++	file.store_string("incomplete")
++	file.close()
++	await visit("Stash",-1.7)
++	var shop = current_scene.get_node("GameUI").panels.trade
++	check(shop.dialog.save_button.disabled and Save.read_stash().is_empty(),"Damaged stash could be overwritten")
++	await key(KEY_ESCAPE)
++	check(Save.saved_runs().size()==2,"Damaged stash hid character slots")
++
++func run() -> void:
++	Save.legacy_slot = "user://test-trade-%s.save" % Time.get_ticks_usec()
++	await drops()
++	await trade()
++	limits()
++	await recovery()
++	for path in [Save.slot_for("Mage"),Save.slot_for("Warrior"),Save.stash_path()]:
++		DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
++	if not failed:
++		print("PASS: gold, shop, 20/50 slots, gear and flask transfers, full grids, cancel, migration, recovery and cross-class reload")
++	quit(1 if failed else 0)
+diff --git b/tests/wolf.gd b/tests/wolf.gd
+new file mode 100644
+index 0000000..18f386b
+--- /dev/null
++++ b/tests/wolf.gd
+@@ -0,0 +1,68 @@
++extends SceneTree
++
++const Main = preload("res://scenes/Main.tscn")
++const Original = preload("res://assets/models/wolf-game.glb")
++var failed := false
++
++func _initialize() -> void:
++	run.call_deferred()
++
++func check(ok: bool, message: String) -> void:
++	if not ok:
++		failed = true
++		push_error(message)
++
++func coat(model: Node3D) -> MeshInstance3D:
++	return model.find_children("*","MeshInstance3D",true,false)[0]
++
++func run() -> void:
++	var world = Main.instantiate()
++	world.get_node("Court").map_id = 0
++	world.get_node("Court").map_seed = 57315
++	root.add_child(world)
++	current_scene = world
++	world.get_node("GameUI").choose("Druid")
++	world.druid.set_form(true,false)
++	var wolf: Node3D = world.druid.wolf
++	var fur := coat(wolf)
++	var enemy = world.population.enemies.filter(func(e): return e.kind=="Wolf").front()
++	var other := coat(enemy.body)
++	check(fur.mesh==other.mesh and fur.skin==other.skin,"Enemy and Druid should use the same corrected rig")
++	check(fur.get_active_material(0)!=other.get_active_material(0),"Enemy tint leaked to the Druid")
++	var original := Original.instantiate()
++	var source := coat(original)
++	check(fur.mesh!=source.mesh and fur.skin!=source.skin,"Changed imported resources")
++	var lods = RenderingServer.mesh_get_surface(fur.mesh.get_rid(),0).lods
++	check(lods==RenderingServer.mesh_get_surface(source.mesh.get_rid(),0).lods,"Changed distant wolf geometry")
++	var arrays := fur.mesh.surface_get_arrays(0)
++	var positions: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
++	var bones: PackedInt32Array = arrays[Mesh.ARRAY_BONES]
++	var paws := {}
++	var tail := PackedVector3Array()
++	var misplaced := 0
++	for i in positions.size():
++		var bone := bones[i*4]
++		var part := fur.skin.get_bind_name(bone)
++		if part.ends_with("Paw"):
++			paws[part] = true
++			if positions[i].y>0.21:
++				misplaced += 1
++		elif part=="Brush":
++			tail.append(fur.skin.get_bind_pose(bone)*positions[i])
++	check(paws.size()==4 and misplaced==0,"Back fur or knee caps still moving with paws")
++	var skeleton := wolf.find_children("*","Skeleton3D",true,false)[0] as Skeleton3D
++	var brush := skeleton.find_bone("Brush")
++	var animator: AnimationPlayer = world.player.animator
++	animator.play("Stride")
++	var floor_clearance := INF
++	for frame in 72:
++		animator.seek(animator.current_animation_length*frame/72.0,true)
++		skeleton.force_update_all_bone_transforms()
++		var pose := skeleton.get_bone_global_pose(brush)
++		for point in tail:
++			floor_clearance = minf(floor_clearance,(pose*point).y)
++	check(not tail.is_empty() and floor_clearance>0,"Tail passes through the ground during Stride")
++	original.free()
++	if not failed:
++		print("PASS: Druid and enemy wolf skin, paw bindings, separate materials, detail levels and tail clearance")
++	quit(1 if failed else 0)

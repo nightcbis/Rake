@@ -3,18 +3,26 @@ extends CanvasLayer
 @onready var ui = get_parent()
 @onready var arena = ui.get_parent()
 @onready var player = arena.player
+@onready var court = arena.get_node("Court")
 
-var inventory_panel: Control
+const BagView = preload("res://scripts/InventoryPanel.gd")
+var inventory_panel: BagView
+var inventory_gold: Label
+const VillageTrade = preload("res://scripts/VillageTrade.gd")
+var trade: VillageTrade
 var skill_tree_panel: Control
 var is_open = false
 const Flask = preload("res://scripts/Flask.gd")
 const FLASK_ACTIONS := ["flask_1","flask_2"]
 var flasks: Array[Flask] = []
-var equipped := false
+var equipped: bool:
+	get:
+		return player.bag.worn.has("boots")
 var learned := []
 const Style = preload("res://scripts/MenuStyle.gd")
 const RunSave = preload("res://scripts/RunSave.gd")
 var world_map: Control
+var portal_menu: ColorRect
 var pause_panel: Control
 var save_button: Button
 var save_status: Label
@@ -29,16 +37,23 @@ func _ready():
 	else:
 		flasks = [Flask.new(Flask.Kind.HEALTH,0.25,5), Flask.new(Flask.Kind.MANA,0.25,3)]
 
-	# Create inventory panel
-	inventory_panel = create_panel("Inventory", 560, 440, Vector2(360, 140))
-	inventory_panel.visible = false
-	add_child(inventory_panel)
+	_build_inventory()
 
 	# Create skill tree panel
 	skill_tree_panel = create_panel("Skill Tree", 560, 440, Vector2(360, 140))
 	skill_tree_panel.visible = false
 	add_child(skill_tree_panel)
 	_build_pause()
+	if court.map_id == court.VILLAGE:
+		trade = VillageTrade.new()
+		add_child(trade)
+
+func _build_inventory() -> void:
+	inventory_panel = BagView.new()
+	inventory_panel.name = "InventoryPanel"
+	inventory_panel.hide()
+	add_child(inventory_panel)
+	inventory_gold = inventory_panel.gold_label
 
 func _build_pause() -> void:
 	pause_panel = ColorRect.new()
@@ -81,7 +96,59 @@ func _close_map() -> void:
 	world_map = null
 	get_tree().paused = false
 
+func _open_portal_menu() -> void:
+	get_tree().paused = true
+	portal_menu = ColorRect.new()
+	portal_menu.name = "PortalMenu"
+	portal_menu.color = Color("030910a8")
+	Style.place(self,portal_menu,Rect2(0,0,1280,720))
+	var frame := Panel.new()
+	var height: int = 176+52*court.COMBAT_COUNT
+	frame.add_theme_stylebox_override("panel",Style.box(Style.INK,Color("947c50"),10))
+	Style.place(portal_menu,frame,Rect2(410,(720-height)*0.5,460,height))
+	Style.label(frame,"Choose a map",Rect2(0,14,460,54),34,Style.IVORY,true)
+	Style.ornament(frame,Vector2(230,77),265)
+	for id in court.COMBAT_COUNT:
+		var row := Style.button(frame,court.NAMES[id],Rect2(38,98+52*id,384,44),_choose_map.bind(id))
+		Style.label(row,"◆",Rect2(12,0,36,44),17,Color(court.LIGHT[id]))
+		Style.label(row,"›",Rect2(336,0,36,44),26,Style.GOLD)
+	Style.button(frame,"Esc   ·   Cancel",Rect2(140,height-64,180,40),_close_portal_menu).add_theme_font_size_override("font_size",16)
+
+func _close_portal_menu() -> void:
+	portal_menu.hide()
+	portal_menu.queue_free()
+	portal_menu = null
+	get_tree().paused = false
+
+func _choose_map(id: int) -> void:
+	_close_portal_menu()
+	arena.enter_portal(id)
+
 func _input(event):
+	if inventory_panel.visible and inventory_panel.editor.visible and event is InputEventKey:
+		if event.is_action_pressed("ui_cancel"):
+			inventory_panel.cancel_name()
+			get_viewport().set_input_as_handled()
+		return
+	if trade and trade.dialog:
+		if event.is_action_pressed("ui_cancel"):
+			trade.close()
+			get_viewport().set_input_as_handled()
+		return
+	if portal_menu:
+		if event.is_action_pressed("ui_cancel"):
+			_close_portal_menu()
+			get_viewport().set_input_as_handled()
+		return
+	if event is InputEventMouseButton and event.pressed:
+		if get_tree().paused or arena.won or arena.life <= 0 or get_viewport().gui_get_hovered_control():
+			return
+		if event.button_index == MOUSE_BUTTON_LEFT and trade and trade.interact(event.position):
+			get_viewport().set_input_as_handled()
+		elif event.button_index == MOUSE_BUTTON_RIGHT and court.village_portal_at(event.position):
+			_open_portal_menu()
+			get_viewport().set_input_as_handled()
+		return
 	if event is InputEventKey and event.pressed and not event.echo:
 		if world_map:
 			if event.is_action_pressed("world_map") or event.keycode==KEY_ESCAPE:
@@ -194,42 +261,9 @@ func create_panel(title: String, width: int, height: int, position: Vector2) -> 
 
 	return panel
 
-func update_inventory():
-	var container = VBoxContainer.new()
-	container.name = "InventoryContainer"
-	container.position = Vector2(20, 50)
-	container.size = Vector2(520, 370)
-	container.alignment = BoxContainer.ALIGNMENT_CENTER
-	container.add_theme_constant_override("separation", 18)
-
-	# Clear existing children
-	for child in inventory_panel.get_children():
-		if child is Container:
-			child.hide()
-			child.queue_free()
-
-	inventory_panel.add_child(container)
-
-	for i in flasks.size():
-		var flask := flasks[i]
-		var button := Button.new()
-		var key := "%d    " % (i+1) if arena.active_controller() else ""
-		button.text = "%s%s    ×%d" % [key,flask.description(),flask.charges]
-		button.custom_minimum_size = Vector2(200, 50)
-		button.disabled = not flask.can_use(arena,ui)
-		button.pressed.connect(use_flask.bind(i,true))
-		container.add_child(button)
-
-	# Boots
-	var boots_btn = Button.new()
-	boots_btn.text = "Boots (+1 speed)"
-	boots_btn.custom_minimum_size = Vector2(200, 50)
-	boots_btn.position = Vector2(10, 110)
-	if equipped:
-		boots_btn.text = "Boots equipped"
-		boots_btn.disabled = true
-	boots_btn.connect("pressed",Callable(self,"equip_boots"))
-	container.add_child(boots_btn)
+func update_inventory() -> void:
+	if inventory_panel.visible:
+		inventory_panel.refresh()
 
 func use_flask(index: int, from_bag := false) -> void:
 	if get_tree().paused and not (from_bag and inventory_panel.visible):
@@ -242,11 +276,23 @@ func use_flask(index: int, from_bag := false) -> void:
 	if inventory_panel.visible:
 		update_inventory()
 
-func equip_boots():
+func equip_boots() -> void:
 	if not equipped:
-		equipped = true
-		player.speed += 1
-		update_inventory()
+		toggle_gear("boots")
+
+func toggle_gear(id: String, destination := -1, source := -1) -> void:
+	var old_speed: int = player.bag.bonus("speed")
+	if not player.bag.toggle(id,destination,source):
+		return
+	player.speed += player.bag.bonus("speed")-old_speed
+	arena.life = minf(arena.life,arena.max_life)
+	arena._refresh()
+	var active = arena.active_controller()
+	if active:
+		if active.hud.has_method("_update_details"):
+			active.hud._update_details()
+		active.hud._refresh()
+	update_inventory()
 
 func update_skill_tree():
 	for child in skill_tree_panel.get_children():

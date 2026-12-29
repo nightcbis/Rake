@@ -28,7 +28,7 @@ func _ready() -> void:
 	_update_details()
 
 func _stats(key: String) -> Dictionary:
-	return skills.stats(key,master.ranks,preview_wolf if page=="Spells" else master.wolf_form)
+	return master.skill_stats(key,preview_wolf if page=="Spells" else master.wolf_form)
 
 func _update_space_help() -> void:
 	space_help = "Bound     ·     4 m     ·     2 s cooldown     ·     Deal %d damage within 2.4 m when you land." % master.bound_damage()

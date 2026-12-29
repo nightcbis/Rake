@@ -148,14 +148,17 @@ func _say(text: String) -> void:
 	message = text
 	message_time = 1.4
 
+func spell_stats(spell: String) -> Dictionary:
+	return hero.bag.enhance("Mage",Catalog.stats(spell,levels),spell)
+
 func cast_spell(spell: String, aim: Vector3) -> bool:
 	if not Catalog.SPELLS.has(spell) or arena.won or arena.life<=0 or get_tree().paused:
 		return false
-	var data := Catalog.stats(spell,levels)
+	var data := spell_stats(spell)
 	if not unlocked(spell):
 		_say("%s unlocks at level %d" % [spell,battle.level_for(spell)])
 		return false
-	if spell == "Healing Waters" and arena.life >= arena.MAX_LIFE:
+	if spell == "Healing Waters" and arena.life >= arena.max_life:
 		_say("Already at full life")
 		return false
 	if ui.mana < data.mana:

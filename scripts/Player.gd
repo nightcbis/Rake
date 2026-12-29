@@ -7,6 +7,8 @@ signal dash_step(from: Vector3, to: Vector3)
 @export var jump_speed := 7.5
 @onready var animator := $Hero.find_child("AnimationPlayer", true, false) as AnimationPlayer
 var cooldown := 0.0
+var gold := 0
+var bag := preload("res://scripts/Inventory.gd").new()
 var hero_model: Node3D
 var cast_animation: StringName
 
@@ -140,6 +142,10 @@ func _face_cursor() -> void:
 func holding_block() -> bool:
 	return has_shield and Input.is_action_pressed("warrior_block") and _space_unlocked()
 
+func movement_speed() -> float:
+	var wolf: bool = travel_name=="Bound" and get_parent().druid.wolf_form
+	return speed*1.25 if wolf else speed
+
 func _physics_process(delta: float) -> void:
 	var direction := Input.get_vector("left", "right", "forward", "back")
 	travel_cooldown = maxf(0.0,travel_cooldown-delta)
@@ -152,9 +158,8 @@ func _physics_process(delta: float) -> void:
 		if travel_time > 0.0:
 			return
 	var blocking := holding_block()
-	var pace := speed*0.4 if blocking else speed
+	var pace := speed*0.4 if blocking else movement_speed()
 	if travel_name=="Bound" and get_parent().druid.wolf_form:
-		pace *= 1.25
 		if not direction.is_zero_approx() and animator.current_animation!=cast_animation:
 			hero_model.rotation.y = atan2(-direction.x,-direction.y)
 	velocity.x = direction.x*pace

@@ -2,17 +2,16 @@ extends Button
 
 const Style = preload("res://scripts/MenuStyle.gd")
 const RunSave = preload("res://scripts/RunSave.gd")
-const TINT := {"Mage":"85cfff","Necromancer":"74dfb4","Rogue":"ef8e7d","Warrior":"f1c47b","Druid":"bfdb80"}
-const STANCE := {"Mage":0.22,"Necromancer":0.20,"Rogue":-0.18,"Warrior":-0.33,"Druid":-0.21}
+const HeroView = preload("res://scripts/HeroView.gd")
 var hue: Color
 var model: Node3D
-var viewport: SubViewport
+var viewport: HeroView
 var highlighted := false
 
 func setup(hero: String, health: int, choose: Callable) -> void:
 	text = hero
 	name = hero+"Card"
-	hue = Color(TINT[hero])
+	hue = Color(HeroView.TINT[hero])
 	mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	# Keep the button's name for keyboard navigation and accessibility.
 	for state in ["normal","hover","pressed","focus","disabled","hover_pressed"]:
@@ -62,44 +61,15 @@ func reveal(index: int) -> void:
 	if viewport:
 		viewport.render_target_update_mode = SubViewport.UPDATE_WHEN_VISIBLE
 		return
-	viewport = SubViewport.new()
-	viewport.size = Vector2i(int(size.x)-4,292)
-	viewport.own_world_3d = true
-	viewport.transparent_bg = true
-	viewport.msaa_3d = Viewport.MSAA_4X
-	viewport.render_target_update_mode = SubViewport.UPDATE_WHEN_VISIBLE
+	viewport = HeroView.new()
 	add_child(viewport)
+	viewport.setup(text,Vector2i(int(size.x)-4,292),index)
+	model = viewport.model
 	var display := TextureRect.new()
 	display.texture = viewport.get_texture()
 	display.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	Style.place(self,display,Rect2(2,10,size.x-4,292))
-	var eye := Camera3D.new()
-	viewport.add_child(eye)
-	eye.projection = Camera3D.PROJECTION_ORTHOGONAL
-	eye.size = 3.17 if text=="Druid" else (3.03 if text in ["Necromancer","Warrior"] else 2.94)
-	eye.position = Vector3(0,2.1,6)
-	eye.look_at(Vector3(0,eye.size*0.38,0))
-	eye.environment = Environment.new()
-	eye.environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	eye.environment.ambient_light_color = Color("c2d4eb")
-	eye.environment.ambient_light_energy = 0.66
-	_light(Vector3(-38,-33,0),Color("fff0d9"),1.38)
-	_light(Vector3(-25,148,0),hue,1.78)
-	model = load("res://assets/models/"+text.to_lower()+"-game.glb").instantiate()
-	viewport.add_child(model)
-	model.rotation.y = PI+STANCE[text]
-	var clip: AnimationPlayer = model.find_child("AnimationPlayer",true,false)
-	clip.get_animation("Idle").loop_mode = Animation.LOOP_LINEAR
-	clip.play("Idle")
-	clip.seek(index*0.68,true)
-
-func _light(angle: Vector3, tint: Color, strength: float) -> void:
-	var lamp := DirectionalLight3D.new()
-	viewport.add_child(lamp)
-	lamp.rotation_degrees = angle
-	lamp.light_color = tint
-	lamp.light_energy = strength
 
 func _process(delta: float) -> void:
 	if model and is_visible_in_tree():
-		model.rotation.y = lerp_angle(model.rotation.y,PI+(0.0 if highlighted else STANCE[text]),minf(1,delta*6))
+		model.rotation.y = lerp_angle(model.rotation.y,PI+(0.0 if highlighted else HeroView.STANCE[text]),minf(1,delta*6))

@@ -2,7 +2,7 @@ extends CanvasLayer
 
 const Flask = preload("res://scripts/Flask.gd")
 const FlaskIcon = preload("res://scripts/FlaskIcon.gd")
-const RESOURCE_COLORS := [Color("ff8396"),Color("78c9ff"),Color("ffab54")]
+const RESOURCE_COLORS := FlaskIcon.TINTS
 const GOLD := Color("efd293")
 const MINT := Color("86f3be")
 const LIGHT := Color("f5efdf")
@@ -259,7 +259,7 @@ func _refresh_resources() -> void:
 	var arena = master.arena
 	var ui = master.ui
 	var values := [arena.life,master.rage if arena.warrior else int(ui.mana)]
-	var caps := [arena.MAX_LIFE,master.MAX_RAGE if arena.warrior else ui.max_mana]
+	var caps := [arena.max_life,master.MAX_RAGE if arena.warrior else ui.max_mana]
 	for i in 2:
 		stats[i].text = "%s   %s / %d" % [["Life","Rage" if arena.warrior else "Mana"][i],String.num(values[i],2).trim_suffix(".0"),caps[i]]
 		bars[i].max_value = caps[i]

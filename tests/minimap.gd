@@ -29,7 +29,7 @@ func check_fullscreen(ui) -> void:
 		check(false,"M did not open the map")
 		return
 	check(paused and not map.visible and view.size==Vector2(1280,720),"Map did not cover or pause the game")
-	check(view.atlas.get_shader_parameter("fog")==map.fog and not view.show_portal,"Fog mismatch or exit spoiler")
+	check(view.atlas.get_shader_parameter("fog")==map.fog and view.show_portal == (map.court.map_id == Court.VILLAGE),"Fog mismatch or exit spoiler")
 	var focus: Vector2 = view.focus
 	var wheel := InputEventMouseButton.new()
 	wheel.pressed = true
@@ -79,7 +79,10 @@ func run() -> void:
 		var initial: int = map.explored.count(255)
 		var start_cell: int = map._cell(start)
 		check(initial>0 and map.explored[start_cell]==255,"Spawn missing on map")
-		check(map.explored[map._cell(court.exit_position)]==0,"Unvisited exit visible")
+		if id == Court.VILLAGE:
+			check(map.portal_known and map.chart.get_shader_parameter("outdoors"),"Village portal or streets missing")
+		else:
+			check(map.explored[map._cell(court.exit_position)]==0,"Unvisited exit visible")
 		var previous: Vector2 = map.chart.get_shader_parameter("focus")
 		Input.action_press("forward")
 		for frame in 20:
@@ -91,6 +94,14 @@ func run() -> void:
 		map._track()
 		check(is_equal_approx(map.arrow.rotation,PI/2),"East-facing player marker")
 		await check_fullscreen(ui)
+		if id == Court.VILLAGE:
+			var house: Rect2 = court.map_pillars[0]
+			var center := Vector3(house.get_center().x,0,house.get_center().y)
+			check(map.terrain[map._cell(center)]==0,"Cottage marked as walkable")
+			check(hero.test_move(Transform3D(Basis.IDENTITY,center+Vector3.BACK*3.2),Vector3.FORWARD*2),"Cottage lacks collision")
+			root.remove_child(w)
+			w.free()
+			continue
 		if id==Court.OUTDOOR:
 			check(map.chart.get_shader_parameter("outdoors") and not court.crop_plots.is_empty(),"Missing outdoor landmarks")
 			var tree := Vector3.ZERO

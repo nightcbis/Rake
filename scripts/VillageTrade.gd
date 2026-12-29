@@ -1,0 +1,77 @@
+extends Control
+
+const Village = preload("res://scripts/Village.gd")
+const Style = preload("res://scripts/MenuStyle.gd")
+const MarketPanel = preload("res://scripts/MarketPanel.gd")
+const StashPanel = preload("res://scripts/StashPanel.gd")
+
+@onready var panels = get_parent()
+@onready var player = panels.player
+var hints := {}
+var dialog: ColorRect
+
+func _ready() -> void:
+	name = "VillageTrade"
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	for site in Village.TARGETS:
+		var hint := Style.label(self,"",Rect2(0,0,158,32),15,Style.GOLD)
+		hint.add_theme_stylebox_override("normal",Style.box(Style.INK,Color("947c50")))
+		hint.hide()
+		hints[site] = hint
+
+func _process(_dt: float) -> void:
+	var camera := get_viewport().get_camera_3d()
+	var pointer := get_viewport().get_mouse_position()
+	for site in hints:
+		var hint: Label = hints[site]
+		var bounds: AABB = Village.TARGETS[site]
+		var top := bounds.get_center()+Vector3.UP*bounds.size.y*0.5
+		if get_tree().paused or panels.arena.won or camera.is_position_behind(top):
+			hint.hide()
+			continue
+		var near := Village.in_reach(bounds,player.position)
+		hint.visible = near or _points_at(bounds,pointer)
+		if hint.visible:
+			hint.position = camera.unproject_position(top)-Vector2(79,44)
+			hint.text = "Open shop" if site=="Market" else "Shared stash"
+			if not near:
+				hint.text = "Move closer"
+
+func _points_at(bounds: AABB, pointer: Vector2) -> bool:
+	var camera := get_viewport().get_camera_3d()
+	return bounds.intersects_ray(camera.project_ray_origin(pointer),camera.project_ray_normal(pointer)) != null
+
+func interact(pointer: Vector2) -> bool:
+	for site in hints:
+		var bounds: AABB = Village.TARGETS[site]
+		var hint: Label = hints[site]
+		if not _points_at(bounds,pointer) and not (hint.visible and hint.get_global_rect().has_point(pointer)):
+			continue
+		# Clicking a distant stall should never fire the player's primary ability.
+		if Village.in_reach(bounds,player.position):
+			if site=="Market":
+				_open_market()
+			else:
+				_open_stash()
+		return true
+	return false
+
+func close() -> void:
+	dialog.hide()
+	dialog.queue_free()
+	dialog = null
+	get_tree().paused = false
+
+func _open_market() -> void:
+	get_tree().paused = true
+	var market := MarketPanel.new()
+	dialog = market
+	add_child(market)
+	market.open(panels,close)
+
+func _open_stash() -> void:
+	get_tree().paused = true
+	var stash := StashPanel.new()
+	dialog = stash
+	add_child(stash)
+	stash.open(panels,close)

@@ -131,7 +131,7 @@ func _refresh_primary(chain: String) -> void:
 		var mana: int = Catalog.SPELLS[spell].mana
 		var learned: bool = master.unlocked(spell)
 		var enough: bool = master.ui.mana>=mana
-		var full: bool = spell=="Healing Waters" and master.arena.life>=master.arena.MAX_LIFE
+		var full: bool = spell=="Healing Waters" and master.arena.life>=master.arena.max_life
 		buttons.M1.disabled = not learned or not enough or full
 		costs.M1.text = "%d MP" % mana if learned else "Lv %d" % master.battle.level_for(spell)
 		hue = GOLD if not learned else (STEEL if enough else RED)
@@ -193,7 +193,7 @@ func _select(panel: Panel, spell: String) -> void:
 		detail.hide()
 		detail.queue_free()
 	selected = spell
-	var info := Catalog.stats(spell,master.levels)
+	var info := master.spell_stats(spell)
 	var hue: Color = Catalog.COLORS[info.element]
 	for id in rows:
 		var edge: Color = Catalog.COLORS[Catalog.SPELLS[id].element]

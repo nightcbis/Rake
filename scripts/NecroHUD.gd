@@ -18,7 +18,7 @@ func _ready() -> void:
 		var spell: Array = master.BOOK[key]
 		var hue: Color = HUES[i%4]
 		_add_slot(key,spell[0],hue,Glyph.new(key,hue),master.dock_cast.bind(key))
-		buttons[key].tooltip_text = spell[2]
+		buttons[key].tooltip_text = _description(key)
 	var counters := _panel(self,Rect2(290,526,335,46),backdrop,trim)
 	_meter(14,6,137,MINT,counters)
 	_place(counters,Glyph.new("Q",HUES[0]),Rect2(163,6,34,34))
@@ -34,6 +34,18 @@ func _process(_delta: float) -> void:
 
 func _ability_name(key: String) -> String:
 	return key+"   ·   "+master.BOOK[key][0]
+
+func _description(key: String) -> String:
+	if key=="M1":
+		var damage: int = master.hero.bag.hit_damage(master.spear_damage(),master.battle.hp_scale)
+		return "Pierce enemies for %d damage each.\nFree to cast. 200 ms cooldown." % (damage*master.battle.hp_scale)
+	if key=="M2":
+		return "Drain an enemy to restore %d health.\nAim at its head, body or feet." % master.drain_healing()
+	return master.BOOK[key][2]
+
+func _update_details() -> void:
+	for key in ["M1","M2"]:
+		buttons[key].tooltip_text = _description(key)
 
 func _refresh() -> void:
 	_refresh_resources()
@@ -82,7 +94,7 @@ func _book(panel: Panel) -> void:
 		_label(row,info[0],Rect2(98,12,270,33),20,LIGHT if master.battle.unlocked(key) else MUTED)
 		_label(row,"Lv %d" % master.battle.level_for(key),Rect2(17,89,62,20),13,GOLD,true)
 		_label(row,cost,Rect2(391,13,129,30),16,GOLD,true)
-		_label(row,info[2],Rect2(98,47,425,55),15,MUTED)
+		_label(row,_description(key),Rect2(98,47,425,55),15,MUTED)
 		i += 1
 	_label(panel,"M1    Left click          M2    Right click          Space    Mist Form   ·   Lv %d" % master.battle.level_for("Space"),Rect2(34,499,880,33),18,MINT)
 	_label(panel,"Pick up green souls and wound guardians to charge Lich Form. Press K to spend talent points.",Rect2(34,541,1090,28),16,LIGHT)

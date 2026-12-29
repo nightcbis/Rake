@@ -74,3 +74,13 @@ static func ornament(parent: Node, center: Vector2, width: float, color := GOLD)
 		diamond.rotation = PI/4
 		diamond.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		place(parent,diamond,Rect2(center+Vector2(11*i,0)-diamond.pivot_offset,Vector2.ONE*d))
+
+static func inventory_frame(veil: ColorRect, title: String, size: Vector2) -> Panel:
+	veil.color = Color("030910b8")
+	veil.size = Vector2(1280,720)
+	var frame := Panel.new()
+	frame.add_theme_stylebox_override("panel",box(INK,Color("947c50"),10))
+	place(veil,frame,Rect2((veil.size-size)*0.5,size))
+	label(frame,title,Rect2(0,18,size.x,48),34,IVORY,true)
+	ornament(frame,Vector2(size.x*0.5,78),260)
+	return frame

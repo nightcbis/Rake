@@ -3,6 +3,9 @@ extends Node3D
 @onready var foe := $Revenant as Node3D
 @onready var anim := foe.find_child("AnimationPlayer", true, false) as AnimationPlayer
 const MAX_LIFE := 100.0
+var max_life: float:
+	get:
+		return MAX_LIFE + player.bag.bonus("health")
 var life := MAX_LIFE
 var enemy_life := 4
 var guardian_max_life := 4
@@ -22,6 +25,7 @@ var population
 var resume: Dictionary = {}
 var destination := {}
 var maps_cleared := 0
+var last_map := -1
 
 func _enter_tree() -> void:
 	# Set the random layout before Court builds its meshes and collisions.
@@ -31,10 +35,12 @@ func _enter_tree() -> void:
 		$Court.map_id = resume.map_id
 		$Court.map_seed = resume.map_seed
 		$Court.layout_state = resume.layout_state
+		last_map = resume.get("last_map", -1)
 	elif get_tree().has_meta("rake_destination"):
 		destination = get_tree().get_meta("rake_destination")
 		get_tree().remove_meta("rake_destination")
 		$Court.map_id = destination.id
+		last_map = destination.get("last_map", -1)
 
 
 func active_controller():
@@ -64,7 +70,13 @@ func _ready() -> void:
 	anim.play("Idle")
 	player.strike.connect(_strike)
 	player.position = $Court.spawn_points[0]
-	foe.position = $Court.spawn_points[1]
+	if $Court.map_id == $Court.VILLAGE:
+		foe.hide()
+		$Camera3D.rotation_degrees.x = -35
+		guarding = false
+		intro = false
+	else:
+		foe.position = $Court.spawn_points[1]
 	$Camera3D.position = player.position + Vector3(0,9,10)
 	pulse = $Court.ring(2.85, Color("41ffcf"), 2.5)
 	pulse.hide()
@@ -111,6 +123,7 @@ var intro := true
 func damage_player(amount: float) -> void:
 	if life<=0 or won or amount<=0:
 		return
+	amount *= 1.0-player.bag.armor()/100.0
 	life = maxf(0,life-amount)
 	_show_damage(player,amount,Color.RED)
 	_refresh()
@@ -119,23 +132,30 @@ func restore_life(amount: float) -> float:
 	if life <= 0 or won or amount <= 0:
 		return 0.0
 	var before := life
-	life = minf(MAX_LIFE,life+amount)
+	life = minf(max_life,life+amount)
 	_refresh()
 	return life-before
+
+func portal_open() -> bool:
+	return $Court.map_id == $Court.VILLAGE or cleared == $Court.SEALS
 
 func _refresh() -> void:
 	if enemy_bar:
 		enemy_bar.value = enemy_life
 	var zone: int = $Court.map_id
-	heading.text = "%02d   /   %s" % [zone+1,$Court.NAMES[zone].to_upper()]
 	heading.modulate = Color($Court.LIGHT[zone])
+	$Court.portal.visible = portal_open()
+	if zone == $Court.VILLAGE:
+		heading.text = $Court.NAMES[zone].to_upper()
+		status.text = "Right-click the portal to choose a map   •   Walk in for a random map"
+		return
+	heading.text = "%02d   /   %s" % [zone+1,$Court.NAMES[zone].to_upper()]
 	var objective := "Follow the trail to the next seal" if zone==$Court.OUTDOOR else "Follow the lanterns to the next seal"
 	if guarding:
 		objective = "Guardian   %d / %d" % [enemy_life, guardian_max_life]
 	elif cleared == $Court.SEALS:
-		$Court.portal.show()
-		objective = "Enter the portal to the next map"
-	status.text = "Health   %s / %d      •      Seals   %d / 5      •      %s" % [String.num(life,2).trim_suffix(".0"),int(MAX_LIFE),cleared,objective]
+		objective = "Return to Hearthvale through the portal"
+	status.text = "Health   %s / %d      •      Seals   %d / 5      •      %s" % [String.num(life,2).trim_suffix(".0"),int(max_life),cleared,objective]
 	if life <= 0:
 		result.text = "Defeated    ·    Esc for menu"
 		player.show()
@@ -168,8 +188,11 @@ func hit_guardian(damage: int, hp_loss := -1) -> void:
 	_refresh()
 
 func _show_damage(body: Node3D, amount: float, color: Color) -> void:
+	show_floating_text(body,String.num(amount,2).trim_suffix(".0"),color)
+
+func show_floating_text(body: Node3D, text: String, color: Color) -> void:
 	var label := label_at(Vector2.ZERO, 24, color)
-	label.text = String.num(amount,2).trim_suffix(".0")
+	label.text = text
 	# Separate consecutive hits from pulsing spells on the same enemy.
 	for entry in floating_labels:
 		if entry.body == body:
@@ -185,23 +208,35 @@ func _physics_process(delta: float) -> void:
 	timer -= delta
 	if population and not active_controller():
 		population.advance(delta)
-	if cleared == $Court.SEALS:
+	if portal_open():
 		# Enter the opening itself, not just the area in front of the gate.
 		var offset: Vector3 = player.position-$Court.exit_position
 		if absf(offset.x)<1.9 and absf(offset.z)<0.65:
-			won = true
-			_next_map.call_deferred()
-		return
+			enter_portal()
 
-func _next_map() -> void:
-	# Pick uniformly from every other map, with a new seed on arrival.
-	var next := randi_range(0,$Court.NAMES.size()-2)
-	if next >= $Court.map_id:
-		next += 1
+func enter_portal(next := -1) -> void:
+	if won or life <= 0 or not portal_open():
+		return
+	if $Court.map_id != $Court.VILLAGE:
+		next = $Court.VILLAGE
+	elif next == -1:
+		# Only random travel skips the last map. The picker allows a replay.
+		var choices := range($Court.COMBAT_COUNT)
+		choices.erase(last_map)
+		next = choices.pick_random()
+	elif next < 0 or next >= $Court.COMBAT_COUNT:
+		return
+	won = true
+	_next_map.call_deferred(next)
+
+func _next_map(next: int) -> void:
 	var ui = get_node("GameUI")
 	var hero := preload("res://scripts/RunSave.gd").capture_hero(ui)
-	hero.maps_cleared += 1
-	get_tree().set_meta("rake_destination",{"id":next,"hero":ui.chosen_class,"carry":hero})
+	if next == $Court.VILLAGE:
+		hero.maps_cleared += 1
+	get_tree().set_meta("rake_destination", {
+		"id": next, "hero": ui.chosen_class, "carry": hero, "last_map": $Court.map_id if next == $Court.VILLAGE else -1
+	})
 	if get_tree().reload_current_scene()!=OK:
 		get_tree().remove_meta("rake_destination")
 		won = false

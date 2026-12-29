@@ -73,11 +73,11 @@ func _bake_floor() -> void:
 		var corner := Vector2i(((pillar.position-origin)*SCALE).round())
 		floor_map.fill_rect(Rect2i(corner,Vector2i((pillar.size*SCALE).round())),Color.BLACK)
 	terrain = floor_map.get_data()
-	if court.map_id==court.OUTDOOR:
-		_bake_fields()
+	if court.map_id in [court.OUTDOOR, court.VILLAGE]:
+		_bake_outdoors()
 	chart.set_shader_parameter("floor_plan",ImageTexture.create_from_image(floor_map))
 
-func _bake_fields() -> void:
+func _bake_outdoors() -> void:
 	# A second ink layer distinguishes crops and the road. It never grants sight.
 	var features := Image.create_empty(dimensions.x,dimensions.y,false,Image.FORMAT_R8)
 	for plot: Rect2 in court.crop_plots:
@@ -85,6 +85,12 @@ func _bake_fields() -> void:
 		features.fill_rect(Rect2i(corner,Vector2i((plot.size*SCALE).round())),Color(0.5,0,0))
 	for y in range(SCALE,dimensions.y-SCALE):
 		var depth := -origin.y-(y+0.5)/SCALE
+		if court.map_id == court.VILLAGE:
+			for x in range(SCALE, dimensions.x-SCALE):
+				var tile := Vector3(origin.x+(x+0.5)/SCALE,0,-depth)
+				if court.Village.is_paved(tile):
+					features.set_pixel(x,y,Color.WHITE)
+			continue
 		var road: float = court._at(depth).x
 		var left := roundi((road-origin.x-1.25)*SCALE)
 		features.fill_rect(Rect2i(left,y,roundi(2.5*SCALE),1),Color.WHITE)
@@ -154,7 +160,7 @@ func _track() -> void:
 		last_cell = cell
 		last_seal = arena.cleared
 		var exit_cell := _cell(court.exit_position)
-		portal_known = arena.cleared==court.SEALS and exit_cell>=0 and explored[exit_cell]!=0
+		portal_known = arena.portal_open() and exit_cell >= 0 and explored[exit_cell] != 0
 		chart.set_shader_parameter("portal_known",portal_known)
 		if portal_known:
 			var portal: Vector3 = court.exit_position

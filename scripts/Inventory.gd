@@ -1,62 +1,138 @@
-extends Node3D
+extends RefCounted
 
-# Inventory system for the player character
-var items = []
-var max_slots = 20
-var equipped_items = {}
+# A flask slot points at the same stack used by the hotbar and shared stash.
+const CAPACITY := 20
+const FLASKS := ["health","resource"]
+const Catalog = preload("res://scripts/ItemCatalog.gd")
+const GEAR := Catalog.ITEMS
+const ORIGINAL_GEAR := ["ring","vest","boots","charm"]
+const NAME_LENGTH := 16
+var slots: Array[String] = []
+var worn: Array[String] = []
+var character_name := ""
 
-func _ready() -> void:
-	# Initialize inventory with some starter items
-	add_item("Health Potion", 5)
-	add_item("Mana Potion", 3)
-	add_item("Iron Sword", 1)
+func _init() -> void:
+	slots.resize(CAPACITY)
+	slots.fill("")
+	for i in FLASKS.size():
+		slots[i] = FLASKS[i]
+	_add_starters()
 
-func add_item(item_name: String, quantity: int = 1) -> bool:
-	if get_item_count(item_name) + quantity > max_slots:
+func _add_starters() -> void:
+	for id in Catalog.STARTERS:
+		if not slots.has(id) and not worn.has(id):
+			slots[slots.find("")] = id
+
+func swap(first: int, second: int) -> void:
+	if first==second or slots[first].is_empty():
+		return
+	var item := slots[first]
+	slots[first] = slots[second]
+	slots[second] = item
+
+func equipped_in(kind: String) -> String:
+	for id in worn:
+		if GEAR[id].slot==kind:
+			return id
+	return ""
+
+# Equipped items live outside the backpack. A click uses the first free cell,
+# while a drag back to the backpack reserves the requested cell.
+func toggle(id: String, destination := -1, source := -1) -> bool:
+	if not GEAR.has(id):
 		return false
-	
-	# Check if item already exists
-	for item in items:
-		if item.name == item_name:
-			item.quantity += quantity
-			return true
-	
-	# Add new item
-	items.append({"name": item_name, "quantity": quantity})
+	if worn.has(id):
+		if source>=0:
+			return false # A spare copy in the bag does not remove equipped gear.
+		if destination==-1:
+			destination = slots.find("")
+		if destination<0 or destination>=CAPACITY or slots[destination]!="":
+			return false
+		worn.erase(id)
+		slots[destination] = id
+	else:
+		if source<0:
+			source = slots.find(id)
+		if source<0 or source>=CAPACITY or slots[source]!=id:
+			return false
+		var previous := equipped_in(GEAR[id].slot)
+		slots[source] = previous
+		if previous:
+			worn.erase(previous)
+		worn.append(id)
 	return true
 
-func remove_item(item_name: String, quantity: int = 1) -> bool:
-	for i in range(items.size()):
-		if items[i].name == item_name:
-			if items[i].quantity >= quantity:
-				items[i].quantity -= quantity
-				if items[i].quantity <= 0:
-					items.remove_at(i)
-				return true
-	return false
+func bonus(key: String) -> int:
+	var total := 0
+	for id in worn:
+		total += GEAR[id].mods.get(key,0)
+	return total
 
-func get_item_count(item_name: String) -> int:
-	for item in items:
-		if item.name == item_name:
-			return item.quantity
-	return 0
+func armor() -> int:
+	return bonus("armor")
 
-func is_full() -> bool:
-	var total = 0
-	for item in items:
-		total += item.quantity
-	return total >= max_slots
+func skill_bonus(hero: String, skill: String) -> int:
+	if not Catalog.SKILLS.has(skill) or Catalog.SKILLS[skill][0]!=hero:
+		return 0
+	return bonus(skill)
 
-func equip_item(item_name: String) -> bool:
-	if get_item_count(item_name) <= 0:
+# Skill tables return a fresh dictionary after applying talents. Apply each
+# class-specific modifier here so the spellbook and combat use the same value.
+func enhance(hero: String, data: Dictionary, spell := "") -> Dictionary:
+	var skill: String = spell if spell else data.title
+	var amount := skill_bonus(hero,skill)
+	if amount:
+		data[Catalog.SKILLS[skill][1]] += amount
+	return data
+
+func hit_damage(base: int, scale: int) -> int:
+	if base<=0:
+		return base
+	for id in worn:
+		base += Catalog.damage_bonus(id,scale)
+	return base
+
+func snapshot() -> Dictionary:
+	return {"version":3,"slots":slots.duplicate(),"worn":worn.duplicate(),"name":character_name}
+
+static func valid(data: Dictionary) -> bool:
+	if not data.get("slots") is Array or data.slots.size()!=CAPACITY or not data.get("worn") is Array:
 		return false
-	
-	equipped_items[item_name] = true
-	remove_item(item_name, 1)
-	return true
+	var version = data.get("version",1)
+	if not data.get("name") is String or data.name.length()>NAME_LENGTH or version not in [1,2,3]:
+		return false
+	var seen := {}
+	for item in data.slots:
+		if item=="":
+			continue
+		if not item is String or (not GEAR.has(item) and item not in FLASKS):
+			return false
+		# A shared stash can supply extra copies of gear, never extra hotbar bindings.
+		if seen.has(item) and (version<3 or item in FLASKS):
+			return false
+		seen[item] = true
+	# Version one marked a backpack item as worn without moving it.
+	var legacy: bool = version==1
+	var equipped := {}
+	for item in data.worn:
+		if not item is String or not GEAR.has(item) or equipped.has(GEAR[item].slot):
+			return false
+		if version<3 and seen.has(item)!=legacy:
+			return false
+		equipped[GEAR[item].slot] = true
+		seen[item] = true
+	return seen.has_all(FLASKS) and (version==3 or seen.has_all(ORIGINAL_GEAR if legacy else Catalog.STARTERS))
 
-func get_items() -> Array:
-	return items
-
-func get_equipped_items() -> Dictionary:
-	return equipped_items
+func restore(data: Dictionary, boots: bool) -> void:
+	if data.is_empty():
+		# Older characters already have the boot bonus in their saved speed.
+		if boots:
+			toggle("boots")
+		return
+	slots.assign(data.slots)
+	worn.assign(data.worn)
+	character_name = data.name
+	if data.get("version",1)==1:
+		for id in worn:
+			slots[slots.find(id)] = ""
+		_add_starters()

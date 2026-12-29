@@ -1,0 +1,136 @@
+extends SceneTree
+
+const Court = preload("res://scripts/Court.gd")
+var failed := false
+
+func _initialize() -> void:
+	run.call_deferred()
+
+func check(ok: bool, why: String) -> void:
+	if not ok:
+		failed = true
+		push_error(why)
+
+func press(key: Key) -> void:
+	for down in [true,false]:
+		var event := InputEventKey.new()
+		event.keycode = key
+		event.pressed = down
+		root.push_input(event,true)
+		await process_frame
+	await process_frame
+
+func check_fullscreen(ui) -> void:
+	var map = ui.minimap
+	var before: PackedByteArray = map.snapshot()
+	await press(KEY_M)
+	var view = ui.panels.world_map
+	if not view:
+		check(false,"M did not open the map")
+		return
+	check(paused and not map.visible and view.size==Vector2(1280,720),"Map did not cover or pause the game")
+	check(view.atlas.get_shader_parameter("fog")==map.fog and not view.show_portal,"Fog mismatch or exit spoiler")
+	var focus: Vector2 = view.focus
+	var wheel := InputEventMouseButton.new()
+	wheel.pressed = true
+	wheel.button_index = MOUSE_BUTTON_WHEEL_UP
+	wheel.position = view.panel.size/2
+	view._pan(wheel)
+	var drag := InputEventMouseMotion.new()
+	drag.relative = Vector2(32,-18)
+	view.dragging = true
+	view._pan(drag)
+	check(view.zoom>view.fit_zoom and focus!=view.focus,"Map did not zoom or pan")
+	view._center()
+	check(view.marker.position==view.panel.size/2,"Could not center on player")
+	view._fit()
+	check(view.focus==focus and before==map.explored,"Map controls changed exploration")
+	await press(KEY_I)
+	check(ui.panels.world_map==view and not ui.panels.inventory_panel.visible,"Opened inventory over map")
+	await press(KEY_M)
+	check(not ui.panels.world_map and not paused and map.visible,"M did not close the map and resume")
+	await press(KEY_M)
+	await press(KEY_ESCAPE)
+	check(not ui.panels.world_map and not paused and not ui.panels.pause_panel.visible,"Escape opened a second menu")
+
+func run() -> void:
+	var scene := load("res://scenes/Main.tscn") as PackedScene
+	var classes := ["Mage","Necromancer","Rogue","Warrior","Druid"]
+	for id in Court.NAMES.size():
+		var w = scene.instantiate()
+		var court = w.get_node("Court")
+		court.map_id = id
+		court.map_seed = 57315+id
+		root.add_child(w)
+		current_scene = w
+		var ui = w.get_node("GameUI")
+		check(ui.minimap==null,"Map appeared on title screen")
+		ui.choose(classes[id%classes.size()])
+		await process_frame
+		await process_frame
+		var map = ui.minimap
+		var hero = w.player
+		var rect: Rect2 = map.get_global_rect()
+		check(rect.position.x>=1040 and rect.position.y<30 and rect.end.x<=1280,"Wrong map position")
+		for b in w.find_children("*","Button",true,false):
+			if b.is_visible_in_tree():
+				check(not rect.intersects(b.get_global_rect()),"Map covers "+b.text)
+		var start: Vector3 = hero.position
+		var initial: int = map.explored.count(255)
+		var start_cell: int = map._cell(start)
+		check(initial>0 and map.explored[start_cell]==255,"Spawn missing on map")
+		check(map.explored[map._cell(court.exit_position)]==0,"Unvisited exit visible")
+		var previous: Vector2 = map.chart.get_shader_parameter("focus")
+		Input.action_press("forward")
+		for frame in 20:
+			await physics_frame
+		Input.action_release("forward")
+		await process_frame
+		check(map.chart.get_shader_parameter("focus").y<previous.y and map.explored.count(255)>initial,"Walking did not scroll and reveal")
+		hero.hero_model.rotation.y = -PI/2
+		map._track()
+		check(is_equal_approx(map.arrow.rotation,PI/2),"East-facing player marker")
+		await check_fullscreen(ui)
+		if id==Court.OUTDOOR:
+			check(map.chart.get_shader_parameter("outdoors") and not court.crop_plots.is_empty(),"Missing outdoor landmarks")
+			var tree := Vector3.ZERO
+			for footprint: Rect2 in court.map_pillars:
+				if footprint.size.x<1.0:
+					tree = Vector3(footprint.get_center().x,0,footprint.get_center().y)
+					break
+			check(tree!=Vector3.ZERO and map.terrain[map._cell(tree)]==0,"Tree marked as floor")
+			check(hero.test_move(Transform3D(Basis.IDENTITY,tree+Vector3.RIGHT*1.6),Vector3.LEFT*1.6),"Tree lacks collision")
+		else:
+			# Stand just inside the gallery and look across the freestanding rock.
+			var g: Vector2i = court.galleries[0]
+			var pillar: Vector3 = court._at(g.x,g.y*5.9)
+			var outer: Vector3 = court._at(g.x,g.y*9.5)
+			hero.position = court._at(g.x)
+			map._track()
+			check(map.terrain[map._cell(pillar)]==0,"Rock marked as floor")
+			check(map.terrain[map._cell(outer)]==255 and map.explored[map._cell(outer)]==0,"Saw through rock")
+			hero.position = outer
+			map._track()
+			check(map.explored[map._cell(outer)]==255 and map.explored[start_cell]==255,"Forgot previous areas")
+			hero.position = start
+			map._track()
+			check(map.explored[map._cell(outer)]==255,"Forgot branch on return")
+		# A closed seal stops discovery. Opening it should update sight even at rest.
+		var gate: Vector3 = court.gates[0].position
+		hero.position = gate+Vector3.BACK*2
+		var beyond: int = map._cell(gate+Vector3.FORWARD)
+		map._track()
+		check(map.explored[beyond]==0,"Discovered through closed gate")
+		w.cleared = 1
+		court.gates[0].queue_free()
+		map._track()
+		check(map.explored[beyond]==255,"Newly opened gate stayed hidden")
+		map.restore(PackedByteArray())
+		check(map.explored[start_cell]==0 and map.explored[map._cell(hero.position)]==255,"Legacy save fallback")
+		print("Checked ",court.NAMES[id]," • ",ui.chosen_class)
+		root.remove_child(w)
+		w.free()
+		await process_frame
+	if not failed:
+		print("PASS: minimap, M toggle, pause, pan, zoom, movement, fog, rocks, trees, gates and legacy saves")
+	quit(1 if failed else 0)

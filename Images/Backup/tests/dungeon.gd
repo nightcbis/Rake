@@ -1,0 +1,172 @@
+extends SceneTree
+
+const Court = preload("res://scripts/Court.gd")
+const MOVE := ["left", "right", "forward", "back"]
+
+func _initialize() -> void:
+	run.call_deferred()
+
+func _stop_moving() -> void:
+	for action in MOVE:
+		Input.action_release(action)
+
+func _fireball(camera: Camera3D, target: Vector3) -> void:
+	for i in 2:
+		for down in [true,false]:
+			var q := InputEventKey.new()
+			q.keycode = KEY_Q
+			q.pressed = down
+			Input.parse_input_event(q)
+			await process_frame
+	for down in [true,false]:
+		var click := InputEventMouseButton.new()
+		click.button_index = MOUSE_BUTTON_LEFT
+		click.pressed = down
+		click.position = camera.unproject_position(target)
+		root.push_input(click, true)
+		await process_frame
+	# Allow flight and splash damage before deciding whether to cast again.
+	for i in 36:
+		await physics_frame
+
+func _press_key(code: Key) -> void:
+	for down in [true,false]:
+		var press := InputEventKey.new()
+		press.keycode = code
+		press.pressed = down
+		root.push_input(press,true)
+		await process_frame
+
+func _rogue_volley(rogue, camera: Camera3D, target: Vector3) -> void:
+	var move := InputEventMouseMotion.new()
+	move.position = camera.unproject_position(target+Vector3.UP)
+	root.push_input(move,true)
+	# Account for surviving sentries that catch up during a guardian fight.
+	if rogue.battle.unlocked("E") and rogue.cooldowns.E<=0 and not rogue.battle.nearby(rogue.hero.position,2.9).is_empty():
+		await _press_key(KEY_E)
+	if rogue.battle.unlocked("Q") and rogue.cooldowns.Q<=0:
+		await _press_key(KEY_Q)
+	for down in [true,false]:
+		var knife := InputEventMouseButton.new()
+		knife.button_index = MOUSE_BUTTON_RIGHT if rogue.battle.unlocked("M2") else MOUSE_BUTTON_LEFT
+		knife.pressed = down
+		knife.position = move.position
+		root.push_input(knife,true)
+		await process_frame
+	for i in 33:
+		await physics_frame
+
+func _basic_attack(warrior, camera: Camera3D, target: Vector3) -> void:
+	var point := camera.unproject_position(target+Vector3.UP)
+	for down in [true,false]:
+		var hit := InputEventMouseButton.new()
+		hit.button_index = MOUSE_BUTTON_LEFT
+		hit.position = point
+		hit.pressed = down
+		root.push_input(hit,true)
+		await process_frame
+	if warrior and warrior.battle.unlocked("Q") and warrior.rage>=20 and warrior.cooldowns.Q<=0:
+		await _press_key(KEY_Q)
+	for i in 27:
+		await physics_frame
+
+func run() -> void:
+	var scene := load(ProjectSettings.get_setting("application/run/main_scene")) as PackedScene
+	var args := OS.get_cmdline_user_args()
+	var seed_base := int(args[0]) if not args.is_empty() and args[0].is_valid_int() else 57315
+	var who := "Mage"
+	for choice in ["Warrior","Rogue","Necromancer","Druid"]:
+		if choice.to_lower() in args:
+			who = choice
+	var attack_distance := 2.7 if who=="Warrior" else 6.0
+	for id in Court.NAMES.size():
+		var game := scene.instantiate() as Node3D
+		var court := game.get_node("Court")
+		court.map_id = id
+		court.map_seed = seed_base+id
+		root.add_child(game)
+		current_scene = game
+		for option in game.find_children("*","Button",true,false):
+			if option.text.begins_with(who):
+				option.pressed.emit()
+				break
+		var hero := game.get_node("Player") as CharacterBody3D
+		var camera := game.get_node("Camera3D") as Camera3D
+		await physics_frame
+		await physics_frame
+		var frames := 0
+		var kills := 0
+		var route: Array[Vector3] = []
+		var checkpoints := {}
+		for d in range(0,court.stride*25+1):
+			var offset_x := 0.0
+			if "galleries" in args:
+				for gallery: Vector2i in court.galleries:
+					var x: float = court._at(gallery.x).x+gallery.y*9.4
+					offset_x += (x-court._at(d).x)*(1.0-smoothstep(3.5,10.5,absf(d-gallery.x)))
+			route.append(court._at(d,offset_x))
+			if d > 0 and d%(court.stride*5) == 0:
+				checkpoints[route.size()-1] = d/(court.stride*5)
+		route.append(court.exit_position+Vector3.BACK*2.5)
+		for i in route.size():
+			var start := frames
+			while not game.won:
+				await physics_frame
+				frames += 1
+				_stop_moving()
+				if game.life <= 0 or frames-start > 520 or hero.position.y < -0.5:
+					push_error("Map %d failed at %d: %s to %s, seals %d, life %s, movement frames %d" % [id,i,hero.position,route[i],game.cleared,game.life,frames-start])
+					quit(1)
+					return
+				if who=="Rogue" and game.life<=game.MAX_LIFE*0.4 and game.rogue.panels.flasks[0].charges>0:
+					await _press_key(KEY_1)
+				if who=="Rogue":
+					attack_distance = 6.0 if game.rogue.battle.unlocked("M2") else 2.3
+				if game.guarding and hero.position.distance_to(game.foe.position) < attack_distance:
+					if who in ["Warrior","Necromancer","Druid"]:
+						await _basic_attack(game.warrior,camera,game.foe.global_position)
+					elif who=="Rogue":
+						await _rogue_volley(game.rogue,camera,game.foe.global_position)
+					else:
+						await _fireball(camera,game.foe.global_position)
+					if not game.guarding:
+						kills += 1
+					continue
+				var offset := route[i]-hero.position
+				offset.y = 0
+				if offset.length() < 0.18:
+					break
+				var direction := offset.normalized()
+				Input.action_press("left" if direction.x<0 else "right",absf(direction.x))
+				Input.action_press("forward" if direction.z<0 else "back",absf(direction.z))
+			if checkpoints.has(i) and (game.cleared != checkpoints[i] or is_instance_valid(court.gates[checkpoints[i]-1])):
+				push_error("Map %d failed at gate %d" % [id,checkpoints[i]])
+				quit(1)
+				return
+		_stop_moving()
+		if game.won or game.cleared != Court.SEALS or kills != 6 or not hero.is_on_floor() or not court.portal.visible:
+			push_error("Incomplete run on map %d, kills %d, seals %d" % [id,kills,game.cleared])
+			quit(1)
+			return
+		var level: int = game.active_controller().battle.level
+		Input.action_press("forward")
+		for step in 60:
+			await physics_frame
+			if not is_instance_valid(game) or game.won:
+				break
+		_stop_moving()
+		for frame in 3:
+			await process_frame
+		var next = current_scene
+		if not next or next.get_node("Court").map_id==id or next.cleared!=0 or next.maps_cleared!=1:
+			push_error("Portal failed on "+Court.NAMES[id])
+			quit(1)
+			return
+		if next.get_node("GameUI").chosen_class!=who or next.active_controller().battle.level!=level:
+			push_error("Portal lost character progress")
+			quit(1)
+			return
+		print("PASS: ",Court.NAMES[id]," seed ",seed_base+id," • six fights, five gates, portal to ",Court.NAMES[next.get_node("Court").map_id]," • ",who," level ",level," • ",frames," movement frames")
+		root.remove_child(next)
+		next.free()
+	quit()

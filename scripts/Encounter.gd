@@ -2,38 +2,29 @@ extends Node3D
 
 const UP := Vector3.UP
 const MOB_DAMAGE := 1.5
-const RUN_SPEED := 6.6
 const WALK_SPEED := 1.48
-const NOTICE := 9.5
-const REVENANT = preload("res://assets/models/revenant-game.glb")
-
-class Fighter:
-	var kind: String
-	var body: Node3D
-	var bar: ProgressBar
-	var anim: AnimationPlayer
-	var hp: float
-	var maximum: int
-	var delay := 0.0
-	var stun := 0.0
-	var plague := 0.0
-	var plague_tick := 0.0
-	var expiry := -1.0
-	var alert := false
-	var ranged := false
-	# -1 is a sentry, 0 is the opening guardian, 1..5 protect their own seals.
-	var seal := -1
-	var home: Vector3
-	var destination: Vector3
-	var rest := 0.0
-	var elapsed := 0.0
-
-	func _init(model: Node3D, role: String, health: int):
-		body = model
-		kind = role
-		hp = health
-		maximum = health
-		ranged = role == "Archer"
+const Fighter = preload("res://scripts/mobs/Fighter.gd")
+const GoldDrop = preload("res://scripts/GoldDrop.gd")
+const Enemy = preload("res://scripts/mobs/Enemy.gd")
+const Guardian = preload("res://scripts/mobs/Guardian.gd")
+const Archer = preload("res://scripts/mobs/Archer.gd")
+const EnemyMage = preload("res://scripts/mobs/Mage.gd")
+const SENTRIES = {
+	"Thrall": preload("res://scripts/mobs/Thrall.gd"),
+	"Archer": Archer,
+	"Mage": EnemyMage,
+	"Bat": preload("res://scripts/mobs/Bat.gd"),
+	"Spider": preload("res://scripts/mobs/Spider.gd"),
+	"Wolf": preload("res://scripts/mobs/Wolf.gd"),
+}
+# Three residents in each stretch between seals, in Court.patrol_sites order.
+const PATROL = [
+	"Thrall", "Archer", "Bat",
+	"Spider", "Mage", "Wolf",
+	"Archer", "Thrall", "Spider",
+	"Bat", "Wolf", "Mage",
+	"Wolf", "Archer", "Thrall",
+]
 
 var master
 var court
@@ -41,8 +32,10 @@ var patrol_rng := RandomNumberGenerator.new()
 var arena
 var hero: Node3D
 var boss: Fighter
-var enemies: Array[Fighter] = []
+var enemies: Array[Enemy] = []
 var allies: Array[Fighter] = []
+var attacks: Array[Node3D] = []
+var gold_drops: Array[GoldDrop] = []
 var hp_scale := 10
 var barrier: Callable
 var guardians_defeated := 0
@@ -87,10 +80,10 @@ func start(controller, health := 10, damage_scale := 10) -> void:
 	arena.enemy_bar.max_value = arena.guardian_max_life
 	arena.enemy_bar.size.y = 8
 	arena._refresh()
-	if not arena.resume.is_empty():
+	if court.map_id == court.VILLAGE or not arena.resume.is_empty():
 		return # RunSave restores survivors in the original combat order.
-	for site in court.patrol_sites:
-		spawn(site)
+	for i in court.patrol_sites.size():
+		spawn(court.patrol_sites[i], -1, null, PATROL[i])
 	boss = spawn(arena.foe.position,0,arena.foe)
 	for seal in range(1,court.SEALS+1):
 		spawn(court.path[seal*5],seal)
@@ -109,22 +102,16 @@ func _bar(unit: Fighter, friendly: bool) -> void:
 		bar.add_theme_stylebox_override("fill", fill)
 	unit.bar = bar
 
-func spawn(at: Vector3, seal := -1, model: Node3D = null) -> Fighter:
-	if not model:
-		model = REVENANT.instantiate()
-		add_child(model)
-	model.position = at
-	var guardian := seal>=0
-	var unit := Fighter.new(model,"Guardian" if guardian else "Thrall",arena.guardian_max_life if guardian else 30 / hp_scale)
-	unit.seal = seal
-	unit.home = at
-	unit.destination = at
-	unit.anim = model.find_child("AnimationPlayer",true,false)
-	unit.anim.play("Idle")
-	unit.anim.seek(patrol_rng.randf()*unit.anim.current_animation_length)
-	unit.delay = 1.6 if seal==0 else patrol_rng.randf_range(0.0,0.65)
-	if not guardian:
-		model.scale = Vector3.ONE*0.81
+func spawn(at: Vector3, seal := -1, model: Node3D = null, kind := "Thrall") -> Enemy:
+	var unit: Enemy
+	if seal >= 0:
+		unit = Guardian.new(seal, arena.guardian_max_life, model)
+	else:
+		var sentry: Script = SENTRIES.get(kind, SENTRIES.Thrall)
+		unit = sentry.new(30 / hp_scale)
+	if not unit.body.get_parent():
+		add_child(unit.body)
+	unit.place(at, patrol_rng)
 	_bar(unit,false)
 	enemies.append(unit)
 	return unit
@@ -144,6 +131,8 @@ func _guard() -> void:
 			return
 
 func _watch_seals() -> void:
+	if court.map_id == court.VILLAGE:
+		return
 	if arena.intro and hero.position.z < -14:
 		# An opening guardian left behind still exists and can be fought on return.
 		arena.intro = false
@@ -162,7 +151,7 @@ func _process(_delta: float) -> void:
 	for unit in enemies + allies:
 		if unit == boss:
 			continue
-		var point: Vector3 = unit.body.position + UP*2.04
+		var point: Vector3 = unit.body.position + UP * unit.bar_height()
 		var bar: ProgressBar = unit.bar
 		bar.visible = not camera.is_position_behind(point) and hero.position.distance_to(point) < 15.0
 		if bar.visible:
@@ -172,10 +161,13 @@ func flat(p: Vector3) -> Vector3:
 	return p.slide(UP)
 
 func clear_path(a: Vector3, b: Vector3) -> bool:
-	if a.distance_squared_to(b) < 0.005:
+	if flat(a).is_equal_approx(flat(b)):
 		return true
 	var query := PhysicsRayQueryParameters3D.create(flat(a)+UP, flat(b)+UP, 1, [hero.get_rid()])
 	return get_world_3d().direct_space_state.intersect_ray(query).is_empty()
+
+func can_cross(a: Vector3, b: Vector3) -> bool:
+	return clear_path(a, b) and not (barrier.is_valid() and barrier.call(a, b))
 
 func aim_at(pointer: Vector2) -> Vector3:
 	var camera := get_viewport().get_camera_3d()
@@ -222,7 +214,7 @@ func hurt(unit: Fighter, amount: int) -> void:
 		if unit.seal!=arena.cleared+1:
 			return
 		_guard()
-	var actual := mini(int(unit.hp), amount)
+	var actual := mini(int(unit.hp),hero.bag.hit_damage(amount,hp_scale))
 	unit.hp -= actual
 	unit.alert = true
 	var p := unit.body.position
@@ -232,14 +224,18 @@ func hurt(unit: Fighter, amount: int) -> void:
 	else:
 		unit.bar.value = unit.hp
 		arena._show_damage(unit.body, actual*hp_scale, Color.YELLOW)
-		unit.anim.play("Fall" if unit.hp == 0 else "Stagger", 0.065)
+		unit.react_to_hit()
 	unit.delay = maxf(unit.delay, 0.27)
 	if unit.hp > 0:
 		return
 	enemies.erase(unit)
+	arena.restore_life(hero.bag.bonus("recovery"))
 	# Count a defeat once, including kills made by minions and lingering effects.
 	unit.bar.queue_free()
 	_award_xp(GUARDIAN_XP if unit.seal>=0 else ENEMY_XP)
+	# Leave the coin beside the falling model, on the same side of any wall.
+	var landing := p+Vector3(0.72,0,0.18)
+	drop_gold(landing if clear_path(p,landing) else p,randi_range(1,3))
 	if unit.seal>=0:
 		guardians_defeated += 1
 		if unit==boss:
@@ -248,6 +244,12 @@ func hurt(unit: Fighter, amount: int) -> void:
 		unit.body.create_tween().tween_property(unit.body, "position:y", -2.0, 0.6).set_delay(1.48)
 		unit.body.create_tween().tween_callback(unit.body.queue_free).set_delay(2.2)
 	_on_kill(unit, p)
+
+func drop_gold(at: Vector3, amount: int) -> void:
+	var drop := GoldDrop.new(amount)
+	add_child(drop)
+	drop.position = flat(at)+UP
+	gold_drops.append(drop)
 
 func _on_kill(_unit: Fighter, _point: Vector3) -> void:
 	pass
@@ -268,7 +270,7 @@ func _move(unit: Fighter, goal: Vector3, amount: float) -> bool:
 		return false
 	var step := offset.normalized()*minf(amount, offset.length())
 	var ahead := model.position+step.normalized()*maxf(0.43,step.length()+0.16)
-	if not clear_path(model.position,ahead) or (barrier.is_valid() and barrier.call(model.position,ahead)):
+	if not can_cross(model.position, ahead):
 		return false
 	model.position += step
 	model.rotation.y = atan2(-step.x,-step.z)
@@ -277,14 +279,14 @@ func _move(unit: Fighter, goal: Vector3, amount: float) -> bool:
 func _attack_interval(_unit: Fighter) -> float:
 	return 1.0
 
-func _wander(unit: Fighter, dt: float) -> void:
+func _wander(unit: Enemy, dt: float) -> void:
 	var p := unit.body.position
 	if unit.rest>0:
 		unit.rest -= dt
 		unit.anim.play("Idle",0.17)
 		return
 	if p.distance_squared_to(unit.destination)<0.14:
-		var radius := 2.4 if unit.seal>=0 else (10.0 if court.map_id==court.OUTDOOR else 6.5)
+		var radius := 10.0 if unit.seal < 0 and court.map_id == court.OUTDOOR else unit.patrol_radius
 		# After a long chase the home position can be around a blind corner.
 		# Try short local steps too, so a lost pursuer keeps exploring.
 		for attempt in 8:
@@ -306,11 +308,13 @@ func _wander(unit: Fighter, dt: float) -> void:
 		unit.destination = unit.body.position
 		unit.rest = 0.35
 
-func _enemy_turn(unit: Fighter, dt: float) -> void:
+func _enemy_turn(unit: Enemy, dt: float) -> void:
 	if unit.stun > 0:
 		unit.stun -= dt
 		return
-	if unit.hp <= 0 or unit.delay > 0.0:
+	if unit.hp <= 0:
+		return
+	if unit.advance_attack(self, dt) or unit.delay > 0.0:
 		return
 	var p := unit.body.position
 	var goal := hero.position
@@ -328,7 +332,7 @@ func _enemy_turn(unit: Fighter, dt: float) -> void:
 	if distance <= 15 and barrier.is_valid() and barrier.call(p,goal):
 		unit.anim.play("Idle",0.15)
 		return
-	if distance > (15.0 if unit.alert else NOTICE) or not clear_path(p,goal):
+	if distance > (15.0 if unit.alert else unit.notice) or not clear_path(p,goal):
 		if unit.alert:
 			unit.destination = p
 			unit.alert = false
@@ -338,35 +342,47 @@ func _enemy_turn(unit: Fighter, dt: float) -> void:
 	var victim: Fighter
 	for ally in allies:
 		var d := p.distance_to(ally.body.position)
-		if d < distance and clear_path(p,ally.body.position):
+		if d < distance and can_cross(p, ally.body.position):
 			victim = ally
 			goal = ally.body.position
 			distance = d
-	if distance > 1.59:
-		if _move(unit,goal,dt*RUN_SPEED):
-			unit.anim.play("Stride",0.11,1.85)
+	unit.engage(self, goal, distance, victim, dt)
+
+func hit_target(victim: Fighter) -> void:
+	if victim:
+		victim.hp = maxf(0, victim.hp - MOB_DAMAGE)
+		victim.bar.value = victim.hp
+		if victim.hp <= 0:
+			lose_ally(victim)
+	elif hero.position.y < 0.7:
+		if master:
+			master.take_hit(MOB_DAMAGE)
 		else:
-			unit.anim.play("Idle",0.15)
-	else:
-		if flat(goal-p).length_squared() > 0.001:
-			unit.body.look_at(flat(goal))
-		unit.anim.play("Strike",0.08)
-		unit.anim.seek(0)
-		unit.delay = 1.39 if unit.seal>=0 else 1.87
-		unit.delay *= _attack_interval(unit)
-		if victim:
-			victim.hp = maxf(0,victim.hp-MOB_DAMAGE)
-			victim.bar.value = victim.hp
-			if victim.hp <= 0:
-				lose_ally(victim)
-		elif hero.position.y < 0.7:
-			if master:
-				master.take_hit(MOB_DAMAGE)
-			else:
-				arena.damage_player(MOB_DAMAGE)
+			arena.damage_player(MOB_DAMAGE)
+
+func launch(attack: Node3D) -> void:
+	add_child(attack)
+	attacks.append(attack)
+
+func restore_attack(state: Dictionary) -> void:
+	match state.kind:
+		"Archer":
+			launch(Archer.Arrow.new(state.at, state.heading, state.remaining))
+		"Mage":
+			launch(EnemyMage.Sigil.new(state.source, state.at, state.elapsed))
 
 func advance(dt: float) -> void:
+	for drop in gold_drops.duplicate():
+		if drop.advance(self,dt):
+			gold_drops.erase(drop)
+			drop.queue_free()
 	_watch_seals()
+	for attack in attacks.duplicate():
+		if attack.advance(self, dt):
+			attacks.erase(attack)
+			attack.queue_free()
+		if arena.life <= 0:
+			return
 	for unit in enemies.duplicate():
 		unit.delay -= dt
 		_enemy_turn(unit, dt)

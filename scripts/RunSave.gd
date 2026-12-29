@@ -9,6 +9,8 @@ const Combat = preload("res://scripts/CombatSave.gd")
 const Court = preload("res://scripts/Court.gd")
 const FX = preload("res://scripts/SpellEffects.gd")
 const Catalog = preload("res://scripts/SpellCatalog.gd")
+const Inventory = preload("res://scripts/Inventory.gd")
+const Stash = preload("res://scripts/Stash.gd")
 
 static func slot_for(hero: String) -> String:
 	return legacy_slot.get_basename()+"-"+hero.to_lower()+".save"
@@ -22,9 +24,13 @@ static func saved_runs() -> Dictionary:
 		var data := _read_file(path) if FileAccess.file_exists(path) else legacy
 		if data.get("hero")==hero:
 			runs[hero] = data
+	# A transfer may have committed just before the game closed.
+	var stash := read_stash()
+	if stash.has("pending"):
+		runs[stash.pending.hero] = stash.pending
 	return runs
 
-static func _read_file(path: String) -> Dictionary:
+static func _read_payload(path: String) -> Dictionary:
 	if not FileAccess.file_exists(path):
 		return {}
 	var file := FileAccess.open(path,FileAccess.READ)
@@ -40,7 +46,13 @@ static func _read_file(path: String) -> Dictionary:
 	if hash(payload)!=checksum:
 		return {}
 	var data = bytes_to_var(payload)
-	if not data is Dictionary or not CLASSES.has(data.get("hero")):
+	return data if data is Dictionary else {}
+
+static func _read_file(path: String) -> Dictionary:
+	return _validated_run(_read_payload(path))
+
+static func _validated_run(data: Dictionary) -> Dictionary:
+	if not CLASSES.has(data.get("hero")):
 		return {}
 	if not data.has_all(["map_id","map_seed","layout_state","position","life","charges","level","cleared",
 			"velocity","travel_time","travel_start","travel_end","travel_cooldown","facing","learned","speed",
@@ -52,10 +64,21 @@ static func _read_file(path: String) -> Dictionary:
 		return {}
 	if data.map_id not in range(Court.NAMES.size()) or data.cleared not in range(Court.SEALS+1):
 		return {}
+	if data.map_id == Court.VILLAGE and (data.cleared != 0 or data.guarding or data.intro):
+		return {}
 	if not data.position is Vector3 or not data.position.is_finite() or data.life<=0:
 		return {}
 	if not data.charges is Array or data.charges.size()!=2:
 		return {}
+	if data.has("bag") and (not data.bag is Dictionary or not Inventory.valid(data.bag)):
+		return {}
+	if not data.get("gold",0) is int or data.get("gold",0)<0 or not data.get("gold_drops",[]) is Array:
+		return {}
+	for drop in data.get("gold_drops",[]):
+		if not drop is Array or drop.size()!=2 or not drop[0] is Vector3 or not drop[0].is_finite():
+			return {}
+		if not drop[1] is int or drop[1]<1 or drop[1]>3:
+			return {}
 	match data.hero:
 		"Mage":
 			if not data.has_all(["ranks","chain","fire","earth","blocks","bolt"]):
@@ -78,9 +101,13 @@ static func write_run(ui) -> Error:
 	var arena = ui.get_parent()
 	if arena.life<=0 or arena.won or not CLASSES.has(ui.chosen_class):
 		return ERR_UNAVAILABLE
-	var payload := var_to_bytes(capture(ui))
+	if _finish_transfer(read_stash()) != OK:
+		return ERR_FILE_CANT_WRITE
+	return _write_file(slot_for(ui.chosen_class),capture(ui))
+
+static func _write_file(slot: String, data: Dictionary) -> Error:
+	var payload := var_to_bytes(data)
 	# Keep the previous save intact until the new file can be read back.
-	var slot := slot_for(ui.chosen_class)
 	var temp := slot+".tmp"
 	var file := FileAccess.open(temp,FileAccess.WRITE)
 	if not file:
@@ -91,9 +118,84 @@ static func write_run(ui) -> Error:
 	file.store_32(hash(payload))
 	file.store_buffer(payload)
 	file.close()
-	if _read_file(temp).get("hero")!=ui.chosen_class:
+	var written := _read_file(temp) if data.has("hero") else _read_payload(temp)
+	if written.is_empty():
 		return ERR_FILE_CANT_WRITE
 	return DirAccess.rename_absolute(ProjectSettings.globalize_path(temp),ProjectSettings.globalize_path(slot))
+
+static func stash_path() -> String:
+	return legacy_slot.get_basename()+".stash"
+
+static func read_stash() -> Dictionary:
+	if not FileAccess.file_exists(stash_path()):
+		return {"gold":0,"potions":[0,0,0],"slots":Stash.initial_slots([0,0,0])}
+	var data := _read_payload(stash_path())
+	if not _valid_balances(data):
+		return {}
+	if not data.has("slots"):
+		data.slots = Stash.initial_slots(data.potions)
+	if not Stash.valid_slots(data):
+		return {}
+	if data.has("pending") and (not data.pending is Dictionary or _validated_run(data.pending).is_empty()):
+		return {}
+	return data
+
+static func _valid_balances(data: Dictionary) -> bool:
+	if not data.get("potions") is Array or data.potions.size()!=3:
+		return false
+	for count in data.potions+[data.get("gold")]:
+		if not count is int or count < 0:
+			return false
+	return true
+
+# Commit both inventories in one atomic rename. If interrupted while updating
+# the class slot, saved_runs uses the bundled character until the next write.
+static func _finish_transfer(stash: Dictionary) -> Error:
+	if not stash.has("pending"):
+		return OK
+	var result := _write_file(slot_for(stash.pending.hero),stash.pending)
+	if result != OK:
+		return result
+	stash.erase("pending")
+	return _write_file(stash_path(),stash)
+
+static func save_transfer(ui, before: Dictionary, after: Dictionary, backpack: Array = []) -> Error:
+	var arena = ui.get_parent()
+	if arena.life<=0 or arena.won or arena.get_node("Court").map_id!=Court.VILLAGE:
+		return ERR_UNAVAILABLE
+	var current := read_stash()
+	if current.is_empty() or current != before or _finish_transfer(current)!=OK:
+		return ERR_FILE_CANT_WRITE
+	if not _valid_balances(after) or not Stash.valid_slots(after):
+		return ERR_INVALID_DATA
+	var data := capture(ui)
+	if not backpack.is_empty():
+		data.bag.slots = backpack.duplicate()
+	if not Stash.same_gear(arena.player.bag.slots+current.slots,data.bag.slots+after.slots):
+		return ERR_INVALID_DATA
+	data.gold += current.gold-after.gold
+	if data.gold<0:
+		return ERR_INVALID_DATA
+	var potions: Array = current.potions.duplicate()
+	for i in ui.panels.flasks.size():
+		var kind: int = ui.panels.flasks[i].kind
+		data.charges[i] += current.potions[kind]-after.potions[kind]
+		potions[kind] = after.potions[kind]
+		if data.charges[i]<0:
+			return ERR_INVALID_DATA
+	if potions!=after.potions or _validated_run(data).is_empty():
+		return ERR_INVALID_DATA
+	var transaction := {"gold":after.gold,"potions":potions,"slots":after.slots,"pending":data}
+	var result := _write_file(stash_path(),transaction)
+	if result != OK:
+		return result
+	_finish_transfer(transaction)
+	arena.player.gold = data.gold
+	arena.player.bag.slots.assign(data.bag.slots)
+	for i in ui.panels.flasks.size():
+		ui.panels.flasks[i].charges = data.charges[i]
+	arena.active_controller().hud._refresh()
+	return OK
 
 # Only the character crosses a portal. A regular disk save also contains
 # the current map, its encounters and any combat effects in flight.
@@ -104,6 +206,8 @@ static func capture_hero(ui) -> Dictionary:
 	var active = arena.active_controller()
 	var data := {
 		"hero":ui.chosen_class,"maps_cleared":arena.maps_cleared,
+		"gold":player.gold,
+		"bag":player.bag.snapshot(),
 		"level":arena.population.level,"xp":arena.population.xp,"guardians":arena.population.guardians_defeated,
 		"travel_cooldown":player.travel_cooldown,"life":arena.life,"mana":ui.mana,
 		"max_mana":ui.max_mana,"boots":bag.equipped,"learned":bag.learned,
@@ -146,14 +250,20 @@ static func capture(ui) -> Dictionary:
 	var player = arena.player
 	var data := capture_hero(ui)
 	data.merge({
-		"map_id":court.map_id,"map_seed":court.map_seed,"layout_state":court.layout_state,
+		"map_id":court.map_id,"last_map":arena.last_map,"map_seed":court.map_seed,"layout_state":court.layout_state,
 		"cleared":arena.cleared,"intro":arena.intro,"explored":ui.minimap.snapshot(),
 		"guarding":arena.guarding,"foe":arena.foe.position,"enemy_life":arena.enemy_life,"timer":arena.timer,
 		"position":player.position,"velocity":player.velocity,"travel_time":player.travel_time,
 		"travel_start":player.travel_start,"travel_end":player.travel_end,"facing":player.hero_model.rotation.y
 	})
 	var battle = arena.population
+	data.gold_drops = []
+	for drop in battle.gold_drops:
+		data.gold_drops.append([drop.position,drop.amount])
 	data.patrol_state = battle.patrol_rng.state
+	data.enemy_attacks = []
+	for attack in battle.attacks:
+		data.enemy_attacks.append(attack.capture())
 	data.enemies = []
 	for unit in battle.enemies:
 		data.enemies.append(_fighter(unit))
@@ -177,10 +287,12 @@ static func capture(ui) -> Dictionary:
 	return data
 
 static func _fighter(unit) -> Dictionary:
-	return {"kind":unit.kind,"at":unit.body.position,"yaw":unit.body.rotation.y,"hp":unit.hp,
+	var state := {"kind":unit.kind,"at":unit.body.position,"yaw":unit.body.rotation.y,"hp":unit.hp,
 		"delay":unit.delay,"stun":unit.stun,"alert":unit.alert,"expiry":unit.expiry,
 		"plague":unit.plague,"tick":unit.plague_tick,"seal":unit.seal,"home":unit.home,
 		"destination":unit.destination,"rest":unit.rest,"elapsed":unit.elapsed}
+	unit.capture_action(state)
+	return state
 
 static func _apply_fighter(unit, state: Dictionary) -> void:
 	unit.body.position = state.at
@@ -196,6 +308,7 @@ static func _apply_fighter(unit, state: Dictionary) -> void:
 	unit.destination = state.get("destination",state.at)
 	unit.rest = state.get("rest",0.0)
 	unit.elapsed = state.get("elapsed",0.0)
+	unit.restore_action(state)
 	if unit.bar:
 		unit.bar.value = unit.hp
 
@@ -231,6 +344,7 @@ static func restore_hero(ui, data: Dictionary, arriving := false) -> void:
 	var arena = ui.get_parent()
 	var player = arena.player
 	arena.maps_cleared = data.get("maps_cleared",0)
+	player.gold = data.get("gold",0)
 	player.travel_cooldown = data.travel_cooldown
 	player.speed = data.speed
 	player.jump_speed = data.jump
@@ -238,7 +352,7 @@ static func restore_hero(ui, data: Dictionary, arriving := false) -> void:
 	arena.life = data.life
 	ui.max_mana = data.max_mana
 	ui.mana = data.mana
-	ui.panels.equipped = data.boots
+	player.bag.restore(data.get("bag",{}),data.boots)
 	ui.panels.learned.assign(data.learned)
 	for i in 2:
 		ui.panels.flasks[i].charges = data.charges[i]
@@ -297,12 +411,16 @@ static func _restore_encounter(battle, data: Dictionary) -> void:
 	for state in data.get("enemies",[]):
 		var seal: int = state.get("seal",focused if state.kind=="Guardian" else -1)
 		var is_boss: bool = data.guarding and seal==focused
-		var unit = battle.spawn(state.at,seal,arena.foe if is_boss else null)
+		var unit = battle.spawn(state.at, seal, arena.foe if is_boss else null, state.kind)
 		if is_boss:
 			battle.boss = unit
 		_apply_fighter(unit,state)
 		if unit.plague>0:
 			active.effect("Blight",state.at,state.at,unit.plague,unit.body)
+	for attack in data.get("enemy_attacks", []):
+		battle.restore_attack(attack)
+	for drop in data.get("gold_drops",[]):
+		battle.drop_gold(drop[0],drop[1])
 	if data.has("patrol_state"):
 		battle.patrol_rng.state = data.patrol_state
 	else:

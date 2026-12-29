@@ -124,21 +124,32 @@ func run() -> void:
 	var expected := {}
 	for who in Save.CLASSES:
 		await click("New Game")
-		var chooser = current_scene.get_node("GameUI").menu.destination
-		check(chooser.selected==0 and chooser.item_count==Court.NAMES.size()+1,"Missing random or named starting maps")
-		if who=="Mage":
-			chooser.select(Court.OUTDOOR+1)
 		await click(who)
 		w = current_scene
 		var ui = w.get_node("GameUI")
-		if who=="Mage":
-			check(w.get_node("Court").map_id==Court.OUTDOOR,"Could not start in the fields")
+		check(w.get_node("Court").map_id == Court.VILLAGE and w.population.enemies.is_empty(), who+" did not start in the village")
+		check(w.player.is_on_floor() and ui.minimap.portal_known and w.get_node("Court").portal.visible, "Missing village floor or portal")
 		if ui.chosen_class!=who:
 			push_error("Character selection failed for "+who)
 			quit(1)
 			return
 		check(not paused and w.get_node("HUD").visible,"Opening a run did not restore gameplay")
 		check(ui.minimap.visible and ui.minimap.mouse_filter==Control.MOUSE_FILTER_IGNORE,who+" inactive or blocking minimap")
+		Input.action_press("forward")
+		for i in 150:
+			await physics_frame
+			if not is_instance_valid(w) or w.won:
+				break
+		Input.action_release("forward")
+		for i in 4:
+			await process_frame
+		w = current_scene
+		ui = w.get_node("GameUI")
+		if w.get_node("Court").map_id not in range(Court.COMBAT_COUNT):
+			push_error("Walking through the village portal failed")
+			quit(1)
+			return
+		check(ui.chosen_class == who and w.total_seals() == 0 and w.maps_cleared == 0, "First village trip changed progression")
 		setup_run(w,who)
 		await physics_frame
 		await escape()

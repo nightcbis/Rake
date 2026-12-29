@@ -4,7 +4,7 @@ const Skills = preload("res://scripts/DruidSkills.gd")
 const Encounter = preload("res://scripts/Encounter.gd")
 const FX = preload("res://scripts/DruidFX.gd")
 const HUD = preload("res://scripts/DruidHUD.gd")
-const WOLF = preload("res://assets/models/wolf-game.glb")
+const WOLF = preload("res://scripts/WolfModel.gd")
 const UP := Vector3.UP
 const DART_SPEED := 22.0
 const MOON_INTERVAL := 0.5
@@ -90,8 +90,11 @@ func _unhandled_input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 			return
 
+func skill_stats(key: String, wolf: bool) -> Dictionary:
+	return hero.bag.enhance("Druid",Skills.stats(key,ranks,wolf))
+
 func dock_attack(key: String) -> void:
-	var enemy := battle.nearest(hero.position,Skills.stats(key,ranks,wolf_form).reach)
+	var enemy := battle.nearest(hero.position,skill_stats(key,wolf_form).reach)
 	attack(key,enemy.body.position if enemy else hero.position-hero.hero_model.global_basis.z)
 
 func _effect(id: String, start: Vector3, end: Vector3, seconds: float) -> FX:
@@ -132,13 +135,13 @@ func land() -> void:
 func attack(key: String, aim: Vector3) -> bool:
 	if not Skills.BOOK.has(key) or arena.won or arena.life<=0 or get_tree().paused or hero.travel_time>0:
 		return false
-	var data := Skills.stats(key,ranks,wolf_form)
+	var data := skill_stats(key,wolf_form)
 	if not battle.unlocked(key):
 		_say("%s unlocks at level %d" % [data.title,battle.level_for(key)])
 		return false
 	if cooldowns[key]>0.0:
 		return false
-	if key=="E" and arena.life>=arena.MAX_LIFE:
+	if key=="E" and arena.life>=arena.max_life:
 		_say("Already at full health")
 		return false
 	if ui.mana<data.mana:

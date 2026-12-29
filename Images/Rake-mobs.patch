@@ -1,0 +1,1154 @@
+diff --git a/scripts/Encounter.gd b/scripts/Encounter.gd
+index 226240b..f2e609e 100644
+--- a/scripts/Encounter.gd
++++ b/scripts/Encounter.gd
+@@ -2,38 +2,28 @@ extends Node3D
+ 
+ const UP := Vector3.UP
+ const MOB_DAMAGE := 1.5
+-const RUN_SPEED := 6.6
+ const WALK_SPEED := 1.48
+-const NOTICE := 9.5
+-const REVENANT = preload("res://assets/models/revenant-game.glb")
+-
+-class Fighter:
+-	var kind: String
+-	var body: Node3D
+-	var bar: ProgressBar
+-	var anim: AnimationPlayer
+-	var hp: float
+-	var maximum: int
+-	var delay := 0.0
+-	var stun := 0.0
+-	var plague := 0.0
+-	var plague_tick := 0.0
+-	var expiry := -1.0
+-	var alert := false
+-	var ranged := false
+-	# -1 is a sentry, 0 is the opening guardian, 1..5 protect their own seals.
+-	var seal := -1
+-	var home: Vector3
+-	var destination: Vector3
+-	var rest := 0.0
+-	var elapsed := 0.0
+-
+-	func _init(model: Node3D, role: String, health: int):
+-		body = model
+-		kind = role
+-		hp = health
+-		maximum = health
+-		ranged = role == "Archer"
++const Fighter = preload("res://scripts/mobs/Fighter.gd")
++const Enemy = preload("res://scripts/mobs/Enemy.gd")
++const Guardian = preload("res://scripts/mobs/Guardian.gd")
++const Archer = preload("res://scripts/mobs/Archer.gd")
++const EnemyMage = preload("res://scripts/mobs/Mage.gd")
++const SENTRIES = {
++	"Thrall": preload("res://scripts/mobs/Thrall.gd"),
++	"Archer": Archer,
++	"Mage": EnemyMage,
++	"Bat": preload("res://scripts/mobs/Bat.gd"),
++	"Spider": preload("res://scripts/mobs/Spider.gd"),
++	"Wolf": preload("res://scripts/mobs/Wolf.gd"),
++}
++# Three residents in each stretch between seals, in Court.patrol_sites order.
++const PATROL = [
++	"Thrall", "Archer", "Bat",
++	"Spider", "Mage", "Wolf",
++	"Archer", "Thrall", "Spider",
++	"Bat", "Wolf", "Mage",
++	"Wolf", "Archer", "Thrall",
++]
+ 
+ var master
+ var court
+@@ -41,8 +31,9 @@ var patrol_rng := RandomNumberGenerator.new()
+ var arena
+ var hero: Node3D
+ var boss: Fighter
+-var enemies: Array[Fighter] = []
++var enemies: Array[Enemy] = []
+ var allies: Array[Fighter] = []
++var attacks: Array[Node3D] = []
+ var hp_scale := 10
+ var barrier: Callable
+ var guardians_defeated := 0
+@@ -89,8 +80,8 @@ func start(controller, health := 10, damage_scale := 10) -> void:
+ 	arena._refresh()
+ 	if not arena.resume.is_empty():
+ 		return # RunSave restores survivors in the original combat order.
+-	for site in court.patrol_sites:
+-		spawn(site)
++	for i in court.patrol_sites.size():
++		spawn(court.patrol_sites[i], -1, null, PATROL[i])
+ 	boss = spawn(arena.foe.position,0,arena.foe)
+ 	for seal in range(1,court.SEALS+1):
+ 		spawn(court.path[seal*5],seal)
+@@ -109,22 +100,16 @@ func _bar(unit: Fighter, friendly: bool) -> void:
+ 		bar.add_theme_stylebox_override("fill", fill)
+ 	unit.bar = bar
+ 
+-func spawn(at: Vector3, seal := -1, model: Node3D = null) -> Fighter:
+-	if not model:
+-		model = REVENANT.instantiate()
+-		add_child(model)
+-	model.position = at
+-	var guardian := seal>=0
+-	var unit := Fighter.new(model,"Guardian" if guardian else "Thrall",arena.guardian_max_life if guardian else 30 / hp_scale)
+-	unit.seal = seal
+-	unit.home = at
+-	unit.destination = at
+-	unit.anim = model.find_child("AnimationPlayer",true,false)
+-	unit.anim.play("Idle")
+-	unit.anim.seek(patrol_rng.randf()*unit.anim.current_animation_length)
+-	unit.delay = 1.6 if seal==0 else patrol_rng.randf_range(0.0,0.65)
+-	if not guardian:
+-		model.scale = Vector3.ONE*0.81
++func spawn(at: Vector3, seal := -1, model: Node3D = null, kind := "Thrall") -> Enemy:
++	var unit: Enemy
++	if seal >= 0:
++		unit = Guardian.new(seal, arena.guardian_max_life, model)
++	else:
++		var sentry: Script = SENTRIES.get(kind, SENTRIES.Thrall)
++		unit = sentry.new(30 / hp_scale)
++	if not unit.body.get_parent():
++		add_child(unit.body)
++	unit.place(at, patrol_rng)
+ 	_bar(unit,false)
+ 	enemies.append(unit)
+ 	return unit
+@@ -162,7 +147,7 @@ func _process(_delta: float) -> void:
+ 	for unit in enemies + allies:
+ 		if unit == boss:
+ 			continue
+-		var point: Vector3 = unit.body.position + UP*2.04
++		var point: Vector3 = unit.body.position + UP * unit.bar_height()
+ 		var bar: ProgressBar = unit.bar
+ 		bar.visible = not camera.is_position_behind(point) and hero.position.distance_to(point) < 15.0
+ 		if bar.visible:
+@@ -172,11 +157,14 @@ func flat(p: Vector3) -> Vector3:
+ 	return p.slide(UP)
+ 
+ func clear_path(a: Vector3, b: Vector3) -> bool:
+-	if a.distance_squared_to(b) < 0.005:
++	if flat(a).is_equal_approx(flat(b)):
+ 		return true
+ 	var query := PhysicsRayQueryParameters3D.create(flat(a)+UP, flat(b)+UP, 1, [hero.get_rid()])
+ 	return get_world_3d().direct_space_state.intersect_ray(query).is_empty()
+ 
++func can_cross(a: Vector3, b: Vector3) -> bool:
++	return clear_path(a, b) and not (barrier.is_valid() and barrier.call(a, b))
++
+ func aim_at(pointer: Vector2) -> Vector3:
+ 	var camera := get_viewport().get_camera_3d()
+ 	var target = Plane(UP,0).intersects_ray(camera.project_ray_origin(pointer),camera.project_ray_normal(pointer))
+@@ -232,7 +220,7 @@ func hurt(unit: Fighter, amount: int) -> void:
+ 	else:
+ 		unit.bar.value = unit.hp
+ 		arena._show_damage(unit.body, actual*hp_scale, Color.YELLOW)
+-		unit.anim.play("Fall" if unit.hp == 0 else "Stagger", 0.065)
++		unit.react_to_hit()
+ 	unit.delay = maxf(unit.delay, 0.27)
+ 	if unit.hp > 0:
+ 		return
+@@ -268,7 +256,7 @@ func _move(unit: Fighter, goal: Vector3, amount: float) -> bool:
+ 		return false
+ 	var step := offset.normalized()*minf(amount, offset.length())
+ 	var ahead := model.position+step.normalized()*maxf(0.43,step.length()+0.16)
+-	if not clear_path(model.position,ahead) or (barrier.is_valid() and barrier.call(model.position,ahead)):
++	if not can_cross(model.position, ahead):
+ 		return false
+ 	model.position += step
+ 	model.rotation.y = atan2(-step.x,-step.z)
+@@ -277,14 +265,14 @@ func _move(unit: Fighter, goal: Vector3, amount: float) -> bool:
+ func _attack_interval(_unit: Fighter) -> float:
+ 	return 1.0
+ 
+-func _wander(unit: Fighter, dt: float) -> void:
++func _wander(unit: Enemy, dt: float) -> void:
+ 	var p := unit.body.position
+ 	if unit.rest>0:
+ 		unit.rest -= dt
+ 		unit.anim.play("Idle",0.17)
+ 		return
+ 	if p.distance_squared_to(unit.destination)<0.14:
+-		var radius := 2.4 if unit.seal>=0 else (10.0 if court.map_id==court.OUTDOOR else 6.5)
++		var radius := 10.0 if unit.seal < 0 and court.map_id == court.OUTDOOR else unit.patrol_radius
+ 		# After a long chase the home position can be around a blind corner.
+ 		# Try short local steps too, so a lost pursuer keeps exploring.
+ 		for attempt in 8:
+@@ -306,11 +294,13 @@ func _wander(unit: Fighter, dt: float) -> void:
+ 		unit.destination = unit.body.position
+ 		unit.rest = 0.35
+ 
+-func _enemy_turn(unit: Fighter, dt: float) -> void:
++func _enemy_turn(unit: Enemy, dt: float) -> void:
+ 	if unit.stun > 0:
+ 		unit.stun -= dt
+ 		return
+-	if unit.hp <= 0 or unit.delay > 0.0:
++	if unit.hp <= 0:
++		return
++	if unit.advance_attack(self, dt) or unit.delay > 0.0:
+ 		return
+ 	var p := unit.body.position
+ 	var goal := hero.position
+@@ -328,7 +318,7 @@ func _enemy_turn(unit: Fighter, dt: float) -> void:
+ 	if distance <= 15 and barrier.is_valid() and barrier.call(p,goal):
+ 		unit.anim.play("Idle",0.15)
+ 		return
+-	if distance > (15.0 if unit.alert else NOTICE) or not clear_path(p,goal):
++	if distance > (15.0 if unit.alert else unit.notice) or not clear_path(p,goal):
+ 		if unit.alert:
+ 			unit.destination = p
+ 			unit.alert = false
+@@ -338,35 +328,43 @@ func _enemy_turn(unit: Fighter, dt: float) -> void:
+ 	var victim: Fighter
+ 	for ally in allies:
+ 		var d := p.distance_to(ally.body.position)
+-		if d < distance and clear_path(p,ally.body.position):
++		if d < distance and can_cross(p, ally.body.position):
+ 			victim = ally
+ 			goal = ally.body.position
+ 			distance = d
+-	if distance > 1.59:
+-		if _move(unit,goal,dt*RUN_SPEED):
+-			unit.anim.play("Stride",0.11,1.85)
++	unit.engage(self, goal, distance, victim, dt)
++
++func hit_target(victim: Fighter) -> void:
++	if victim:
++		victim.hp = maxf(0, victim.hp - MOB_DAMAGE)
++		victim.bar.value = victim.hp
++		if victim.hp <= 0:
++			lose_ally(victim)
++	elif hero.position.y < 0.7:
++		if master:
++			master.take_hit(MOB_DAMAGE)
+ 		else:
+-			unit.anim.play("Idle",0.15)
+-	else:
+-		if flat(goal-p).length_squared() > 0.001:
+-			unit.body.look_at(flat(goal))
+-		unit.anim.play("Strike",0.08)
+-		unit.anim.seek(0)
+-		unit.delay = 1.39 if unit.seal>=0 else 1.87
+-		unit.delay *= _attack_interval(unit)
+-		if victim:
+-			victim.hp = maxf(0,victim.hp-MOB_DAMAGE)
+-			victim.bar.value = victim.hp
+-			if victim.hp <= 0:
+-				lose_ally(victim)
+-		elif hero.position.y < 0.7:
+-			if master:
+-				master.take_hit(MOB_DAMAGE)
+-			else:
+-				arena.damage_player(MOB_DAMAGE)
++			arena.damage_player(MOB_DAMAGE)
++
++func launch(attack: Node3D) -> void:
++	add_child(attack)
++	attacks.append(attack)
++
++func restore_attack(state: Dictionary) -> void:
++	match state.kind:
++		"Archer":
++			launch(Archer.Arrow.new(state.at, state.heading, state.remaining))
++		"Mage":
++			launch(EnemyMage.Sigil.new(state.source, state.at, state.elapsed))
+ 
+ func advance(dt: float) -> void:
+ 	_watch_seals()
++	for attack in attacks.duplicate():
++		if attack.advance(self, dt):
++			attacks.erase(attack)
++			attack.queue_free()
++		if arena.life <= 0:
++			return
+ 	for unit in enemies.duplicate():
+ 		unit.delay -= dt
+ 		_enemy_turn(unit, dt)
+diff --git a/scripts/NecroBattle.gd b/scripts/NecroBattle.gd
+index 050c07d..2979a08 100644
+--- a/scripts/NecroBattle.gd
++++ b/scripts/NecroBattle.gd
+@@ -136,7 +136,7 @@ func _ally(unit: Fighter, index: int, dt: float) -> void:
+ func _attack_interval(unit: Fighter) -> float:
+ 	return 2.0 if unit.plague > 0 and master.knows("Wither") else 1.0
+ 
+-func _enemy_turn(unit: Fighter, dt: float) -> void:
++func _enemy_turn(unit: Enemy, dt: float) -> void:
+ 	if unit.plague > 0.0:
+ 		_disease(unit,dt)
+ 	super._enemy_turn(unit,dt)
+diff --git a/scripts/RunSave.gd b/scripts/RunSave.gd
+index 84572da..6c27993 100644
+--- a/scripts/RunSave.gd
++++ b/scripts/RunSave.gd
+@@ -154,6 +154,9 @@ static func capture(ui) -> Dictionary:
+ 	})
+ 	var battle = arena.population
+ 	data.patrol_state = battle.patrol_rng.state
++	data.enemy_attacks = []
++	for attack in battle.attacks:
++		data.enemy_attacks.append(attack.capture())
+ 	data.enemies = []
+ 	for unit in battle.enemies:
+ 		data.enemies.append(_fighter(unit))
+@@ -177,10 +180,12 @@ static func capture(ui) -> Dictionary:
+ 	return data
+ 
+ static func _fighter(unit) -> Dictionary:
+-	return {"kind":unit.kind,"at":unit.body.position,"yaw":unit.body.rotation.y,"hp":unit.hp,
++	var state := {"kind":unit.kind,"at":unit.body.position,"yaw":unit.body.rotation.y,"hp":unit.hp,
+ 		"delay":unit.delay,"stun":unit.stun,"alert":unit.alert,"expiry":unit.expiry,
+ 		"plague":unit.plague,"tick":unit.plague_tick,"seal":unit.seal,"home":unit.home,
+ 		"destination":unit.destination,"rest":unit.rest,"elapsed":unit.elapsed}
++	unit.capture_action(state)
++	return state
+ 
+ static func _apply_fighter(unit, state: Dictionary) -> void:
+ 	unit.body.position = state.at
+@@ -196,6 +201,7 @@ static func _apply_fighter(unit, state: Dictionary) -> void:
+ 	unit.destination = state.get("destination",state.at)
+ 	unit.rest = state.get("rest",0.0)
+ 	unit.elapsed = state.get("elapsed",0.0)
++	unit.restore_action(state)
+ 	if unit.bar:
+ 		unit.bar.value = unit.hp
+ 
+@@ -297,12 +303,14 @@ static func _restore_encounter(battle, data: Dictionary) -> void:
+ 	for state in data.get("enemies",[]):
+ 		var seal: int = state.get("seal",focused if state.kind=="Guardian" else -1)
+ 		var is_boss: bool = data.guarding and seal==focused
+-		var unit = battle.spawn(state.at,seal,arena.foe if is_boss else null)
++		var unit = battle.spawn(state.at, seal, arena.foe if is_boss else null, state.kind)
+ 		if is_boss:
+ 			battle.boss = unit
+ 		_apply_fighter(unit,state)
+ 		if unit.plague>0:
+ 			active.effect("Blight",state.at,state.at,unit.plague,unit.body)
++	for attack in data.get("enemy_attacks", []):
++		battle.restore_attack(attack)
+ 	if data.has("patrol_state"):
+ 		battle.patrol_rng.state = data.patrol_state
+ 	else:
+diff --git b/scripts/mobs/Archer.gd b/scripts/mobs/Archer.gd
+new file mode 100644
+index 0000000..699d3f5
+--- /dev/null
++++ b/scripts/mobs/Archer.gd
+@@ -0,0 +1,59 @@
++extends "res://scripts/mobs/Enemy.gd"
++
++const MODEL = preload("res://assets/models/archer-game.glb")
++
++func _init(health: int):
++	super(MODEL.instantiate(), "Archer", health)
++	body.scale = Vector3.ONE * 0.9
++	reach = 8.5
++	attack_interval = 2.2
++
++func attack(battle, _goal: Vector3, _victim) -> void:
++	var heading := -body.basis.z.normalized()
++	battle.launch(Arrow.new(body.position + Vector3.UP, heading))
++
++class Arrow extends Node3D:
++	const Parts = preload("res://scripts/Undead.gd")
++	const SPEED := 13.0
++	var heading: Vector3
++	var remaining: float
++
++	func _init(origin: Vector3, direction: Vector3, travel := 10.0):
++		position = origin
++		heading = direction
++		remaining = travel
++		rotation.y = atan2(-heading.x, -heading.z)
++		Parts.rod(self, Vector3.BACK * 0.6, Vector3.ZERO, 0.045, Color("f5ac51"), "shaft", 2.0)
++		Parts.rod(self, Vector3.BACK * 0.1, Vector3.FORWARD * 0.15, 0.16, Color("ffedac"), "point", 3.5)
++		for side in [-1, 1]:
++			Parts.rod(self, Vector3.BACK * 0.42, Vector3(side * 0.08, 0, 0.64), 0.07, Color("bf4026"))
++
++	func advance(battle, dt: float) -> bool:
++		var step := minf(remaining, SPEED * dt)
++		var end := position + heading * step
++		if not battle.can_cross(position, end):
++			return true
++		# Sweep the whole frame so fast shots can hit an intervening summon.
++		var target = null
++		var first := INF
++		if battle.hero.position.y < 0.7:
++			first = _contact(battle.hero.position, end)
++		for ally in battle.allies:
++			var distance := _contact(ally.body.position, end)
++			if distance < first:
++				first = distance
++				target = ally
++		if first < INF:
++			battle.hit_target(target)
++			return true
++		position = end
++		remaining -= step
++		return remaining <= 0
++
++	func _contact(feet: Vector3, end: Vector3) -> float:
++		var center := Vector3(feet.x, position.y, feet.z)
++		var closest := Geometry3D.get_closest_point_to_segment(center, position, end)
++		return position.distance_squared_to(closest) if closest.distance_squared_to(center) <= 0.45 * 0.45 else INF
++
++	func capture() -> Dictionary:
++		return {"kind":"Archer", "at":position, "heading":heading, "remaining":remaining}
+diff --git b/scripts/mobs/Bat.gd b/scripts/mobs/Bat.gd
+new file mode 100644
+index 0000000..8d35f5a
+--- /dev/null
++++ b/scripts/mobs/Bat.gd
+@@ -0,0 +1,65 @@
++extends "res://scripts/mobs/Leaper.gd"
++
++const FUR := Color("352138")
++const BONE := Color("ac7c97")
++const EYES := Color("ff5348")
++
++func _init(health: int):
++	super("Bat", health, 1.85)
++	reach = 5.6
++	run_speed = 5.1
++	attack_interval = 2.5
++	recovery = 0.48
++	Parts.piece(rig, Vector3.ZERO, Vector3(0.52, 0.52, 0.78), FUR)
++	Parts.piece(rig, Vector3(0, 0.1, -0.33), Vector3(0.51, 0.42, 0.38), FUR)
++	for side in [-1, 1]:
++		Parts.rod(rig, Vector3(side * 0.14, 0.22, -0.3), Vector3(side * 0.27, 0.59, -0.2), 0.21, BONE, "point")
++		Parts.piece(rig, Vector3(side * 0.1, 0.15, -0.5), Vector3(0.09, 0.075, 0.05), EYES, "round", 4.0)
++		Parts.rod(rig, Vector3(side * 0.09, 0.02, -0.45), Vector3(side * 0.09, -0.12, -0.46), 0.07, Parts.IVORY, "point")
++		_wing(side)
++		var foot := Vector3(side * 0.13, -0.17, 0.21)
++		Parts.rod(rig, foot, foot + Vector3(0, -0.12, 0.24), 0.08, BONE, "point")
++	Parts.piece(rig, Vector3(0, -0.08, -0.25), Vector3(0.35, 0.34, 0.4), Color("85435d"))
++
++func _wing(side: int) -> void:
++	var wing := Parts.joint(rig, Vector3(side * 0.15, 0, 0))
++	wing.name = "Left" if side < 0 else "Right"
++	var wrist := Vector3(0.56 * side, 0.15, -0.37)
++	Parts.rod(wing, Vector3.ZERO, wrist, 0.095, BONE)
++	var points := [
++		Vector3(1.27 * side, 0, -0.25), Vector3(0.86 * side, -0.07, 0.06),
++		Vector3(0.83 * side, 0, 0.52), Vector3(0.49 * side, -0.07, 0.24),
++		Vector3(0.33 * side, 0, 0.69), Vector3(0, 0, 0.3), Vector3.ZERO,
++	]
++	var web := ImmediateMesh.new()
++	var material := StandardMaterial3D.new()
++	material.cull_mode = BaseMaterial3D.CULL_DISABLED
++	material.albedo_color = Color("96375e")
++	material.roughness = 0.78
++	web.surface_begin(Mesh.PRIMITIVE_TRIANGLES, material)
++	for i in points.size() - 1:
++		if i % 2 == 0:
++			Parts.rod(wing, wrist, points[i], 0.055, FUR)
++		var a: Vector3 = points[i] - wrist
++		var b: Vector3 = points[i + 1] - wrist
++		web.surface_set_normal(a.cross(b).normalized() * -side)
++		web.surface_add_vertex(wrist)
++		web.surface_add_vertex(points[i])
++		web.surface_add_vertex(points[i + 1])
++	web.surface_end()
++	var membrane := MeshInstance3D.new()
++	membrane.mesh = web
++	wing.add_child(membrane)
++
++func animate(motion: Animation, clip: String) -> void:
++	motion.length = 0.33 if clip == "Idle" else 0.42
++	motion.loop_mode = Animation.LOOP_LINEAR
++	track(motion, "Rig/Left:rotation:z", [-0.72, 0.52, -0.72])
++	track(motion, "Rig/Right:rotation:z", [0.72, -0.52, 0.72])
++
++func pose() -> void:
++	var dive := minf(1, age / duration)
++	var climb := maxf(0, (age - duration) / recovery)
++	rig.position.y = lerpf(altitude, 0.68, dive * dive) + sin(PI * dive) * 0.38
++	rig.position.y += (altitude - 0.68) * sin(climb * PI * 0.5)
++	rig.rotation.x = -0.45 * dive if climb == 0 else 0.45 * (1 - climb)
+diff --git b/scripts/mobs/Enemy.gd b/scripts/mobs/Enemy.gd
+new file mode 100644
+index 0000000..7f4858a
+--- /dev/null
++++ b/scripts/mobs/Enemy.gd
+@@ -0,0 +1,76 @@
++extends "res://scripts/mobs/Fighter.gd"
++
++const REVENANT = preload("res://assets/models/revenant-game.glb")
++
++var attack_interval: float
++var run_speed := 6.6
++var notice := 9.5
++var reach := 1.59
++var patrol_radius := 6.5
++
++func place(at: Vector3, rng: RandomNumberGenerator) -> void:
++	body.position = at
++	home = at
++	destination = at
++	anim = body.find_child("AnimationPlayer", true, false)
++	for clip in ["Idle", "Stride"]:
++		anim.get_animation(clip).loop_mode = Animation.LOOP_LINEAR
++	anim.play("Idle")
++	anim.seek(rng.randf() * anim.current_animation_length)
++	delay = 1.6 if seal == 0 else rng.randf_range(0.0, 0.65)
++
++func react_to_hit() -> void:
++	var clip := "Fall" if hp == 0 else "Stagger"
++	if anim.has_animation(clip):
++		anim.play(clip, 0.065)
++	elif hp > 0:
++		anim.play("Guard", 0.065)
++	else:
++		anim.stop()
++		body.create_tween().tween_property(body, "rotation:x", -PI * 0.47, 0.34)
++
++func chase(battle, goal: Vector3, dt: float) -> void:
++	if battle._move(self, goal, dt * run_speed):
++		anim.play("Stride", 0.11, 1.85)
++	else:
++		anim.play("Idle", 0.15)
++
++func strike(battle, goal: Vector3) -> void:
++	var direction: Vector3 = battle.flat(goal - body.position)
++	if direction.length_squared() > 0.001:
++		body.rotation.y = atan2(-direction.x, -direction.z)
++	anim.play("Strike", 0.08)
++	anim.seek(0)
++	delay = attack_interval * battle._attack_interval(self)
++
++# Recheck range and line of sight at impact. Windups can be dodged, and
++# the original target may have disappeared while the attack was in progress.
++func hit_nearest(battle, radius: float, forward_only := false) -> void:
++	var target = null
++	var found := false
++	var forward := -body.basis.z.normalized()
++	for candidate in battle.allies + [null]:
++		var point: Vector3 = candidate.body.position if candidate else battle.flat(battle.hero.position)
++		var offset := point - body.position
++		if offset.length() > radius or not battle.can_cross(body.position, point):
++			continue
++		if forward_only and offset.dot(forward) < 0:
++			continue
++		radius = offset.length()
++		target = candidate
++		found = true
++	if found:
++		battle.hit_target(target)
++
++func advance_attack(_battle, _dt: float) -> bool:
++	return false
++
++func engage(battle, goal: Vector3, distance: float, victim, dt: float) -> void:
++	if distance > reach:
++		chase(battle, goal, dt)
++	else:
++		strike(battle, goal)
++		attack(battle, goal, victim)
++
++func attack(battle, _goal: Vector3, victim) -> void:
++	battle.hit_target(victim)
+diff --git b/scripts/mobs/Fighter.gd b/scripts/mobs/Fighter.gd
+new file mode 100644
+index 0000000..72452d4
+--- /dev/null
++++ b/scripts/mobs/Fighter.gd
+@@ -0,0 +1,37 @@
++extends RefCounted
++
++var kind: String
++var body: Node3D
++var bar: ProgressBar
++var anim: AnimationPlayer
++var hp: float
++var maximum: int
++var delay := 0.0
++var stun := 0.0
++var plague := 0.0
++var plague_tick := 0.0
++var expiry := -1.0
++var alert := false
++var ranged := false
++# -1 is a sentry, 0 is the opening guardian, 1..5 protect their own seals.
++var seal := -1
++var home: Vector3
++var destination: Vector3
++var rest := 0.0
++var elapsed := 0.0
++
++func _init(model: Node3D, role: String, health: int):
++	body = model
++	kind = role
++	hp = health
++	maximum = health
++	ranged = role == "Archer"
++
++func bar_height() -> float:
++	return 2.04
++
++func capture_action(_state: Dictionary) -> void:
++	pass
++
++func restore_action(_state: Dictionary) -> void:
++	pass
+diff --git b/scripts/mobs/Guardian.gd b/scripts/mobs/Guardian.gd
+new file mode 100644
+index 0000000..fa114ed
+--- /dev/null
++++ b/scripts/mobs/Guardian.gd
+@@ -0,0 +1,7 @@
++extends "res://scripts/mobs/Enemy.gd"
++
++func _init(gate: int, health: int, model: Node3D = null):
++	super(model if model else REVENANT.instantiate(), "Guardian", health)
++	seal = gate
++	attack_interval = 1.39
++	patrol_radius = 2.4
+diff --git b/scripts/mobs/Leaper.gd b/scripts/mobs/Leaper.gd
+new file mode 100644
+index 0000000..5652564
+--- /dev/null
++++ b/scripts/mobs/Leaper.gd
+@@ -0,0 +1,104 @@
++extends "res://scripts/mobs/Enemy.gd"
++
++const Parts = preload("res://scripts/Undead.gd")
++# Keep the combat footprint on the ground for aiming and collision. The
++# articulated model moves above it, including on the way back from a dive.
++var rig: Node3D
++var altitude: float
++var duration := 0.55
++var recovery := 0.0
++var launch_point: Vector3
++var landing: Vector3
++var age := -1.0
++
++func _init(role: String, health: int, height: float):
++	super(Node3D.new(), role, health)
++	body.name = role
++	altitude = height
++	rig = Parts.joint(body, Vector3.UP * altitude)
++	rig.name = "Rig"
++
++func place(at: Vector3, rng: RandomNumberGenerator) -> void:
++	var player := AnimationPlayer.new()
++	player.name = "AnimationPlayer"
++	body.add_child(player)
++	var library := AnimationLibrary.new()
++	for clip in ["Idle", "Stride", "Strike", "Stagger", "Fall"]:
++		var motion := Animation.new()
++		motion.length = 0.46
++		if clip == "Fall":
++			track(motion, "Rig:rotation:x", [0.0, -PI * 0.5])
++			track(motion, "Rig:position:y", [altitude, 0.16])
++		elif clip == "Stagger":
++			track(motion, "Rig:rotation:x", [0.0, 0.45, 0.0])
++		else:
++			animate(motion, clip)
++		library.add_animation(clip, motion)
++	player.add_animation_library("", library)
++	super.place(at, rng)
++
++func track(motion: Animation, path: NodePath, keys: Array) -> void:
++	var index := motion.add_track(Animation.TYPE_VALUE)
++	motion.track_set_path(index, path)
++	for i in keys.size():
++		motion.track_insert_key(index, motion.length * i / (keys.size() - 1), keys[i])
++
++func animate(_motion: Animation, _clip: String) -> void:
++	pass
++
++func bar_height() -> float:
++	return rig.position.y + 0.8
++
++func attack(battle, goal: Vector3, _victim) -> void:
++	launch_point = body.position
++	landing = battle.flat(goal).move_toward(launch_point, 0.48)
++	age = 0.0
++
++func advance_attack(battle, dt: float) -> bool:
++	if age < 0:
++		return false
++	var previous := age
++	age += dt
++	var progress := minf(1, age / duration)
++	var next := launch_point.lerp(landing, progress)
++	if recovery > 0 and age > duration:
++		next = landing.move_toward(launch_point, 2.0 * (age - duration) / recovery)
++	if not battle.can_cross(body.position, next):
++		_finish()
++		return true
++	body.position = next
++	pose()
++	if previous < duration and age >= duration:
++		hit_nearest(battle, 1.12)
++	if age >= duration + recovery:
++		_finish()
++	return true
++
++func pose() -> void:
++	rig.position.y = altitude + 1.25 * sin(PI * age / duration)
++
++func _finish() -> void:
++	age = -1
++	rig.position.y = altitude
++	rig.rotation.x = 0
++	anim.play("Idle", 0.12)
++
++func react_to_hit() -> void:
++	if age >= 0:
++		_finish()
++	super.react_to_hit()
++
++func capture_action(state: Dictionary) -> void:
++	if age >= 0:
++		state.leap = {"start":launch_point, "end":landing, "age":age}
++
++func restore_action(data: Dictionary) -> void:
++	if not data.has("leap"):
++		return
++	var state: Dictionary = data.leap
++	launch_point = state.start
++	landing = state.end
++	age = state.age
++	anim.play("Strike")
++	anim.seek(age, true)
++	pose()
+diff --git b/scripts/mobs/Mage.gd b/scripts/mobs/Mage.gd
+new file mode 100644
+index 0000000..63450bc
+--- /dev/null
++++ b/scripts/mobs/Mage.gd
+@@ -0,0 +1,67 @@
++extends "res://scripts/mobs/Enemy.gd"
++
++const MODEL = preload("res://assets/models/mage-game.glb")
++const Parts = preload("res://scripts/Undead.gd")
++const VIOLET := Color("bd58ff")
++
++func _init(health: int):
++	super(MODEL.instantiate(), "Mage", health)
++	body.scale = Vector3.ONE * 0.94
++	reach = 8.0
++	attack_interval = 3.25
++	# A broken halo distinguishes hostile casters from the playable Mage.
++	for i in 6:
++		var offset := Vector3.RIGHT.rotated(Vector3.UP, i * TAU / 6) * 0.42
++		Parts.piece(body, Vector3.UP * 2.53 + offset, Vector3(0.12, 0.32, 0.12), VIOLET, "point", 3.2)
++
++func bar_height() -> float:
++	return 2.78
++
++func attack(battle, goal: Vector3, _victim) -> void:
++	battle.launch(Sigil.new(battle.flat(body.position), battle.flat(goal)))
++
++class Sigil extends Node3D:
++	const RADIUS := 1.85
++	const WINDUP := 1.15
++	var source: Vector3
++	var elapsed: float
++	var charge: Node3D
++
++	func _init(origin: Vector3, target: Vector3, age := 0.0):
++		source = origin
++		position = target
++		elapsed = age
++		charge = Parts.joint(self, Vector3.ZERO)
++		for i in 24:
++			var a := Vector3.RIGHT.rotated(Vector3.UP, i * TAU / 24) * RADIUS
++			var b := a.rotated(Vector3.UP, TAU / 24)
++			Parts.rod(self, a + Vector3.UP * 0.08, b + Vector3.UP * 0.08, 0.055, VIOLET, "shaft", 2.2)
++			if i % 4 == 0:
++				Parts.rod(charge, a, a.rotated(Vector3.UP, TAU / 3), 0.05, Color("ff80db"), "shaft", 2.8)
++		_sample()
++
++	func _sample() -> void:
++		var progress := minf(1, elapsed / WINDUP)
++		charge.scale = Vector3.ONE * lerpf(0.16, 1.0, progress)
++		charge.rotation.y = progress * TAU / 3
++		charge.position.y = 0.11 + maxf(0, elapsed - WINDUP) * 5.0
++
++	func _inside(battle, point: Vector3) -> bool:
++		return position.distance_squared_to(battle.flat(point)) <= RADIUS * RADIUS and battle.can_cross(position, point)
++
++	func advance(battle, dt: float) -> bool:
++		var previous := elapsed
++		elapsed += dt
++		_sample()
++		if previous < WINDUP and elapsed >= WINDUP:
++			if not battle.can_cross(source, position):
++				return true
++			for ally in battle.allies.duplicate():
++				if _inside(battle, ally.body.position):
++					battle.hit_target(ally)
++			if _inside(battle, battle.hero.position):
++				battle.hit_target(null)
++		return elapsed >= WINDUP + 0.18
++
++	func capture() -> Dictionary:
++		return {"kind":"Mage", "at":position, "source":source, "elapsed":elapsed}
+diff --git b/scripts/mobs/Spider.gd b/scripts/mobs/Spider.gd
+new file mode 100644
+index 0000000..9b97acc
+--- /dev/null
++++ b/scripts/mobs/Spider.gd
+@@ -0,0 +1,45 @@
++extends "res://scripts/mobs/Leaper.gd"
++
++const SHELL := Color("252137")
++const JOINT := Color("70516c")
++const MARK := Color("ff481e")
++
++func _init(health: int):
++	super("Spider", health, 0.45)
++	run_speed = 7.5
++	reach = 3.8
++	duration = 0.46
++	attack_interval = 2.0
++	Parts.piece(rig, Vector3(0, 0.08, 0.32), Vector3(0.85, 0.76, 0.94), SHELL)
++	Parts.piece(rig, Vector3(0, 0, -0.26), Vector3(0.68, 0.51, 0.66), SHELL)
++	for side in [-1, 1]:
++		# Orange chevrons along the back, fangs and two pairs of eyes.
++		Parts.rod(rig, Vector3(0, 0.47, 0.33), Vector3(side * 0.21, 0.38, 0.1), 0.105, MARK, "point", 1.7)
++		Parts.rod(rig, Vector3(0, 0.47, 0.33), Vector3(side * 0.21, 0.38, 0.56), 0.105, MARK, "point", 1.7)
++		Parts.rod(rig, Vector3(side * 0.16, -0.035, -0.51), Vector3(side * 0.1, -0.28, -0.67), 0.125, Parts.IVORY, "point")
++		Parts.piece(rig, Vector3(side * 0.085, 0.08, -0.56), Vector3.ONE * 0.13, MARK, "round", 3.0)
++		Parts.piece(rig, Vector3(side * 0.21, 0.08, -0.5), Vector3.ONE * 0.085, MARK, "round", 3.0)
++		for index in 4:
++			_leg(side, index)
++
++func _leg(side: int, index: int) -> void:
++	var spread := index - 1.5
++	var leg := Parts.joint(rig, Vector3(side * 0.19, 0, spread * 0.16))
++	leg.name = "Leg%d" % (index if side < 0 else index + 4)
++	var knee := Vector3(side * (0.62 - absf(spread) * 0.13), 0.31, spread * 0.34)
++	var tip := Vector3(knee.x * 1.45, -altitude, spread * 0.51)
++	Parts.rod(leg, Vector3.ZERO, knee, 0.105, JOINT)
++	Parts.piece(leg, knee, Vector3.ONE * 0.15, SHELL)
++	Parts.rod(leg, knee, tip, 0.13, SHELL, "point")
++
++func animate(motion: Animation, clip: String) -> void:
++	var walking := clip == "Stride"
++	motion.length = 0.45 if walking else 0.95
++	for i in 8:
++		var side := -1 if i < 4 else 1
++		var alternate := (i % 2 == 0) == (side < 0)
++		var swing := (0.25 if walking else 0.035) * (-1 if alternate else 1)
++		var lift := (0.22 if walking else 0.03) * side
++		var leg := "Rig/Leg%d:rotation:" % i
++		track(motion, leg + "y", [swing, -swing, swing])
++		track(motion, leg + "z", [0.0, lift if alternate else 0.0, 0.0, 0.0 if alternate else lift, 0.0])
+diff --git b/scripts/mobs/Thrall.gd b/scripts/mobs/Thrall.gd
+new file mode 100644
+index 0000000..2c646d4
+--- /dev/null
++++ b/scripts/mobs/Thrall.gd
+@@ -0,0 +1,6 @@
++extends "res://scripts/mobs/Enemy.gd"
++
++func _init(health: int):
++	super(REVENANT.instantiate(), "Thrall", health)
++	attack_interval = 1.87
++	body.scale = Vector3.ONE * 0.81
+diff --git b/scripts/mobs/Wolf.gd b/scripts/mobs/Wolf.gd
+new file mode 100644
+index 0000000..1d8486a
+--- /dev/null
++++ b/scripts/mobs/Wolf.gd
+@@ -0,0 +1,54 @@
++extends "res://scripts/mobs/Enemy.gd"
++
++const MODEL = preload("res://assets/models/wolf-game.glb")
++const Parts = preload("res://scripts/Undead.gd")
++const BITE_TIME := 0.25
++var bite_in := 0.0
++
++func _init(health: int):
++	super(MODEL.instantiate(), "Wolf", health)
++	notice = 12.5
++	run_speed = 8.6
++	reach = 1.4
++	attack_interval = 1.15
++	# Keep the red, studded collar on the moving neck throughout the bite.
++	var skeleton := body.find_children("*", "Skeleton3D", true, false)[0] as Skeleton3D
++	var fur := body.find_children("*", "MeshInstance3D", true, false)[0] as MeshInstance3D
++	var coat := fur.get_active_material(0).duplicate() as StandardMaterial3D
++	coat.albedo_color = Color("ea946a")
++	fur.material_override = coat
++	var collar := BoneAttachment3D.new()
++	skeleton.add_child(collar)
++	collar.bone_name = "Neck"
++	Parts.piece(collar, Vector3.ZERO, Vector3(0.72, 0.18, 0.83), Color("c62421"), "shaft", 0.6).rotation.x = PI / 2
++	for i in 8:
++		var point := Vector3(0.36 * cos(i * PI / 4), 0.41 * sin(i * PI / 4), 0)
++		Parts.rod(collar, point * 0.95, point * 1.4, 0.13, Parts.BRASS, "point", 0.5)
++
++func bar_height() -> float:
++	return 1.5
++
++func attack(_battle, _goal: Vector3, _victim) -> void:
++	bite_in = BITE_TIME
++
++func advance_attack(battle, dt: float) -> bool:
++	if bite_in <= 0:
++		return false
++	bite_in -= dt
++	if bite_in <= 0:
++		hit_nearest(battle, reach + 0.2, true)
++	return true
++
++func react_to_hit() -> void:
++	bite_in = 0
++	super.react_to_hit()
++
++func capture_action(state: Dictionary) -> void:
++	if bite_in > 0:
++		state.bite_in = bite_in
++
++func restore_action(state: Dictionary) -> void:
++	bite_in = state.get("bite_in", 0.0)
++	if bite_in > 0:
++		anim.play("Strike")
++		anim.seek(BITE_TIME - bite_in, true)
+diff --git b/tests/mobs.gd b/tests/mobs.gd
+new file mode 100644
+index 0000000..aec9f78
+--- /dev/null
++++ b/tests/mobs.gd
+@@ -0,0 +1,186 @@
++extends SceneTree
++
++const Main = preload("res://scenes/Main.tscn")
++const Save = preload("res://scripts/RunSave.gd")
++var world
++var battle
++var failed := false
++
++func _initialize() -> void:
++	run.call_deferred()
++
++func check(ok: bool, why: String) -> void:
++	if not ok:
++		failed = true
++		push_error(why)
++
++func frames(count: int) -> void:
++	for i in count:
++		await physics_frame
++
++func start() -> void:
++	world = Main.instantiate()
++	world.get_node("Court").map_id = 6
++	world.get_node("Court").map_seed = 57321
++	root.add_child(world)
++	current_scene = world
++	world.get_node("GameUI").choose("Mage")
++	battle = world.population
++	for unit in battle.enemies:
++		unit.delay = 9999
++	await frames(2)
++
++func resident(kind: String):
++	for unit in battle.enemies:
++		if unit.kind == kind:
++			return unit
++	return null
++
++func stage(kind: String, distance: float):
++	world.life = 100
++	world.mage.invulnerable = 0
++	var unit = resident(kind)
++	unit.body.position = battle.flat(world.player.position) + Vector3.FORWARD * distance
++	unit.delay = 0
++	unit.elapsed = 0
++	return unit
++
++func resume() -> void:
++	var snapshot := Save.capture(world.get_node("GameUI"))
++	set_meta("rake_resume", bytes_to_var(var_to_bytes(snapshot)))
++	reload_current_scene()
++	await scene_changed
++	world = current_scene
++	battle = world.population
++	check(battle.enemies.size() == snapshot.enemies.size(), "Survivor count changed")
++	for i in battle.enemies.size():
++		check(battle.enemies[i].kind == snapshot.enemies[i].kind, "Lost mob type on reload")
++
++func check_archer() -> void:
++	var archer = stage("Archer", 6.0)
++	await frames(8)
++	check(battle.attacks.size() == 1 and world.life == 100, "Expected an arrow in flight")
++	await resume()
++	check(battle.attacks.size() == 1, "Arrow lost on reload")
++	await frames(30)
++	check(world.life == 98.5 and battle.attacks.is_empty(), "Arrow did not land once")
++	archer = stage("Archer", 6.0)
++	var origin: Vector3 = world.player.position
++	await frames(6)
++	world.player.position.x += 2
++	await frames(50)
++	check(world.life == 100, "Arrow followed a sidestep")
++	world.player.position = origin
++	archer.delay = 0
++	await frames(6)
++	battle.level = battle.level_for("Stone Wall")
++	check(world.mage.cast_spell("Earth Shield", origin), "Could not cast Earth Shield")
++	await frames(30)
++	check(world.life == 100 and world.mage.blocks == 0, "Earth Shield did not absorb the arrow")
++	archer.delay = 9999
++
++func check_mage() -> void:
++	var mage = stage("Mage", 5.5)
++	var origin: Vector3 = world.player.position
++	await frames(20)
++	check(battle.attacks.size() == 1 and world.life == 100, "Missing spell warning")
++	world.player.position.x += 2.5
++	await frames(70)
++	check(world.life == 100 and battle.attacks.is_empty(), "Spell followed the player")
++	world.player.position = origin
++	mage.delay = 0
++	await frames(45)
++	await resume()
++	await frames(30)
++	check(world.life == 98.5, "Spell did not hit on schedule after reload")
++	await resume()
++	await frames(15)
++	check(world.life == 98.5 and battle.attacks.is_empty(), "Spell repeated after reload")
++	mage = resident("Mage")
++	battle.hurt(mage, 1)
++	battle.hurt(mage, 999)
++	check(battle.xp == 5, "Enemy Mage XP")
++
++func check_bat() -> void:
++	var bat = stage("Bat", 5.0)
++	var origin: Vector3 = world.player.position
++	await frames(12)
++	check(bat.rig.position.y > bat.altitude and world.life == 100, "Bat did not rise before diving")
++	await resume()
++	bat = resident("Bat")
++	await frames(21)
++	check(bat.rig.position.y < 1.1 and bat.body.position.distance_to(origin) < 0.8, "Bat did not dive")
++	await frames(35)
++	check(world.life == 98.5 and bat.body.position.distance_to(origin) > 1.5, "Bat strike or retreat failed")
++	bat = stage("Bat", 5.0)
++	await frames(10)
++	var wall := origin + Vector3.FORWARD * 2
++	check(world.mage.cast_spell("Stone Wall", wall), "Could not cast Stone Wall")
++	await frames(35)
++	check(bat.body.position.z < wall.z and world.life == 100, "Bat crossed a barrier")
++	bat.delay = 9999
++	await frames(210)
++
++func check_spider() -> void:
++	var spider = stage("Spider", 6.0)
++	var origin: Vector3 = world.player.position
++	await frames(12)
++	check(spider.anim.current_animation == "Stride" and spider.body.position.z > -5, "Spider did not run")
++	await frames(20)
++	check(spider.rig.position.y > 1.5 and world.life == 100, "Spider jump missing or early damage")
++	await resume()
++	spider = resident("Spider")
++	await frames(20)
++	check(world.life == 98.5 and is_equal_approx(spider.rig.position.y, spider.altitude), "Landing after reload")
++	spider = stage("Spider", 3.0)
++	await frames(5)
++	world.player.position.x += 2
++	await frames(30)
++	check(world.life == 100 and spider.body.position.distance_to(origin) < 0.6, "Spider tracked a moving target midair")
++	world.player.position = origin
++	spider.delay = 9999
++
++func check_wolf() -> void:
++	for other in battle.enemies:
++		other.body.position = other.home
++	var wolf = stage("Wolf", 10.0)
++	await frames(20)
++	check(wolf.alert and wolf.body.position.z > -7.5, "Wolf did not sprint from long range")
++	wolf = stage("Wolf", 1.25)
++	await frames(8)
++	check(wolf.bite_in > 0 and world.life == 100, "Missing bite windup")
++	await resume()
++	await frames(12)
++	check(world.life == 98.5, "Bite did not resume")
++	wolf = stage("Wolf", 1.25)
++	await frames(6)
++	world.player.position.z += 2
++	await frames(20)
++	check(world.life == 100, "Bite hit out of reach")
++	battle.hurt(wolf, 1)
++	battle.hurt(wolf, 999)
++	check(battle.xp == 10, "Wolf XP")
++
++func check_arrow_wall() -> void:
++	var archer = stage("Archer", 6.0)
++	await frames(6)
++	check(battle.attacks.size() == 1, "Archer did not fire before the wall")
++	var wall: Vector3 = world.player.position + Vector3.FORWARD * 3
++	check(world.mage.cast_spell("Stone Wall", wall), "Could not raise wall in flight")
++	await frames(30)
++	check(world.life == 100 and battle.attacks.is_empty(), "Arrow passed a new wall")
++	archer.delay = 9999
++
++func run() -> void:
++	await start()
++	await check_archer()
++	await check_mage()
++	await check_bat()
++	await check_spider()
++	await check_wolf()
++	await check_arrow_wall()
++	root.remove_child(world)
++	world.free()
++	if not failed:
++		print("PASS: mob attacks, evasion and combat reload")
++	quit(1 if failed else 0)
+diff --git a/tests/roaming.gd b/tests/roaming.gd
+index dcb899f..a3026b7 100644
+--- a/tests/roaming.gd
++++ b/tests/roaming.gd
+@@ -38,6 +38,8 @@ func run() -> void:
+ 		check(entries.size()==21 and seals.size()==6 and sections==[3,3,3,3,3],"Missing residents at map entry")
+ 		for i in 96:
+ 			await physics_frame
++		for kind in battle.SENTRIES:
++			check(entries.any(func(unit): return unit.kind == kind), "Missing " + kind + " on " + Court.NAMES[id])
+ 		var walked := 0
+ 		for unit in entries:
+ 			if unit.body.position.distance_to(unit.home)>0.25:
+@@ -90,7 +92,7 @@ func run() -> void:
+ 		for i in battle.enemies.size():
+ 			var unit = battle.enemies[i]
+ 			var state: Dictionary = data.enemies[i]
+-			check(unit.seal==state.seal and unit.home==state.home and unit.destination==state.destination and unit.body.position==state.at,"Lost patrol or guardian on load")
++			check(unit.kind==state.kind and unit.seal==state.seal and unit.home==state.home and unit.destination==state.destination and unit.body.position==state.at,"Lost patrol or guardian on load")
+ 		print("Checked ",Court.NAMES[id]," • ",walked," moving at 1.6 s • ",who)
+ 		root.remove_child(w)
+ 		w.free()
+diff --git a/tests/spells.gd b/tests/spells.gd
+index aa32453..e457b35 100644
+--- a/tests/spells.gd
++++ b/tests/spells.gd
+@@ -192,8 +192,8 @@ func run() -> void:
+ 	check(mage.prepared_spell=="Healing Waters" and mage.ui.mana==100,"Full life wasted RR or mana")
+ 	check(Catalog.for_chain("RQ")=="Water Stream","RQ lost Water Stream")
+ 	reset_target()
+-	await cast("ER",target)
+-	check(mage.ward.lifetime==15.0 and mage.hud.status.text.contains("15 s"),"Shield is not a 15 second ward")
++	await cast("EE",target)
++	check(is_instance_valid(mage.ward) and mage.ward.lifetime==15.0 and mage.hud.status.text.contains("15 s"),"Shield is not a 15 second ward")
+ 	await frames(860)
+ 	check(is_instance_valid(mage.ward) and mage.blocks==1 and mage.ward.light.light_energy>0,"Ward expired early")
+ 	await frames(45)
+@@ -211,8 +211,8 @@ func run() -> void:
+ 			check(mage.prepared_spell==spell,"Wrong spell for "+recipe)
+ 	await click(Vector2(640,350),MOUSE_BUTTON_RIGHT)
+ 	check(mage.chain.is_empty(),"Right click failed to clear")
+-	await click(mage.hud.buttons.Q.get_global_rect().get_center())
+ 	await click(mage.hud.buttons.E.get_global_rect().get_center())
++	await click(mage.hud.buttons.R.get_global_rect().get_center())
+ 	check(mage.prepared_spell=="Stone Wall" and mage.casts.is_empty(),"Clicking rune slots cast a spell")
+ 	await key(KEY_X)
+ 	check(paused and mage.hud.rows.size()==Catalog.SPELLS.size() and mage.hud.selected=="Stone Wall","Book lost the selection")

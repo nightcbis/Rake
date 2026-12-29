@@ -49,7 +49,10 @@ func open(map: Minimap, close: Callable) -> void:
 	var title := Style.label(self,court.NAMES[court.map_id],Rect2(45,15,534,64),35,Style.IVORY,true)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	var fraction := 100.0*known.count(255)/maxi(1,map.terrain.count(255))
-	Style.label(self,"%.1f%% explored     ·     %d / %d seals" % [fraction,map.arena.cleared,court.SEALS],Rect2(660,25,389,45),18,Style.SILVER)
+	var progress := "%.1f%% explored" % fraction
+	if court.map_id != court.VILLAGE:
+		progress += "     ·     %d / %d seals" % [map.arena.cleared, court.SEALS]
+	Style.label(self,progress,Rect2(660,25,389,45),18,Style.SILVER)
 	Style.button(self,"M   Close",Rect2(1072,23,164,47),close)
 	Style.label(self,"You",Rect2(65,664,53,33),17,Style.IVORY)
 	Style.label(self,"Drag to pan      ·      Scroll to zoom",Rect2(134,664,333,33),16,Style.SILVER)

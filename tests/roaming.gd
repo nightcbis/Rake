@@ -14,7 +14,7 @@ func check(ok: bool, why: String) -> void:
 		push_error(why)
 
 func run() -> void:
-	for id in Court.NAMES.size():
+	for id in Court.COMBAT_COUNT:
 		var w = Main.instantiate()
 		var court = w.get_node("Court")
 		court.map_id = id
@@ -38,6 +38,8 @@ func run() -> void:
 		check(entries.size()==21 and seals.size()==6 and sections==[3,3,3,3,3],"Missing residents at map entry")
 		for i in 96:
 			await physics_frame
+		for kind in battle.SENTRIES:
+			check(entries.any(func(unit): return unit.kind == kind), "Missing " + kind + " on " + Court.NAMES[id])
 		var walked := 0
 		for unit in entries:
 			if unit.body.position.distance_to(unit.home)>0.25:
@@ -90,7 +92,7 @@ func run() -> void:
 		for i in battle.enemies.size():
 			var unit = battle.enemies[i]
 			var state: Dictionary = data.enemies[i]
-			check(unit.seal==state.seal and unit.home==state.home and unit.destination==state.destination and unit.body.position==state.at,"Lost patrol or guardian on load")
+			check(unit.kind==state.kind and unit.seal==state.seal and unit.home==state.home and unit.destination==state.destination and unit.body.position==state.at,"Lost patrol or guardian on load")
 		print("Checked ",Court.NAMES[id]," • ",walked," moving at 1.6 s • ",who)
 		root.remove_child(w)
 		w.free()

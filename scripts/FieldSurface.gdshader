@@ -30,6 +30,7 @@ void fragment() {
 		albedo *= mix(green,dirt,trail)*(0.73+soil.r*0.37+soil.b*0.16+soil.g*0.14);
 	} else if (UV.x<4.5) {
 		albedo *= 0.63+texture(grain,world_pos.xz/3.1+world_pos.y*0.29).r*0.68;
+		if (UV.x > 2.5 && UV.x < 3.5) { EMISSION = albedo * UV.y; }
 	} else {
 		if (UV.x<5.5) {
 			float shade = texture(grain,world_pos.xz*0.26+world_pos.y*0.17).r;

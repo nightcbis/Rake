@@ -1,0 +1,127 @@
+extends RefCounted
+
+# IDs are permanent save keys. Each row of the market contains ten items.
+const TIERS := ["Common","Uncommon","Rare","Epic","Legendary"]
+const COLORS := ["c1cbd2","7ce39c","75bfff","d09bff","ffc365"]
+const PRICES := [2,5,10,20,35]
+const STARTERS := ["ring","vest","boots","charm","sword","leggings","helm"]
+const SHAPES := {"Weapon":"sword","Armor":"vest","Legs":"leggings","Shoes":"boots","Helmet":"helm","Ring":"ring","Charm":"charm"}
+const SKILLS := {
+	"Fireball":["Mage","damage"], "Healing Waters":["Mage","heal"],
+	"Bone Spear":["Necromancer","damage"], "Blood Drain":["Necromancer","heal"],
+	"Quick Slash":["Rogue","damage"], "Fan of Knives":["Rogue","damage"],
+	"Cleave":["Warrior","damage"], "Sword Strike":["Warrior","gain"],
+	"Thorn Dart":["Druid","damage"], "Fang":["Druid","damage"], "Regrowth":["Druid","heal"]
+}
+const ITEMS := {
+	"ring":{"name":"Ember Ring","slot":"Ring","mods":{"damage":2}},
+	"vest":{"name":"Ironbark Vest","slot":"Armor","mods":{"armor":15}},
+	"boots":{"name":"Trail Boots","slot":"Shoes","mods":{"speed":1}},
+	"charm":{"name":"Heartwood Charm","slot":"Charm","mods":{"health":20}},
+	"sword":{"name":"Dawnsteel Sword","slot":"Weapon","mods":{"damage":4}},
+	"leggings":{"name":"Sentinel Legguards","slot":"Legs","mods":{"armor":8}},
+	"helm":{"name":"Crested Helm","slot":"Helmet","mods":{"armor":5}},
+
+	# Common
+	"ash_pike":{"name":"Ashwood Pike","slot":"Weapon","art":"pike","mods":{"damage":5}},
+	"hide_coat":{"name":"Tanner’s Coat","slot":"Armor","mods":{"health":24}},
+	"ridge_pants":{"name":"Ridgewalker Pants","slot":"Legs","mods":{"speed":1}},
+	"iron_treads":{"name":"Iron Treads","slot":"Shoes","mods":{"armor":6}},
+	"watch_cap":{"name":"Watchman’s Cap","slot":"Helmet","mods":{"health":14}},
+	"copper_band":{"name":"Copper Band","slot":"Ring","mods":{"armor":4}},
+	"rowan_token":{"name":"Rowan Token","slot":"Charm","mods":{"recovery":1}},
+	"birch_rod":{"name":"Birch Wand","slot":"Weapon","art":"wand","mods":{"health":18}},
+	"bronze_mail":{"name":"Bronze Mail","slot":"Armor","mods":{"armor":16}},
+	"reed_sandals":{"name":"Reed Sandals","slot":"Shoes","mods":{"health":12}},
+
+	# Uncommon
+	"redbrand":{"name":"Redbrand","slot":"Weapon","mods":{"damage":5,"Fireball":4}},
+	"bramble_mail":{"name":"Bramble Mail","slot":"Armor","mods":{"armor":14,"Thorn Dart":5}},
+	"duelist_legs":{"name":"Duelist’s Leggings","slot":"Legs","mods":{"armor":7,"Quick Slash":3}},
+	"wolf_tracks":{"name":"Wolf Tracks","slot":"Shoes","mods":{"speed":1,"Fang":4}},
+	"drill_helm":{"name":"Drillmaster’s Helm","slot":"Helmet","mods":{"armor":6,"Sword Strike":4}},
+	"bloodstone":{"name":"Bloodstone Band","slot":"Ring","mods":{"health":12,"Blood Drain":2}},
+	"spring_drop":{"name":"Springwater Drop","slot":"Charm","mods":{"health":16,"Healing Waters":7}},
+	"oak_crown":{"name":"Old Oak Crown","slot":"Helmet","mods":{"health":18,"recovery":1}},
+	"quilted_legs":{"name":"Quilted Cuisses","slot":"Legs","mods":{"armor":8,"health":12}},
+	"sun_medal":{"name":"Sunlit Medal","slot":"Charm","mods":{"damage":2,"armor":4}},
+
+	# Rare
+	"bone_lance":{"name":"Ossuary Lance","slot":"Weapon","art":"pike","mods":{"damage":5,"health":12,"Bone Spear":10}},
+	"bastion":{"name":"Bastion Plate","slot":"Armor","mods":{"armor":16,"health":18,"Cleave":6}},
+	"razor_silk":{"name":"Razorsilk Leggings","slot":"Legs","mods":{"armor":9,"speed":1,"Fan of Knives":5}},
+	"fern_stride":{"name":"Fernstride","slot":"Shoes","mods":{"speed":1,"health":10,"Regrowth":7}},
+	"sky_crown":{"name":"Skyglass Crown","slot":"Helmet","mods":{"armor":7,"damage":2,"Fireball":6}},
+	"glacier":{"name":"Glacier Ring","slot":"Ring","mods":{"health":14,"armor":5,"recovery":1}},
+	"blackthorn":{"name":"Blackthorn Seal","slot":"Charm","mods":{"damage":3,"health":15,"Thorn Dart":6}},
+	"iron_oath":{"name":"Iron Oath","slot":"Ring","mods":{"damage":3,"armor":3,"Sword Strike":5}},
+	"storm_rod":{"name":"Stormglass Wand","slot":"Weapon","art":"wand","mods":{"damage":6,"health":14,"recovery":1}},
+	"shade_coat":{"name":"Shadeskin Coat","slot":"Armor","mods":{"armor":13,"speed":1,"Blood Drain":3}},
+
+	# Epic
+	"night_edge":{"name":"Night’s Edge","slot":"Weapon","mods":{"damage":7,"recovery":1,"Quick Slash":5,"Fan of Knives":6}},
+	"rootguard":{"name":"Rootguard Mantle","slot":"Armor","mods":{"armor":17,"health":22,"recovery":1,"Regrowth":9}},
+	"grave_walk":{"name":"Gravewalker Guards","slot":"Legs","mods":{"armor":10,"health":16,"Bone Spear":10,"Blood Drain":3}},
+	"cinder_steps":{"name":"Cinder Steps","slot":"Shoes","mods":{"speed":1,"armor":5,"damage":2,"Fireball":7}},
+	"lion_crest":{"name":"Lioncrest","slot":"Helmet","mods":{"armor":9,"health":18,"Cleave":7,"Sword Strike":6}},
+	"fox_ring":{"name":"Foxfire Ring","slot":"Ring","mods":{"damage":4,"health":12,"recovery":1,"Fang":6}},
+	"moonwell":{"name":"Moonwell Pendant","slot":"Charm","mods":{"health":22,"armor":5,"Fireball":6,"Healing Waters":10}},
+	"wind_steps":{"name":"Windrunner Boots","slot":"Shoes","mods":{"speed":1,"health":16,"recovery":1,"Quick Slash":4}},
+	"thorn_circlet":{"name":"Thorn Circlet","slot":"Helmet","mods":{"armor":8,"recovery":2,"Fang":7,"Thorn Dart":7}},
+	"gilded_legs":{"name":"Gilded Legguards","slot":"Legs","mods":{"armor":11,"health":18,"damage":2,"speed":1}},
+
+	# Legendary
+	"sunbreaker":{"name":"Sunbreaker","slot":"Weapon","mods":{"damage":8,"health":20,"recovery":2,"Cleave":10,"Sword Strike":8}},
+	"deathless":{"name":"Deathless Raiment","slot":"Armor","mods":{"armor":20,"health":30,"recovery":2,"Bone Spear":10,"Blood Drain":5}},
+	"shadowstep":{"name":"Shadowstep Greaves","slot":"Legs","mods":{"armor":12,"speed":1,"damage":3,"Quick Slash":6,"Fan of Knives":8}},
+	"wild_hunt":{"name":"The Wild Hunt","slot":"Shoes","mods":{"speed":2,"armor":6,"health":18,"Fang":8,"Regrowth":12}},
+	"twin_suns":{"name":"Crown of Twin Suns","slot":"Helmet","mods":{"armor":10,"health":22,"damage":3,"Fireball":10,"Healing Waters":12}},
+	"wyrm_band":{"name":"Wyrmheart Band","slot":"Ring","mods":{"damage":4,"armor":5,"health":20,"recovery":2,"Cleave":8}},
+	"green_moon":{"name":"Green Moon","slot":"Charm","mods":{"health":28,"recovery":2,"Thorn Dart":9,"Fang":8,"Regrowth":10}},
+	"last_breath":{"name":"Last Breath","slot":"Charm","mods":{"health":25,"armor":6,"damage":3,"Bone Spear":10,"Blood Drain":4}},
+	"starfall":{"name":"Starfall Signet","slot":"Ring","mods":{"damage":4,"health":18,"recovery":2,"Quick Slash":5,"Fan of Knives":8}},
+	"dawnstar":{"name":"Dawnstar Scepter","slot":"Weapon","art":"wand","mods":{"damage":8,"health":18,"recovery":2,"Fireball":12,"Healing Waters":15}}
+}
+
+static func stock() -> Array:
+	return ITEMS.keys().filter(func(id): return id not in STARTERS)
+
+static func tier(id: String) -> int:
+	return ITEMS[id].mods.size()-1
+
+static func tint(id: String) -> Color:
+	return Color(COLORS[tier(id)])
+
+static func price(id: String) -> int:
+	return PRICES[tier(id)]
+
+static func art(id: String) -> String:
+	return ITEMS[id].get("art",SHAPES[ITEMS[id].slot])
+
+static func quality(id: String) -> String:
+	return TIERS[tier(id)]+"   ·   "+ITEMS[id].slot
+
+static func damage_bonus(id: String, scale: int) -> int:
+	var bonus: int = ITEMS[id].mods.get("damage",0)
+	return 1 if scale==10 and bonus>0 else bonus
+
+static func describe(id: String, key: String, hero: String) -> String:
+	var value: int = ITEMS[id].mods[key]
+	match key:
+		"damage":
+			var scale := 10 if hero=="Necromancer" else 1
+			return "+%d damage per hit" % (damage_bonus(id,scale)*scale)
+		"health": return "+%d maximum health" % value
+		"armor": return "+%d%% armor" % value
+		"speed": return "+%d move speed" % value
+		"recovery": return "+%d health per kill" % value
+	var skill: Array = SKILLS[key]
+	var stat: String = {"heal":"healing","damage":"damage","gain":"Rage"}[skill[1]]
+	var suffix := " (inactive)" if skill[0]!=hero else ""
+	return "%s   ·   +%d %s %s%s" % [skill[0],value,key,stat,suffix]
+
+static func tooltip(id: String, hero: String) -> String:
+	var lines := PackedStringArray([ITEMS[id].name,quality(id)])
+	for key in ITEMS[id].mods:
+		lines.append(describe(id,key,hero))
+	return "\n".join(lines)

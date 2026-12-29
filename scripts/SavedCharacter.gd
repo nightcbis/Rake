@@ -26,8 +26,12 @@ func setup(card: HeroCard, data: Dictionary, resume: Callable) -> void:
 		add_theme_stylebox_override(state,StyleBoxEmpty.new())
 	for state in ["font_color","font_hover_color","font_pressed_color","font_focus_color","font_hover_pressed_color"]:
 		add_theme_color_override(state,Color.TRANSPARENT)
-	var hero := Style.label(self,data.hero,Rect2(HERO_X,0,234,HEIGHT),26,Style.IVORY,true)
+	var nickname: String = data.get("bag",{}).get("name","")
+	var hero := Style.label(self,nickname if nickname else data.hero,Rect2(HERO_X,0,234,HEIGHT if not nickname else 53),26,Style.IVORY,true)
 	hero.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	hero.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	if nickname:
+		Style.label(self,data.hero,Rect2(HERO_X,46,234,25),15,Style.SILVER).horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	Style.label(self,str(data.level),Rect2(LEVEL_X-48,0,96,HEIGHT),24,Style.GOLD)
 	var location := Style.label(self,Court.NAMES[data.map_id],Rect2(MAP_X,0,275,HEIGHT),21,Style.SILVER)
 	location.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT

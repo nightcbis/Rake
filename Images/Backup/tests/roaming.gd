@@ -1,0 +1,99 @@
+extends SceneTree
+
+const Main = preload("res://scenes/Main.tscn")
+const Court = preload("res://scripts/Court.gd")
+const Save = preload("res://scripts/RunSave.gd")
+var failed := false
+
+func _initialize() -> void:
+	run.call_deferred()
+
+func check(ok: bool, why: String) -> void:
+	if not ok:
+		failed = true
+		push_error(why)
+
+func run() -> void:
+	for id in Court.NAMES.size():
+		var w = Main.instantiate()
+		var court = w.get_node("Court")
+		court.map_id = id
+		court.map_seed = 57315+id
+		root.add_child(w)
+		current_scene = w
+		var ui = w.get_node("GameUI")
+		var who: String = Save.CLASSES.keys()[id%Save.CLASSES.size()]
+		ui.choose(who)
+		var battle = w.population
+		var entries: Array = battle.enemies.duplicate()
+		var seals := {}
+		var sections := [0,0,0,0,0]
+		for unit in entries:
+			check(unit.body.is_inside_tree() and court.walkable(unit.home),who+" invalid spawn "+str(unit.home))
+			if unit.seal>=0:
+				seals[unit.seal] = unit
+			else:
+				var zone := floori(-unit.home.z/(court.stride*5.0))
+				sections[zone] += 1
+		check(entries.size()==21 and seals.size()==6 and sections==[3,3,3,3,3],"Missing residents at map entry")
+		for i in 96:
+			await physics_frame
+		var walked := 0
+		for unit in entries:
+			if unit.body.position.distance_to(unit.home)>0.25:
+				walked += 1
+		check(walked>=17 and seals[5].body.position.distance_to(seals[5].home)>0.25,"Distant enemies did not patrol")
+		# Put one sentry on a clear approach and measure pursuit, impact and feedback.
+		for unit in entries:
+			unit.delay = 9999
+		var chaser = entries[0]
+		chaser.body.position = w.player.position+Vector3.FORWARD*5
+		chaser.delay = 0.0
+		chaser.elapsed = 0.0
+		var before: Vector3 = chaser.body.position
+		for i in 20:
+			await physics_frame
+		check(chaser.alert and chaser.body.position.distance_to(before)>2 and chaser.anim.current_animation=="Stride" and chaser.anim.get_playing_speed()>1.5,who+" did not run")
+		for i in 20:
+			await physics_frame
+		check(w.life==98.5 and w.floating_labels.back().label.text=="1.5",who+" damage or damage text incorrect")
+		if who=="Necromancer":
+			var ally = w.necromancer.battle.summon("Skeleton",chaser.body.position+Vector3.RIGHT*0.25)
+			chaser.delay = 0
+			await physics_frame
+			check(ally.hp==2.5,"Incorrect damage against summoned ally")
+		chaser.delay = 9999
+		w.player.position = court.path[5]
+		await physics_frame
+		await physics_frame
+		check(battle.boss==seals[1] and battle.enemies==entries and seals[0].body.visible,"Seal approach respawned, moved or removed a resident")
+		var gate: Vector3 = court.gates[0].position
+		w.player.position = gate+Vector3.BACK*2
+		chaser.body.position = gate+Vector3.FORWARD*2
+		chaser.home = chaser.body.position
+		chaser.destination = chaser.home
+		chaser.alert = false
+		chaser.delay = 0
+		for i in 130:
+			await physics_frame
+			check(not chaser.alert and chaser.body.position.z<gate.z,"Pursuit crossed a locked seal")
+		battle.hurt(seals[1],999)
+		battle.hurt(chaser,999)
+		check(w.cleared==1 and battle.enemies.size()==19,"Killed enemies were replaced")
+		var data := Save.capture(ui)
+		set_meta("rake_resume",data)
+		reload_current_scene()
+		await scene_changed
+		w = current_scene
+		battle = w.population
+		check(battle.enemies.size()==19 and w.cleared==1,"Reload respawned a defeated enemy")
+		for i in battle.enemies.size():
+			var unit = battle.enemies[i]
+			var state: Dictionary = data.enemies[i]
+			check(unit.seal==state.seal and unit.home==state.home and unit.destination==state.destination and unit.body.position==state.at,"Lost patrol or guardian on load")
+		print("Checked ",Court.NAMES[id]," • ",walked," moving at 1.6 s • ",who)
+		root.remove_child(w)
+		w.free()
+	if not failed:
+		print("PASS: population at entry, patrols, chase speed, damage, gates, spawn identity and reload")
+	quit(1 if failed else 0)

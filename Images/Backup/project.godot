@@ -1,0 +1,63 @@
+config_version=5
+
+[application]
+config/name="Rake"
+run/main_scene="res://scenes/Main.tscn"
+config/features=PackedStringArray("4.6")
+
+[display]
+window/size/viewport_width=1280
+window/size/viewport_height=720
+window/stretch/mode="canvas_items"
+
+[rendering]
+renderer/rendering_method="forward_plus"
+anti_aliasing/quality/msaa_3d=2
+
+[input]
+world_map={"deadzone": 0.5, "events": [Object(InputEventKey,"keycode":77)]}
+left={"deadzone": 0.5, "events": [Object(InputEventKey,"physical_keycode":65)]}
+right={"deadzone": 0.5, "events": [Object(InputEventKey,"physical_keycode":68)]}
+forward={"deadzone": 0.5, "events": [Object(InputEventKey,"physical_keycode":87)]}
+back={"deadzone": 0.5, "events": [Object(InputEventKey,"physical_keycode":83)]}
+jump={"deadzone": 0.5, "events": [Object(InputEventKey,"physical_keycode":32)]}
+caster_move={"deadzone": 0.5, "events": [Object(InputEventKey,"physical_keycode":32)]}
+flask_1={"deadzone": 0.5, "events": [Object(InputEventKey,"keycode":49)]}
+flask_2={"deadzone": 0.5, "events": [Object(InputEventKey,"keycode":50)]}
+druid_shift={"deadzone": 0.5, "events": [Object(InputEventKey,"keycode":81)]}
+druid_heal={"deadzone": 0.5, "events": [Object(InputEventKey,"keycode":69)]}
+druid_bark={"deadzone": 0.5, "events": [Object(InputEventKey,"keycode":82)]}
+druid_moon={"deadzone": 0.5, "events": [Object(InputEventKey,"keycode":84)]}
+druid_primary={"deadzone": 0.5, "events": [Object(InputEventMouseButton,"button_index":1)]}
+druid_secondary={"deadzone": 0.5, "events": [Object(InputEventMouseButton,"button_index":2)]}
+druid_skills={"deadzone": 0.5, "events": [Object(InputEventKey,"keycode":88)]}
+restart={"deadzone": 0.5, "events": []}
+necro_raise={"deadzone": 0.5, "events": [Object(InputEventKey,"keycode":81)]}
+necro_explode={"deadzone": 0.5, "events": [Object(InputEventKey,"keycode":69)]}
+necro_storm={"deadzone": 0.5, "events": [Object(InputEventKey,"keycode":82)]}
+necro_lich={"deadzone": 0.5, "events": [Object(InputEventKey,"keycode":84)]}
+necro_grimoire={"deadzone": 0.5, "events": [Object(InputEventKey,"keycode":88)]}
+necro_spear={"deadzone": 0.5, "events": [Object(InputEventMouseButton,"button_index":1)]}
+necro_drain={"deadzone": 0.5, "events": [Object(InputEventMouseButton,"button_index":2)]}
+mage_fire={"deadzone": 0.5, "events": [Object(InputEventKey,"keycode":81)]}
+mage_earth={"deadzone": 0.5, "events": [Object(InputEventKey,"keycode":69)]}
+mage_water={"deadzone": 0.5, "events": [Object(InputEventKey,"keycode":82)]}
+mage_wind={"deadzone": 0.5, "events": [Object(InputEventKey,"keycode":84)]}
+mage_book={"deadzone": 0.5, "events": [Object(InputEventKey,"keycode":88)]}
+mage_cast={"deadzone": 0.5, "events": [Object(InputEventMouseButton,"button_index":1)]}
+mage_clear={"deadzone": 0.5, "events": [Object(InputEventMouseButton,"button_index":2)]}
+rogue_fan={"deadzone": 0.5, "events": [Object(InputEventKey,"keycode":81)]}
+rogue_dance={"deadzone": 0.5, "events": [Object(InputEventKey,"keycode":69)]}
+rogue_venom={"deadzone": 0.5, "events": [Object(InputEventKey,"keycode":82)]}
+rogue_execute={"deadzone": 0.5, "events": [Object(InputEventKey,"keycode":84)]}
+rogue_slash={"deadzone": 0.5, "events": [Object(InputEventMouseButton,"button_index":1)]}
+rogue_knife={"deadzone": 0.5, "events": [Object(InputEventMouseButton,"button_index":2)]}
+rogue_skills={"deadzone": 0.5, "events": [Object(InputEventKey,"keycode":88)]}
+warrior_cleave={"deadzone": 0.5, "events": [Object(InputEventKey,"keycode":81)]}
+warrior_slam={"deadzone": 0.5, "events": [Object(InputEventKey,"keycode":69)]}
+warrior_throw={"deadzone": 0.5, "events": [Object(InputEventKey,"keycode":82)]}
+warrior_wrath={"deadzone": 0.5, "events": [Object(InputEventKey,"keycode":84)]}
+warrior_slash={"deadzone": 0.5, "events": [Object(InputEventMouseButton,"button_index":1)]}
+warrior_bash={"deadzone": 0.5, "events": [Object(InputEventMouseButton,"button_index":2)]}
+warrior_block={"deadzone": 0.5, "events": [Object(InputEventKey,"physical_keycode":32)]}
+warrior_skills={"deadzone": 0.5, "events": [Object(InputEventKey,"keycode":88)]}

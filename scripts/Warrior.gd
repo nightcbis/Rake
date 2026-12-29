@@ -140,8 +140,11 @@ func _unhandled_input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 			return
 
+func skill_stats(key: String) -> Dictionary:
+	return hero.bag.enhance("Warrior",Skills.stats(key,ranks))
+
 func dock_attack(key: String) -> void:
-	var data := Skills.stats(key,ranks)
+	var data := skill_stats(key)
 	var enemy := battle.nearest(hero.position,data.reach)
 	attack(key,enemy.body.position if enemy else hero.position-hero.hero_model.global_basis.z*data.reach)
 
@@ -151,7 +154,7 @@ func attack(key: String, aim: Vector3) -> bool:
 	if not battle.unlocked(key):
 		_say("%s unlocks at level %d" % [Skills.BOOK[key].title,battle.level_for(key)])
 		return false
-	var data := Skills.stats(key,ranks)
+	var data := skill_stats(key)
 	if rage<data.cost:
 		_say("Need %d Rage   ·   Hit with Mouse 1" % data.cost)
 		return false

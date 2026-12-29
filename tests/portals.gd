@@ -84,7 +84,29 @@ func run() -> void:
 			court = w.get_node("Court")
 			ui = w.get_node("GameUI")
 			a = w.active_controller()
-			check(not paused and ui.chosen_class==who and court.map_id!=old_id,who+" did not enter a new map")
+			check(court.map_id == Court.VILLAGE and ui.chosen_class == who, "Missing village return")
+			check(court.gates.is_empty() and not w.guarding and not w.foe.visible and w.population.enemies.is_empty(), "Village has enemies or gates")
+			check(w.maps_cleared == lap+1 and w.cleared == 0 and w.total_seals() == (lap+1)*Court.SEALS, "Village seal total")
+			check(w.life == before.life and w.population.xp == before.xp and a.points() == points, "Village changed progress")
+			check(court.portal.visible and ui.minimap.portal_known and w.player.position.distance_to(court.exit_position) > 3, "Unsafe village arrival")
+			if lap == 0:
+				w.player.position.x += 1
+				check(Save.write_run(ui) == OK, "Could not save in village")
+				set_meta("rake_resume", Save.saved_runs()[who])
+				reload_current_scene()
+				await scene_changed
+				w = current_scene
+				court = w.get_node("Court")
+				check(court.map_id == Court.VILLAGE and w.last_map == old_id and is_equal_approx(w.player.position.x, 1.0), "Village save lost return route")
+				check(w.population.enemies.is_empty() and court.portal.visible, "Village reload started combat")
+			w.player.position = court.exit_position
+			for frame in 6:
+				await process_frame
+			w = current_scene
+			court = w.get_node("Court")
+			ui = w.get_node("GameUI")
+			a = w.active_controller()
+			check(not paused and ui.chosen_class==who and court.map_id in range(Court.COMBAT_COUNT) and court.map_id!=old_id,who+" did not enter a new map")
 			check(w.maps_cleared==lap+1 and w.cleared==0 and w.total_seals()==(lap+1)*Court.SEALS,"Incorrect total seals")
 			check(not court.portal.visible and not ui.minimap.portal_known and ui.minimap.explored[ui.minimap._cell(court.exit_position)]==0,"Stale map discovery")
 			check(w.intro and w.guarding and w.player.position.distance_to(court.spawn_points[0])<0.2,"Unsafe arrival")
@@ -102,8 +124,8 @@ func run() -> void:
 				"Druid": check(a.ranks[0]==1 and a.wolf_form and a.wolf.visible and a.hud.titles.M2.text=="Rend","Druid form or talent reset")
 		root.remove_child(w)
 		w.free()
-		print("Checked ",who," • two portals and save/load")
+		print("Checked ",who," • two village round trips and save/load")
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(Save.slot_for(who)))
 	if not failed:
-		print("PASS: locked exit, discovery, consecutive maps, character progression, summons, items, save/load")
+		print("PASS: locked exit, discovery, village round trips, character progression, summons, items, save/load")
 	quit(1 if failed else 0)

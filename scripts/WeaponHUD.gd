@@ -9,7 +9,7 @@ var details := {}
 var notice: Label
 
 func _stats(key: String) -> Dictionary:
-	return skills.stats(key,master.ranks)
+	return master.skill_stats(key)
 
 func _make_icon(key: String) -> Control:
 	var icon: Control = glyph_type.new()

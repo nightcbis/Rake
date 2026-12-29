@@ -117,6 +117,9 @@ func _unhandled_input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 			return
 
+func skill_stats(key: String) -> Dictionary:
+	return hero.bag.enhance("Rogue",Skills.stats(key,ranks))
+
 func dock_attack(key: String) -> void:
 	var enemy := battle.nearest(hero.position,Skills.BOOK[key].reach)
 	attack(key,enemy.body.position if enemy else hero.position-hero.hero_model.global_basis.z)
@@ -135,7 +138,7 @@ func attack(key: String, aim: Vector3) -> bool:
 		return false
 	if cooldowns[key]>0.0:
 		return false
-	var data := Skills.stats(key,ranks)
+	var data := skill_stats(key)
 	if ui.mana<data.mana:
 		_say("Need %d mana" % data.mana)
 		return false

@@ -29,9 +29,14 @@ func ring(radius: float, color: Color, glow: float) -> MeshInstance3D:
 const CaveMesh = preload("res://scripts/CaveMesh.gd")
 const SURFACE = preload("res://scripts/CaveSurface.gdshader")
 const Fields = preload("res://scripts/Fields.gd")
+const Village = preload("res://scripts/Village.gd")
 const OUTDOOR := 5
-const NAMES = ["Mosslight Grotto", "Embermaw Tunnels", "Glassroot Caverns", "Frostvein Burrows", "Echoing Deep", "Amberwood Fields", "Ancient Castle"]
-const LIGHT = ["a2e8a5", "ff994d", "55ebdb", "b6dcff", "d5a5ff", "ffda76", "d0c0a0"]
+const NAMES = ["Mosslight Grotto", "Embermaw Tunnels", "Glassroot Caverns", "Frostvein Burrows", "Echoing Deep", "Amberwood Fields", "Ancient Castle", "Hearthvale Village"]
+# Combat IDs stay in their original order for saved runs.
+const COMBAT_COUNT := 7
+const VILLAGE := COMBAT_COUNT
+const PORTAL_RADIUS := 2.25
+const LIGHT = ["a2e8a5", "ff994d", "55ebdb", "b6dcff", "d5a5ff", "ffda76", "d0c0a0", "66ffdc"]
 const ROCK = ["635e50", "54443e", "465964", "718697", "514c61", "827d71", "706050"]
 const SOIL = ["87785d", "80624c", "778081", "9eb2bc", "756778", "b69b61", "908070"]
 const VEIN = ["69913c", "aa4721", "328e8e", "e7f6ff", "8060a5", "b0a090", "c0b0a0"]
@@ -44,10 +49,11 @@ const LAYOUTS = [
 	[0, 5, 0, -8, -6, 2, 7],
 	[0, -3, -8, -12, -6, 2, 4],
 	[0, 8, 4, -4, 2, 9, 5],
-	[0, 2, 6, 4, -2, -6, -4]
+	[0, 2, 6, 4, -2, -6, -4],
+	[0, 3, 6, 2, -1, -4, 0] # Castle layout with 7 rooms in a circular pattern
 ]
-const WIDTH = [5.7, 4.65, 6.1, 5.0, 5.45]
-const STEP = [10, 9, 12, 11, 10, 9]
+const WIDTH = [5.7, 4.65, 6.1, 5.0, 5.45, 5.2, 5.8]
+const STEP = [10, 9, 12, 11, 10, 9, 10]
 const COLUMNS := 20
 const SEALS := 5
 const START_DEPTH := -10
@@ -56,7 +62,7 @@ const WALL_INSET := 0.51
 var map_banks := PackedVector2Array()
 var map_pillars: Array[Rect2] = []
 var crop_plots: Array[Rect2] = []
-var map_id := -1
+var map_id := VILLAGE
 var map_seed := 0
 var layout_state := 0
 var path: Array[Vector3] = []
@@ -80,12 +86,21 @@ var galleries: Array[Vector2i] = []
 var lanterns: Array[OmniLight3D] = []
 
 func _ready() -> void:
+	if map_id == VILLAGE:
+		map_seed = 31415
+		rng.seed = map_seed
+		walls.name = "VillageCollision"
+		add_child(walls)
+		Village.new().build(self)
+		_build_portal()
+		portal.show()
+		return
 	if map_seed == 0:
 		rng.randomize()
 		map_seed = rng.randi()
 	rng.seed = map_seed
 	if map_id < 0:
-		map_id = rng.randi_range(0, NAMES.size()-1)
+		map_id = rng.randi_range(0, COMBAT_COUNT-1)
 	# Picking a random biome consumes one draw. Resume from the exact layout draw.
 	if layout_state != 0:
 		rng.state = layout_state
@@ -104,6 +119,8 @@ func _ready() -> void:
 	if map_id==OUTDOOR:
 		Fields.new().build(self)
 	else:
+		# Castle maps (map_id 6) should use the same cave generation but with different parameters
+		# The existing _look() and _carve() functions handle all cave layouts including castle
 		_look()
 		_carve()
 	_seals()
@@ -242,7 +259,7 @@ func _width(d: float, side: int) -> float:
 	var distance := absf(wrapf(d+zone_len*0.5,0.0,zone_len)-zone_len*0.5)
 	var room := 1.0-smoothstep(0.0,8.0,distance)
 	var shelf := maxf(0.0,sin(d*0.16+phase+side*1.6))
-	var bulge: float = pow(shelf,4.0)*[3.1,1.8,5.3,2.5,4.2][map_id]
+	var bulge: float = pow(shelf,4.0)*[3.1,1.8,5.3,2.5,4.2, 3.1, 3.1][map_id] # Extended to 7 elements
 	var width := float(WIDTH[map_id])+room*2.7+bulge+width_noise.get_noise_2d(d,side*27)*2.1
 	var throat := absf(wrapf(d-7.5+zone_len*0.5,0.0,zone_len)-zone_len*0.5)
 	if d > 11.0:
@@ -473,12 +490,22 @@ func _seals() -> void:
 		_lamp(chamber+Vector3.UP*3.1,Color(LIGHT[map_id]),4.0,9.0)
 	_build_portal()
 
+func village_portal_at(pointer: Vector2) -> bool:
+	if map_id != VILLAGE or not portal.is_visible_in_tree():
+		return false
+	# Test the circular opening in world space as the camera follows the player.
+	var camera := get_viewport().get_camera_3d()
+	var center := portal.global_position
+	var face := Plane(portal.global_basis.z,center)
+	var hit = face.intersects_ray(camera.project_ray_origin(pointer),camera.project_ray_normal(pointer))
+	return hit != null and hit.y >= 0 and center.distance_squared_to(hit) <= PORTAL_RADIUS*PORTAL_RADIUS
+
 func _build_portal() -> void:
 	portal.name = "ExitPortal"
 	add_child(portal)
 	portal.position = exit_position+Vector3.UP*2
 	portal.hide()
-	var rim := ring(2.25,Color(LIGHT[map_id]),4)
+	var rim := ring(PORTAL_RADIUS,Color(LIGHT[map_id]),4)
 	rim.rotation.x = PI/2
 	rim.position = portal.position
 	rim.reparent(portal)

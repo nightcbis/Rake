@@ -1,5 +1,6 @@
 extends Control
 
+const TINTS := [Color("ff8396"),Color("78c9ff"),Color("ffab54")]
 var tint := Color.WHITE
 
 func _init() -> void:

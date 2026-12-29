@@ -1,5 +1,6 @@
 extends Node3D
 const Battle = preload("res://scripts/NecroBattle.gd")
+const SPEAR_DAMAGE := 2
 const Undead = preload("res://scripts/Undead.gd")
 const FX = preload("res://scripts/NecroFX.gd")
 const HUD = preload("res://scripts/NecroHUD.gd")
@@ -193,6 +194,12 @@ func dock_cast(key: String) -> void:
 				point = corpse.position
 	cast(key,point)
 
+func spear_damage() -> int:
+	return SPEAR_DAMAGE+int(hero.bag.skill_bonus("Necromancer","Bone Spear")/battle.hp_scale)
+
+func drain_healing() -> int:
+	return (2 if knows("Siphon") else 1)+hero.bag.skill_bonus("Necromancer","Blood Drain")
+
 func cast(key: String, aim: Vector3) -> bool:
 	if not BOOK.has(key) or arena.life <= 0 or arena.won or get_tree().paused:
 		return false
@@ -227,7 +234,7 @@ func cast(key: String, aim: Vector3) -> bool:
 				return false
 			effect("Drain", victim.body.position+UP, muzzle, 0.72, hero)
 			battle.hurt(victim, 2)
-			_heal(2 if knows("Siphon") else 1)
+			_heal(drain_healing())
 			if knows("Blood Pact"):
 				for ally in battle.allies:
 					ally.hp = minf(ally.maximum,ally.hp+1)
@@ -274,7 +281,7 @@ func _projectiles(dt: float) -> void:
 				var close := Geometry3D.get_closest_point_to_segment(battle.flat(enemy.body.position), battle.flat(shot.at), battle.flat(point))
 				if enemy.body.position.distance_to(close) < 0.79:
 					shot.hits.append(enemy)
-					battle.hurt(enemy, 2)
+					battle.hurt(enemy, spear_damage())
 					effect("Ash",close,close,0.42)
 		shot.at = point
 		if blocked or shot.t >= 1.0:

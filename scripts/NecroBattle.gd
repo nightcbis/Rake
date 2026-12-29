@@ -136,7 +136,7 @@ func _ally(unit: Fighter, index: int, dt: float) -> void:
 func _attack_interval(unit: Fighter) -> float:
 	return 2.0 if unit.plague > 0 and master.knows("Wither") else 1.0
 
-func _enemy_turn(unit: Fighter, dt: float) -> void:
+func _enemy_turn(unit: Enemy, dt: float) -> void:
 	if unit.plague > 0.0:
 		_disease(unit,dt)
 	super._enemy_turn(unit,dt)

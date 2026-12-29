@@ -17,7 +17,6 @@ var cards: Array[HeroCard] = []
 var status: Label
 var load_button: Button
 var start_button: Button
-var destination := OptionButton.new()
 var load_panel: Control
 var rows: Array[SavedCharacter] = []
 var load_status: Label
@@ -47,35 +46,9 @@ func _ready() -> void:
 	for hero in RunSave.CLASSES:
 		var card := HeroCard.new()
 		Style.place(selection,card,Rect2(56+237*cards.size(),157,220,421))
-		card.setup(hero,arena.MAX_LIFE,_begin)
+		card.setup(hero,arena.MAX_LIFE,ui.choose)
 		cards.append(card)
 	Style.button(selection,"Back",Rect2(56,619,170,54),_back)
-	Style.label(selection,"Starting map",Rect2(731,619,165,54),19,Style.SILVER)
-	destination.name = "Destination"
-	destination.add_item("Random map")
-	for title in court.NAMES:
-		destination.add_item(title)
-	destination.add_theme_font_size_override("font_size",19)
-	destination.add_theme_color_override("font_color",Style.IVORY)
-	destination.add_theme_stylebox_override("normal",Style.box(Color("101e29"),Color("94805b")))
-	destination.add_theme_stylebox_override("hover",Style.box(Color("1d3040"),Style.GOLD))
-	destination.get_popup().add_theme_font_size_override("font_size",18)
-	destination.get_popup().add_theme_constant_override("v_separation",16)
-	destination.get_popup().add_theme_stylebox_override("panel",Style.box(Style.INK,Style.GOLD))
-	destination.alignment = HORIZONTAL_ALIGNMENT_CENTER
-	Style.place(selection,destination,Rect2(908,619,316,54))
-
-func _begin(hero: String) -> void:
-	var id := destination.selected-1
-	if id<0 or id==court.map_id:
-		ui.choose(hero)
-		return
-	# Court constructs the collision geometry before the character spawns.
-	get_tree().set_meta("rake_destination",{"id":id,"hero":hero})
-	if get_tree().reload_current_scene()!=OK:
-		get_tree().remove_meta("rake_destination")
-		_back()
-		status.text = "Could not open the selected map."
 
 func _frame_portal() -> void:
 	game_view = camera.transform
@@ -89,7 +62,7 @@ func leave() -> void:
 	hide()
 	camera.transform = game_view
 	camera.fov = game_fov
-	court.portal.hide()
+	court.portal.visible = arena.portal_open()
 	arena.get_node("HUD").show()
 
 func _select() -> void:

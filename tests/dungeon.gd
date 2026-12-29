@@ -79,7 +79,7 @@ func run() -> void:
 		if choice.to_lower() in args:
 			who = choice
 	var attack_distance := 2.7 if who=="Warrior" else 6.0
-	for id in Court.NAMES.size():
+	for id in Court.COMBAT_COUNT:
 		var game := scene.instantiate() as Node3D
 		var court := game.get_node("Court")
 		court.map_id = id
@@ -158,7 +158,7 @@ func run() -> void:
 		for frame in 3:
 			await process_frame
 		var next = current_scene
-		if not next or next.get_node("Court").map_id==id or next.cleared!=0 or next.maps_cleared!=1:
+		if not next or next.get_node("Court").map_id!=Court.VILLAGE or next.cleared!=0 or next.maps_cleared!=1:
 			push_error("Portal failed on "+Court.NAMES[id])
 			quit(1)
 			return
