@@ -5,6 +5,11 @@ const Catalog = preload("res://scripts/ItemCatalog.gd")
 const BagView = preload("res://scripts/InventoryPanel.gd")
 const Slot = preload("res://scripts/InventorySlot.gd")
 
+const Flask = preload("res://scripts/Flask.gd")
+const Inventory = preload("res://scripts/Inventory.gd")
+const POTION_PRICE := 2
+
+var potion_slots: Array[Slot] = []
 var panels
 var bag_slots: Array[Slot]
 var stock_slots: Array[Slot] = []
@@ -12,6 +17,7 @@ var gold: Label
 var title: Label
 var stats: Label
 var buy: Button
+var sell: Button
 var selected: Slot
 
 func open(owner_panels, on_close: Callable) -> void:
@@ -55,8 +61,23 @@ func open(owner_panels, on_close: Callable) -> void:
 			slot.tooltip_text = Catalog.tooltip(id,panels.ui.chosen_class)
 			slot.pressed.connect(_select.bind(slot))
 			stock_slots.append(slot)
-	Style.label(frame,"Select an item to inspect it.",Rect2(562,535,350,54),17,Style.SILVER).horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	buy = Style.button(frame,"",Rect2(912,535,302,54),_buy,true)
+	for i in panels.flasks.size():
+		var flask: Flask = panels.flasks[i]
+		var slot := Slot.new()
+		var x: int = 562+i*190
+		Style.place(frame,slot,Rect2(x,532,58,56))
+		slot.display_item(Inventory.FLASKS[i],flask)
+		slot.count.text = ""
+		slot.glyph.modulate = Color.WHITE
+		slot.tooltip_text = flask.description()
+		slot.pressed.connect(_select.bind(slot))
+		potion_slots.append(slot)
+		Style.label(frame,flask.title(),Rect2(x+65,532,122,26),15,Style.IVORY).horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		Style.label(frame,"%d gold" % POTION_PRICE,Rect2(x+65,558,122,26),15,Style.GOLD).horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	var action := Rect2(948,533,266,54)
+	buy = Style.button(frame,"",action,_buy,true)
+	sell = Style.button(frame,"",action,_sell,true)
+	Style.label(frame,"Select a backpack item to sell it.",Rect2(562,54,440,24),15,Style.SILVER).horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	_refresh()
 	_select(stock_slots[0])
 
@@ -77,16 +98,30 @@ func _select(slot: Slot) -> void:
 	selected = slot
 	slot.set_highlight(true)
 	var id := slot.item
-	var gear := Catalog.ITEMS.has(id)
-	title.text = Catalog.ITEMS[id].name if gear else (slot.text if id else "Empty slot")
-	title.add_theme_color_override("font_color",Catalog.tint(id) if gear else Style.IVORY)
-	stats.text = "" if not gear else slot.tooltip_text.substr(slot.tooltip_text.find("\n")+1)
-	buy.visible = slot in stock_slots
+	var flask_index := Inventory.FLASKS.find(id)
+	if flask_index>=0:
+		var flask: Flask = panels.flasks[flask_index]
+		title.text = flask.title()
+		title.add_theme_color_override("font_color",Style.IVORY)
+		stats.text = "%s\nCarrying %d   ·   Trades one potion at a time" % [flask.effect(),flask.charges]
+	elif Catalog.ITEMS.has(id):
+		title.text = Catalog.ITEMS[id].name
+		title.add_theme_color_override("font_color",Catalog.tint(id))
+		stats.text = slot.tooltip_text.substr(slot.tooltip_text.find("\n")+1)
+	else:
+		title.text = "Empty slot"
+		title.add_theme_color_override("font_color",Style.SILVER)
+		stats.text = ""
+	sell.visible = slot in bag_slots and not id.is_empty()
+	buy.visible = slot in stock_slots or slot in potion_slots
+	if sell.visible:
+		sell.disabled = flask_index>=0 and panels.flasks[flask_index].charges<=0
+		sell.text = "No potions left" if sell.disabled else "Sell   ·   %d gold" % _resale(id)
 	if not buy.visible:
 		return
-	var price := Catalog.price(id)
+	var price := _price(id)
 	buy.disabled = true
-	if not panels.player.bag.slots.has(""):
+	if flask_index<0 and not panels.player.bag.slots.has(""):
 		buy.text = "Inventory full"
 	elif panels.player.gold<price:
 		buy.text = "Need %d more gold" % (price-panels.player.gold)
@@ -94,15 +129,45 @@ func _select(slot: Slot) -> void:
 		buy.text = "Buy   ·   %d gold" % price
 		buy.disabled = false
 
+func _price(id: String) -> int:
+	return POTION_PRICE if id in Inventory.FLASKS else Catalog.price(id)
+
+func _resale(id: String) -> int:
+	return floori(_price(id)*0.5)
+
 func _buy() -> void:
-	if selected not in stock_slots:
+	if selected not in stock_slots and selected not in potion_slots:
 		return
 	var player = panels.player
-	var index: int = player.bag.slots.find("")
-	var price := Catalog.price(selected.item)
-	if index<0 or player.gold<price:
+	var price := _price(selected.item)
+	if player.gold<price:
 		return
+	var flask_index := Inventory.FLASKS.find(selected.item)
+	if flask_index>=0:
+		panels.flasks[flask_index].charges += 1
+	else:
+		var index: int = player.bag.slots.find("")
+		if index<0:
+			return
+		player.bag.slots[index] = selected.item
 	player.gold -= price
-	player.bag.slots[index] = selected.item
+	_refresh()
+	_select(selected)
+
+func _sell() -> void:
+	if selected not in bag_slots or selected.item.is_empty():
+		return
+	var id := selected.item
+	if selected.bag.slots[selected.index]!=id:
+		return
+	var flask_index := Inventory.FLASKS.find(id)
+	if flask_index>=0:
+		var flask: Flask = panels.flasks[flask_index]
+		if flask.charges<=0:
+			return
+		flask.charges -= 1
+	else:
+		selected.bag.slots[selected.index] = ""
+	panels.player.gold += _resale(id)
 	_refresh()
 	_select(selected)

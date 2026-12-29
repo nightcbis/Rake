@@ -163,21 +163,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			return
 
 func _aim(cursor: Vector2, key: String) -> Vector3:
-	var camera := get_viewport().get_camera_3d()
-	var point = Plane(UP,0).intersects_ray(camera.project_ray_origin(cursor),camera.project_ray_normal(cursor))
-	if point == null:
-		return hero.position + Vector3.FORWARD
-	if key in ["M1","M2","R"]:
-		# Map points on a creature to its feet instead of the floor behind it.
-		var closest := 34.0
-		for enemy in battle.enemies:
-			var foot := camera.unproject_position(enemy.body.position)
-			var head := camera.unproject_position(enemy.body.position+UP*1.95)
-			var distance := cursor.distance_to(Geometry2D.get_closest_point_to_segment(cursor,foot,head))
-			if distance < closest:
-				point = enemy.body.position
-				closest = distance
-	return point
+	return battle.aim_at(cursor,34.0 if key in ["M1","M2","R"] else 0.0)
 
 # Clicking the dock casts too, with a nearby target since the pointer is over UI.
 func dock_cast(key: String) -> void:

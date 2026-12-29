@@ -124,6 +124,9 @@ func _advance_travel(delta: float) -> void:
 func _face_cursor() -> void:
 	var camera = get_viewport().get_camera_3d()
 	if camera != null:
+		if Input.mouse_mode==Input.MOUSE_MODE_CAPTURED:
+			hero_model.rotation.y = camera.rotation.y
+			return
 		var mouse_pos = get_viewport().get_mouse_position()
 		var ray_origin = camera.project_ray_origin(mouse_pos)
 		var ray_normal = camera.project_ray_normal(mouse_pos)
@@ -148,6 +151,7 @@ func movement_speed() -> float:
 
 func _physics_process(delta: float) -> void:
 	var direction := Input.get_vector("left", "right", "forward", "back")
+	direction = direction.rotated(-get_viewport().get_camera_3d().rotation.y)
 	travel_cooldown = maxf(0.0,travel_cooldown-delta)
 	if travel_time > 0.0:
 		_advance_travel(delta)

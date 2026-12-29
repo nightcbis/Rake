@@ -8,7 +8,7 @@ bool cutaway(vec3 world, vec2 pixel) {
 	vec3 axis = camera_eye - hero_feet - vec3(0.,1.05,0.);
 	vec3 rel = world - hero_feet - vec3(0.,1.05,0.);
 	float t = dot(axis,rel) / max(0.001,dot(axis,axis));
-	if (world.y < 0.13 || rel.z < 0.04 || t > 1.0) { return false; }
+	if (world.y < 0.13 || t <= 0.0 || t > 1.0) { return false; }
 	float width = mix(3.2,2.4,clamp(t,0.0,1.0))*cutaway_scale;
 	vec3 offset = rel-axis*t;
 	float sight = length(offset*vec3(0.88,1.0,1.0))/width;

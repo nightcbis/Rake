@@ -15,6 +15,9 @@ renderer/rendering_method="forward_plus"
 anti_aliasing/quality/msaa_3d=2
 
 [input]
+camera_zoom_in={"deadzone": 0.5, "events": [Object(InputEventMouseButton,"button_index":4)]}
+camera_zoom_out={"deadzone": 0.5, "events": [Object(InputEventMouseButton,"button_index":5)]}
+free_cursor={"deadzone": 0.5, "events": [Object(InputEventKey,"physical_keycode":67)]}
 world_map={"deadzone": 0.5, "events": [Object(InputEventKey,"keycode":77)]}
 left={"deadzone": 0.5, "events": [Object(InputEventKey,"physical_keycode":65)]}
 right={"deadzone": 0.5, "events": [Object(InputEventKey,"physical_keycode":68)]}

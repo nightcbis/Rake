@@ -183,18 +183,25 @@ func clear_path(a: Vector3, b: Vector3) -> bool:
 func can_cross(a: Vector3, b: Vector3) -> bool:
 	return clear_path(a, b) and not (barrier.is_valid() and barrier.call(a, b))
 
-func aim_at(pointer: Vector2) -> Vector3:
+func aim_at(pointer: Vector2, snap_radius := 30.0) -> Vector3:
+	pointer = arena.aim_pointer(pointer)
 	var camera := get_viewport().get_camera_3d()
 	var target = Plane(UP,0).intersects_ray(camera.project_ray_origin(pointer),camera.project_ray_normal(pointer))
-	var best := 30.0
+	if target==null:
+		target = hero.position-camera.global_basis.z.slide(UP).normalized()*30.0
+	if snap_radius<=0:
+		return target
+	var best := snap_radius
 	for unit in enemies:
+		if camera.is_position_behind(unit.body.global_position+UP):
+			continue
 		var feet := camera.unproject_position(unit.body.global_position)
 		var head := camera.unproject_position(unit.body.global_position+UP*1.95)
 		var d := pointer.distance_to(Geometry2D.get_closest_point_to_segment(pointer,feet,head))
 		if d < best:
 			best = d
 			target = unit.body.position
-	return target if target!=null else hero.position-hero.hero_model.global_basis.z
+	return target
 
 func nearest(point: Vector3, radius: float, from_hero := true) -> Fighter:
 	var best: Fighter

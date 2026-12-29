@@ -24,6 +24,10 @@ const RunSave = preload("res://scripts/RunSave.gd")
 var world_map: Control
 var portal_menu: ColorRect
 var pause_panel: Control
+var pause_frame: Panel
+var leave_prompt: Panel
+var leave_message: Label
+var quitting := false
 var save_button: Button
 var save_status: Label
 
@@ -63,14 +67,77 @@ func _build_pause() -> void:
 	pause_panel.hide()
 	var frame := Panel.new()
 	frame.add_theme_stylebox_override("panel",Style.box(Style.INK,Color("947c50"),10))
-	Style.place(pause_panel,frame,Rect2(422,142,436,436))
+	pause_frame = frame
+	Style.place(pause_panel,frame,Rect2(422,99,436,522))
 	Style.label(frame,"Paused",Rect2(0,24,436,60),37,Style.IVORY,true)
 	Style.ornament(frame,Vector2(218,97),250)
-	save_button = Style.button(frame,"Save Game",Rect2(50,129,336,56),_save_game,true)
-	Style.button(frame,"Main Menu",Rect2(50,197,336,56),_main_menu)
-	Style.button(frame,"Exit Game",Rect2(50,265,336,56),get_tree().quit)
-	save_status = Style.label(frame,"",Rect2(8,332,420,39),15,Style.SILVER)
-	Style.button(frame,"Esc   ·   Close",Rect2(137,379,162,36),_close_pause).add_theme_font_size_override("font_size",15)
+	_build_sensitivity(frame)
+	save_button = Style.button(frame,"Save Game",Rect2(50,215,336,56),_save_game,true)
+	Style.button(frame,"Main Menu",Rect2(50,283,336,56),_ask_leave.bind(false))
+	Style.button(frame,"Exit Game",Rect2(50,351,336,56),_ask_leave.bind(true))
+	save_status = Style.label(frame,"",Rect2(8,418,420,39),15,Style.SILVER)
+	Style.button(frame,"Esc   ·   Close",Rect2(137,465,162,36),_close_pause).add_theme_font_size_override("font_size",15)
+
+	leave_prompt = Panel.new()
+	leave_prompt.name = "SaveBeforeLeaving"
+	leave_prompt.add_theme_stylebox_override("panel",Style.box(Style.INK,Color("947c50"),10))
+	Style.place(pause_panel,leave_prompt,Rect2(390,161,500,398))
+	leave_prompt.hide()
+	Style.label(leave_prompt,"Save your progress?",Rect2(0,20,500,57),32,Style.IVORY,true)
+	Style.ornament(leave_prompt,Vector2(250,84),270)
+	leave_message = Style.label(leave_prompt,"",Rect2(12,95,476,62),17,Style.SILVER)
+	Style.button(leave_prompt,"Save",Rect2(62,173,376,54),_leave.bind(true),true)
+	Style.button(leave_prompt,"Don't Save",Rect2(62,239,376,54),_leave.bind(false))
+	Style.button(leave_prompt,"Cancel",Rect2(145,320,210,48),_cancel_leave)
+
+func _ask_leave(exit_game: bool) -> void:
+	quitting = exit_game
+	if save_button.disabled:
+		_leave(false)
+		return
+	pause_frame.hide()
+	leave_message.text = "You’re about to exit Rake." if quitting else "You’re returning to the main menu."
+	leave_message.text += "\nUnsaved progress will be lost."
+	leave_message.add_theme_color_override("font_color",Style.SILVER)
+	leave_prompt.show()
+
+func _cancel_leave() -> void:
+	leave_prompt.hide()
+	pause_frame.show()
+
+func _leave(save_first: bool) -> void:
+	if save_first and RunSave.write_run(ui)!=OK:
+		leave_message.text = "Save failed. Your game is still open.\nTry again or cancel to return to the pause menu."
+		leave_message.add_theme_color_override("font_color",Color("ffaa96"))
+		return
+	if quitting:
+		get_tree().quit()
+	else:
+		_cancel_leave()
+		_main_menu()
+
+func _build_sensitivity(frame: Panel) -> void:
+	Style.label(frame,"Mouse sensitivity",Rect2(50,117,220,32),18,Style.IVORY).horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	var value := Style.label(frame,"%d%%" % ui.mouse_sensitivity,Rect2(302,117,84,32),18,Style.GOLD)
+	value.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	var slider := HSlider.new()
+	slider.name = "MouseSensitivity"
+	slider.min_value = 10
+	slider.max_value = 200
+	slider.step = 5
+	slider.value = ui.mouse_sensitivity
+	slider.tooltip_text = "100% is the default camera speed."
+	for state in ["grabber_area","grabber_area_highlight"]:
+		var fill := Style.box(Style.GOLD,Style.GOLD,3)
+		fill.content_margin_top = 3
+		fill.content_margin_bottom = 3
+		slider.add_theme_stylebox_override(state,fill)
+	Style.place(frame,slider,Rect2(50,154,336,36))
+	slider.value_changed.connect(func(percent: float):
+		value.text = "%d%%" % percent
+		if ui.set_mouse_sensitivity(int(percent))!=OK:
+			save_status.text = "Could not save mouse sensitivity."
+	)
 
 func _close_pause() -> void:
 	var active = arena.active_controller()
@@ -125,6 +192,11 @@ func _choose_map(id: int) -> void:
 	arena.enter_portal(id)
 
 func _input(event):
+	if leave_prompt.visible:
+		if event.is_action_pressed("ui_cancel"):
+			_cancel_leave()
+			get_viewport().set_input_as_handled()
+		return
 	if inventory_panel.visible and inventory_panel.editor.visible and event is InputEventKey:
 		if event.is_action_pressed("ui_cancel"):
 			inventory_panel.cancel_name()
@@ -143,9 +215,9 @@ func _input(event):
 	if event is InputEventMouseButton and event.pressed:
 		if get_tree().paused or arena.won or arena.life <= 0 or get_viewport().gui_get_hovered_control():
 			return
-		if event.button_index == MOUSE_BUTTON_LEFT and trade and trade.interact(event.position):
+		if event.button_index == MOUSE_BUTTON_LEFT and trade and trade.interact(arena.aim_pointer(event.position)):
 			get_viewport().set_input_as_handled()
-		elif event.button_index == MOUSE_BUTTON_RIGHT and court.village_portal_at(event.position):
+		elif event.button_index == MOUSE_BUTTON_RIGHT and court.village_portal_at(arena.aim_pointer(event.position)):
 			_open_portal_menu()
 			get_viewport().set_input_as_handled()
 		return

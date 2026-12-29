@@ -21,7 +21,7 @@ func _ready() -> void:
 
 func _process(_dt: float) -> void:
 	var camera := get_viewport().get_camera_3d()
-	var pointer := get_viewport().get_mouse_position()
+	var pointer: Vector2 = panels.arena.aim_pointer(get_viewport().get_mouse_position())
 	for site in hints:
 		var hint: Label = hints[site]
 		var bounds: AABB = Village.TARGETS[site]

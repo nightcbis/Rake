@@ -109,7 +109,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			clear()
 		elif event.is_action_pressed("mage_cast"):
 			if not prepared_spell.is_empty():
-				cast_primary(_aim(event.position))
+				cast_primary(battle.aim_at(event.position,32.0))
 		else:
 			return
 		get_viewport().set_input_as_handled()
@@ -126,21 +126,6 @@ func dock_cast() -> void:
 func cast_primary(aim: Vector3) -> void:
 	if not prepared_spell.is_empty():
 		cast_spell(prepared_spell,aim)
-
-func _aim(cursor: Vector2) -> Vector3:
-	var camera := get_viewport().get_camera_3d()
-	var target = Plane(UP,0).intersects_ray(camera.project_ray_origin(cursor),camera.project_ray_normal(cursor))
-	if target == null:
-		return hero.position+Vector3.FORWARD
-	var best := 32.0
-	for enemy in battle.enemies:
-		var feet := camera.unproject_position(enemy.body.position)
-		var head := camera.unproject_position(enemy.body.position+UP*1.95)
-		var distance := cursor.distance_to(Geometry2D.get_closest_point_to_segment(cursor,feet,head))
-		if distance < best:
-			target = enemy.body.position
-			best = distance
-	return target
 
 func _say(text: String) -> void:
 	message = text

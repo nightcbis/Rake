@@ -162,7 +162,19 @@ func trade() -> void:
 	var free_slot: int = w.player.bag.slots.find("")
 	await button(market.buy)
 	check(w.player.gold==7 and market.bag_slots[free_slot].item==market.selected.item and w.player.bag.slots[free_slot]==market.selected.item,"Market purchase")
-	w.player.bag.slots[free_slot] = ""
+	await button(market.bag_slots[free_slot])
+	await button(market.sell)
+	check(w.player.gold==8 and w.player.bag.slots[free_slot]=="" and not market.sell.visible,"Sell gear once")
+	check(market.potion_slots.size()==2,"Missing potion stock")
+	for i in 2:
+		var count: int = panels.flasks[i].charges
+		var balance: int = w.player.gold
+		await button(market.potion_slots[i])
+		await button(market.buy)
+		check(panels.flasks[i].charges==count+1 and w.player.gold==balance-2,"Purchase potion")
+		await button(market.bag_slots[i])
+		await button(market.sell)
+		check(panels.flasks[i].charges==count and w.player.gold==balance-1,"Sell one potion")
 	w.player.gold = 9
 	await key(KEY_I)
 	check(not panels.inventory_panel.visible,"Inventory opened behind the shop")

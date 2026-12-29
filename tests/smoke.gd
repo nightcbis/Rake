@@ -65,7 +65,8 @@ func run() -> void:
 		var click := InputEventMouseButton.new()
 		click.button_index = MOUSE_BUTTON_LEFT
 		click.pressed = true
-		click.position = root.get_camera_3d().unproject_position(world.foe.global_position)
+		# The close shoulder view can place the guardian’s lower body behind the hotbar.
+		click.position = root.get_camera_3d().unproject_position(world.foe.global_position+Vector3.UP*1.65)
 		root.push_input(click, true)
 		# Wait for the aimed projectile to reach the guardian.
 		for i in 39:

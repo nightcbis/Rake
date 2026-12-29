@@ -6,12 +6,25 @@ var minimap: Minimap
 var menu: Control
 var panels
 
+const SETTINGS_PATH := "user://rake-controls.cfg"
+var mouse_sensitivity := 100
 var chosen_class = ""
 var max_mana = 0
 var mana = 0
 var mana_regen = 0.1
 
+func set_mouse_sensitivity(percent: int) -> Error:
+	mouse_sensitivity = percent
+	var settings := ConfigFile.new()
+	settings.set_value("mouse","sensitivity",percent)
+	return settings.save(SETTINGS_PATH)
+
 func _ready():
+	var settings := ConfigFile.new()
+	if settings.load(SETTINGS_PATH)==OK:
+		var percent = settings.get_value("mouse","sensitivity",100)
+		if percent is int:
+			mouse_sensitivity = clampi(percent,10,200)
 	layer = 10
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	get_tree().paused = true
@@ -59,6 +72,7 @@ func choose(choice: String) -> void:
 
 	minimap = Minimap.new()
 	add_child(minimap)
+	add_child(preload("res://scripts/MouseLook.gd").new())
 
 func _process(delta):
 	if get_tree().paused:

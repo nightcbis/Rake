@@ -1,4 +1,6 @@
 extends Node3D
+
+
 @onready var player := $Player as CharacterBody3D
 @onready var foe := $Revenant as Node3D
 @onready var anim := foe.find_child("AnimationPlayer", true, false) as AnimationPlayer
@@ -72,12 +74,13 @@ func _ready() -> void:
 	player.position = $Court.spawn_points[0]
 	if $Court.map_id == $Court.VILLAGE:
 		foe.hide()
-		$Camera3D.rotation_degrees.x = -35
 		guarding = false
 		intro = false
 	else:
 		foe.position = $Court.spawn_points[1]
-	$Camera3D.position = player.position + Vector3(0,9,10)
+	$Camera3D.position = player.position + Vector3(0.65,2.65,4.6)
+	$Camera3D.rotation_degrees = Vector3(-13, 0, 0)
+	$Camera3D.fov = 66
 	pulse = $Court.ring(2.85, Color("41ffcf"), 2.5)
 	pulse.hide()
 	heading = label_at(Vector2(32,22), 24, Color("ffd093"))
@@ -205,12 +208,16 @@ func show_floating_text(body: Node3D, text: String, color: Color) -> void:
 			entry.lift += 19.0
 	floating_labels.append({"label": label, "body": body, "time": 2.0, "lift": 0.0})
 
+func aim_pointer(cursor: Vector2) -> Vector2:
+	if Input.mouse_mode==Input.MOUSE_MODE_CAPTURED:
+		return get_viewport().get_visible_rect().get_center()
+	return cursor
+
 func _physics_process(delta: float) -> void:
 	if life <= 0 or won:
 		return
 	if $Court.map_id==$Court.CASTLE and castle_room!=$Court.Castle.room_at(player.position):
 		_refresh()
-	$Camera3D.position = Vector3(player.position.x, 9, player.position.z+10)
 	if player.cooldown < 0.35:
 		pulse.hide()
 	timer -= delta
