@@ -111,7 +111,7 @@ func _show_pair(chain: String) -> void:
 		prepared_icon.queue_redraw()
 		titles.M1.text = spell
 		buttons.M1.tooltip_text = Catalog.SPELLS[spell].summary
-		recipe.text = "   →   ".join(chain.split(""))
+		recipe.text = chain+"   →   ?" if chain.length()==1 else "   →   ".join(chain.split(""))
 	else:
 		icons.M1.key = "Empty" if empty else "Pair"
 		icons.M1.queue_redraw()

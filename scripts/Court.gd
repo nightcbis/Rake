@@ -31,6 +31,8 @@ const SURFACE = preload("res://scripts/CaveSurface.gdshader")
 const Fields = preload("res://scripts/Fields.gd")
 const Village = preload("res://scripts/Village.gd")
 const OUTDOOR := 5
+const CASTLE := 6
+const Castle = preload("res://scripts/Castle.gd")
 const NAMES = ["Mosslight Grotto", "Embermaw Tunnels", "Glassroot Caverns", "Frostvein Burrows", "Echoing Deep", "Amberwood Fields", "Ancient Castle", "Hearthvale Village"]
 # Combat IDs stay in their original order for saved runs.
 const COMBAT_COUNT := 7
@@ -50,7 +52,7 @@ const LAYOUTS = [
 	[0, -3, -8, -12, -6, 2, 4],
 	[0, 8, 4, -4, 2, 9, 5],
 	[0, 2, 6, 4, -2, -6, -4],
-	[0, 3, 6, 2, -1, -4, 0] # Castle layout with 7 rooms in a circular pattern
+	[0, 0, 0, 0, 0, 0, 0] # Castle rooms share a central aisle.
 ]
 const WIDTH = [5.7, 4.65, 6.1, 5.0, 5.45, 5.2, 5.8]
 const STEP = [10, 9, 12, 11, 10, 9, 10]
@@ -82,6 +84,8 @@ var stride: int
 var bends: Array[float] = []
 var phase: float
 var width_noise := FastNoiseLite.new()
+const Dungeon = preload("res://scripts/DungeonGenerator.gd")
+var dungeon: Dungeon
 var galleries: Array[Vector2i] = []
 var lanterns: Array[OmniLight3D] = []
 
@@ -119,26 +123,41 @@ func _ready() -> void:
 	if map_id==OUTDOOR:
 		Fields.new().build(self)
 	else:
-		# Castle maps (map_id 6) should use the same cave generation but with different parameters
-		# The existing _look() and _carve() functions handle all cave layouts including castle
 		_look()
-		_carve()
+		if map_id==CASTLE:
+			walls.name = "CastleCollision"
+			Castle.new(rng).build(self)
+		elif map_id==0:
+			dungeon = Dungeon.new()
+			dungeon.generate(self)
+			dungeon.build(self)
+			var rocks := CaveMesh.new(rng)
+			_gallery_rocks(rocks)
+			rocks.finish(self,surface)
+		else:
+			_carve()
 	_seals()
 	_patrol_sites()
+	if dungeon:
+		for i in SEALS:
+			for j in 2:
+				patrol_sites[i*3+j+1] = dungeon.residents[i*2+j]
 
 func _layout() -> void:
 	# Keep the approach to each gate straight. Random mirroring and offsets
 	# vary individual passages without moving a spawn behind a locked gate.
-	for i in (0 if map_id==OUTDOOR else SEALS):
+	for i in (0 if map_id in [OUTDOOR,CASTLE] else SEALS):
 		var depth := (i*5+3)*stride+rng.randi_range(-2,2)
 		galleries.append(Vector2i(depth,1 if rng.randf()<0.5 else -1))
 	var mirror := -1.0 if rng.randf() < 0.5 else 1.0
 	for i in SEALS*5+1:
 		var offset: float = LAYOUTS[map_id][i%7]*mirror+rng.randf_range(-2.2,2.2)
-		if i == 0:
+		if i == 0 or map_id==CASTLE:
 			offset = 0.0
 		elif i%5 == 1 and i > 1:
 			offset = bends.back()
+		elif map_id==0:
+			offset = clampf(bends.back()+rng.randf_range(-5,5),-7,7) if i>1 else 0.0
 		bends.append(offset)
 		path.append(Vector3(offset,0,-i*stride))
 	exit_position = path.back() + Vector3.FORWARD*12
@@ -173,13 +192,17 @@ func _patrol_sites() -> void:
 			patrol_sites.append(site)
 
 func walkable(p: Vector3) -> bool:
-	var index := -p.z-START_DEPTH
-	var row := floori(index)
-	if row<1 or row>=map_banks.size()-2:
-		return false
-	var banks := map_banks[row].lerp(map_banks[row+1],index-row)
-	if p.x<banks.x+0.9 or p.x>banks.y-0.9:
-		return false
+	if dungeon:
+		if not dungeon.walkable(p):
+			return false
+	else:
+		var index := -p.z-START_DEPTH
+		var row := floori(index)
+		if row<1 or row>=map_banks.size()-2:
+			return false
+		var banks := map_banks[row].lerp(map_banks[row+1],index-row)
+		if p.x<banks.x+0.9 or p.x>banks.y-0.9:
+			return false
 	var point := Vector2(p.x,p.z)
 	for pillar in map_pillars:
 		if pillar.grow(0.65).has_point(point):
@@ -261,6 +284,8 @@ func _width(d: float, side: int) -> float:
 	var shelf := maxf(0.0,sin(d*0.16+phase+side*1.6))
 	var bulge: float = pow(shelf,4.0)*[3.1,1.8,5.3,2.5,4.2, 3.1, 3.1][map_id] # Extended to 7 elements
 	var width := float(WIDTH[map_id])+room*2.7+bulge+width_noise.get_noise_2d(d,side*27)*2.1
+	if map_id==0:
+		width = 3.2+room*4.5+width_noise.get_noise_2d(d,side*27)*0.8
 	var throat := absf(wrapf(d-7.5+zone_len*0.5,0.0,zone_len)-zone_len*0.5)
 	if d > 11.0:
 		width = lerpf(3.65,width,smoothstep(0.0,3.8,throat))
@@ -286,18 +311,7 @@ func _carve() -> void:
 	var end := stride*SEALS*5+18
 	_solid(walls,Vector3(0,-0.5,-end*0.5),Vector3(96,1,end+24))
 	var chunk := CaveMesh.new(rng)
-	for gallery in galleries:
-		var p := _at(gallery.x,5.9*gallery.y)
-		var footprint := Vector2(3.1,3.8)
-		map_pillars.append(Rect2(Vector2(p.x,p.z)-footprint/2.0,footprint))
-		_solid(walls,p+Vector3.UP*2,Vector3(footprint.x,5,footprint.y))
-		for j in 8:
-			var foot := p+Vector3(rng.randf_range(-1,1),-0.42,rng.randf_range(-1.5,1.5))
-			chunk.formation(foot,Vector3(1.43,rng.randf_range(3.5,6.4),1.58),stone,1)
-		for j in 16:
-			var offset := Vector3.RIGHT.rotated(Vector3.UP,j*TAU/16)*2.1
-			chunk.formation(p+offset,Vector3(0.52,0.64,0.47),stone)
-		_lamp(p+Vector3(gallery.y*3.6,2.4,0),Color(LIGHT[map_id]),5,8)
+	_gallery_rocks(chunk)
 	var prev: Array[Vector3] = []
 	var prev_colors: Array[Color] = []
 	var prev_wet: Array[float] = []
@@ -522,3 +536,17 @@ func _build_portal() -> void:
 	vortex.material_override = glow
 	portal.add_child(vortex)
 	vortex.position.z = 0.01
+
+func _gallery_rocks(chunk: CaveMesh) -> void:
+	for gallery in galleries:
+		var p := _at(gallery.x,5.9*gallery.y)
+		var footprint := Vector2(3.1,3.8)
+		map_pillars.append(Rect2(Vector2(p.x,p.z)-footprint/2.0,footprint))
+		_solid(walls,p+Vector3.UP*2,Vector3(footprint.x,5,footprint.y))
+		for j in 8:
+			var foot := p+Vector3(rng.randf_range(-1,1),-0.42,rng.randf_range(-1.5,1.5))
+			chunk.formation(foot,Vector3(1.43,rng.randf_range(3.5,6.4),1.58),stone,1)
+		for j in 16:
+			var offset := Vector3.RIGHT.rotated(Vector3.UP,j*TAU/16)*2.1
+			chunk.formation(p+offset,Vector3(0.52,0.64,0.47),stone)
+		_lamp(p+Vector3(gallery.y*3.6,2.4,0),Color(LIGHT[map_id]),5,8)

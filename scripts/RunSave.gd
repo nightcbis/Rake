@@ -74,10 +74,12 @@ static func _validated_run(data: Dictionary) -> Dictionary:
 		return {}
 	if not data.get("gold",0) is int or data.get("gold",0)<0 or not data.get("gold_drops",[]) is Array:
 		return {}
+	if not data.get("chest_open",false) is bool:
+		return {}
 	for drop in data.get("gold_drops",[]):
 		if not drop is Array or drop.size()!=2 or not drop[0] is Vector3 or not drop[0].is_finite():
 			return {}
-		if not drop[1] is int or drop[1]<1 or drop[1]>3:
+		if not drop[1] is int or drop[1]<1 or drop[1]>(8 if data.map_id==0 else 3):
 			return {}
 	match data.hero:
 		"Mage":
@@ -221,6 +223,8 @@ static func capture_hero(ui) -> Dictionary:
 		"Mage":
 			data.ranks = active.levels
 			data.chain = active.chain
+			if active.chain.length()==1:
+				data.previous_spell = active.prepared_spell
 			data.fire = active.fire_time()
 			data.blocks = active.blocks
 			data.earth = maxf(0,active.ward.lifetime-active.ward.age) if is_instance_valid(active.ward) else 0.0
@@ -257,6 +261,8 @@ static func capture(ui) -> Dictionary:
 		"travel_start":player.travel_start,"travel_end":player.travel_end,"facing":player.hero_model.rotation.y
 	})
 	var battle = arena.population
+	if battle.court.dungeon:
+		data.chest_open = not battle.court.dungeon.chest.visible
 	data.gold_drops = []
 	for drop in battle.gold_drops:
 		data.gold_drops.append([drop.position,drop.amount])
@@ -373,6 +379,8 @@ static func _restore_class(active, data: Dictionary, arriving: bool) -> void:
 			active.levels.assign(data.ranks)
 			active.chain = data.chain
 			active.prepared_spell = Catalog.for_chain(data.chain)
+			if data.chain.length()==1 and Catalog.SPELLS.has(data.get("previous_spell","")):
+				active.prepared_spell = data.previous_spell
 			active.bolt_cooldown = data.bolt
 			if data.fire>0:
 				active.fire_ward = _ward(active,"Fire Shield",data.fire)
@@ -408,12 +416,16 @@ static func _restore_encounter(battle, data: Dictionary) -> void:
 	var arena = battle.arena
 	var active = battle.master
 	var focused: int = 0 if data.intro else data.cleared+1
+	if battle.court.dungeon and data.get("chest_open",false):
+		battle.court.dungeon.chest.hide()
 	for state in data.get("enemies",[]):
 		var seal: int = state.get("seal",focused if state.kind=="Guardian" else -1)
 		var is_boss: bool = data.guarding and seal==focused
 		var unit = battle.spawn(state.at, seal, arena.foe if is_boss else null, state.kind)
 		if is_boss:
 			battle.boss = unit
+		unit.home = state.get("home",state.at)
+		battle.configure_resident(unit)
 		_apply_fighter(unit,state)
 		if unit.plague>0:
 			active.effect("Blight",state.at,state.at,unit.plague,unit.body)

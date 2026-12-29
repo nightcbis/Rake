@@ -115,6 +115,7 @@ func total_seals() -> int:
 	return maps_cleared*$Court.SEALS+cleared
 
 var heading: Label
+var castle_room := -1
 var cleared := 0
 var won := false
 var guarding := true
@@ -150,6 +151,9 @@ func _refresh() -> void:
 		status.text = "Right-click the portal to choose a map   •   Walk in for a random map"
 		return
 	heading.text = "%02d   /   %s" % [zone+1,$Court.NAMES[zone].to_upper()]
+	if zone==$Court.CASTLE:
+		castle_room = $Court.Castle.room_at(-player.position.z)
+		heading.text = "ANCIENT CASTLE   /   %02d   %s" % [castle_room+1,$Court.Castle.ROOMS[castle_room].to_upper()]
 	var objective := "Follow the trail to the next seal" if zone==$Court.OUTDOOR else "Follow the lanterns to the next seal"
 	if guarding:
 		objective = "Guardian   %d / %d" % [enemy_life, guardian_max_life]
@@ -202,6 +206,8 @@ func show_floating_text(body: Node3D, text: String, color: Color) -> void:
 func _physics_process(delta: float) -> void:
 	if life <= 0 or won:
 		return
+	if $Court.map_id==$Court.CASTLE and castle_room!=$Court.Castle.room_at(-player.position.z):
+		_refresh()
 	$Camera3D.position = Vector3(player.position.x, 9, player.position.z+10)
 	if player.cooldown < 0.35:
 		pulse.hide()

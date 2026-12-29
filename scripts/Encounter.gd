@@ -83,10 +83,23 @@ func start(controller, health := 10, damage_scale := 10) -> void:
 	if court.map_id == court.VILLAGE or not arena.resume.is_empty():
 		return # RunSave restores survivors in the original combat order.
 	for i in court.patrol_sites.size():
-		spawn(court.patrol_sites[i], -1, null, PATROL[i])
+		var resident := spawn(court.patrol_sites[i], -1, null, PATROL[i])
+		configure_resident(resident)
 	boss = spawn(arena.foe.position,0,arena.foe)
 	for seal in range(1,court.SEALS+1):
 		spawn(court.path[seal*5],seal)
+
+func configure_resident(unit: Enemy) -> void:
+	if not court.dungeon or unit.seal>=0 or unit.home not in court.dungeon.residents:
+		return
+	unit.patrol_radius = 3.0
+	if unit.home==court.dungeon.elite_home:
+		unit.maximum *= 2
+		unit.hp = unit.maximum
+		unit.bar.max_value = unit.maximum
+		unit.bar.value = unit.hp
+		unit.body.scale *= 1.22
+		unit.bar.modulate = Color("ffc059")
 
 func _bar(unit: Fighter, friendly: bool) -> void:
 	var bar := arena.enemy_bar.duplicate() as ProgressBar
@@ -235,7 +248,8 @@ func hurt(unit: Fighter, amount: int) -> void:
 	_award_xp(GUARDIAN_XP if unit.seal>=0 else ENEMY_XP)
 	# Leave the coin beside the falling model, on the same side of any wall.
 	var landing := p+Vector3(0.72,0,0.18)
-	drop_gold(landing if clear_path(p,landing) else p,randi_range(1,3))
+	var elite: bool = court.dungeon!=null and unit.home==court.dungeon.elite_home
+	drop_gold(landing if clear_path(p,landing) else p,randi_range(5,8) if elite else randi_range(1,3))
 	if unit.seal>=0:
 		guardians_defeated += 1
 		if unit==boss:
@@ -372,6 +386,9 @@ func restore_attack(state: Dictionary) -> void:
 			launch(EnemyMage.Sigil.new(state.source, state.at, state.elapsed))
 
 func advance(dt: float) -> void:
+	if court.dungeon and court.dungeon.chest.visible and hero.position.distance_to(court.dungeon.treasure)<1.9:
+		court.dungeon.chest.hide()
+		drop_gold(court.dungeon.treasure,8)
 	for drop in gold_drops.duplicate():
 		if drop.advance(self,dt):
 			gold_drops.erase(drop)

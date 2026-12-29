@@ -101,7 +101,7 @@ func run() -> void:
 		await key(letter.unicode_at(0))
 		check(not mage.prepared_spell.is_empty(), "A repeated key did not finish a pair")
 		await key(KEY_Q)
-		check(mage.chain=="Q" and mage.prepared_spell.is_empty(), "Previous spell stayed armed after starting a new pair")
+		check(mage.chain=="Q" and mage.prepared_spell==Catalog.for_chain(letter+letter), "First rune displaced the active spell")
 	var used := {}
 	for spell in BASE_DAMAGE:
 		reset_target()

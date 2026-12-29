@@ -72,14 +72,15 @@ func run() -> void:
 				await click(hud.buttons.Q)
 				check(hud.titles.M1.text=="Fireball" and hud.costs.M1.text=="20 MP" and hud.prepared_icon.visible,"Missing prepared spell")
 				await click(hud.buttons.M1)
-				check(a.chain.is_empty() and a.ui.mana==80 and a.casts.back().spell=="Fireball" and hud.buttons.M1.disabled and hud.titles.M1.text=="No spell","Fireball slot or reset")
+				check(a.chain=="QQ" and a.ui.mana==80 and a.casts.back().spell=="Fireball" and not hud.buttons.M1.disabled and hud.titles.M1.text=="Fireball","Fireball lost after casting")
 				await click(hud.buttons.M1)
-				check(a.casts.size()==1 and a.ui.mana==80,"Repeat click fired without a new pair")
+				check(a.casts.size()==2 and a.ui.mana==60,"Repeat click did not cast Fireball")
 				await click(hud.buttons.E)
+				check(a.prepared_spell=="Fireball" and a.chain=="E","Partial recipe replaced Fireball")
 				await click(hud.buttons.Q)
 				check(hud.buttons.M1.disabled and hud.costs.M1.text=="Lv 2","Locked Fire Shield")
 				await click(hud.buttons.M2)
-				check(a.chain.is_empty() and a.ui.mana==80,"Left-click clear")
+				check(a.chain.is_empty() and a.ui.mana==60,"Left-click clear")
 			"Necromancer":
 				check(a.shots.size()==1 and hud.costs.M1.text=="Free","Bone Spear slot")
 			_:
@@ -95,7 +96,7 @@ func run() -> void:
 			await process_frame
 			await process_frame
 			await click(hud.buttons.M1)
-			check(w.life==53 and a.ui.mana==65 and a.chain.is_empty(),"Healing Waters mouse slot")
+			check(w.life==53 and a.ui.mana==45 and a.prepared_spell=="Healing Waters","Healing Waters mouse slot")
 		else:
 			check(not hud.buttons.M2.disabled,who+" secondary still locked")
 			await click(hud.buttons.M2,MOUSE_BUTTON_RIGHT)

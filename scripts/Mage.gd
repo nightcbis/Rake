@@ -92,7 +92,8 @@ func prepare(key: String) -> void:
 		return
 	message_time = 0
 	chain = key if chain.length() == 2 else chain+key
-	prepared_spell = Catalog.for_chain(chain)
+	if chain.length()==2:
+		prepared_spell = Catalog.for_chain(chain)
 
 func _unhandled_input(event: InputEvent) -> void:
 	if arena.won or arena.life <= 0 or get_tree().paused:
@@ -123,11 +124,8 @@ func dock_cast() -> void:
 	cast_primary(aim)
 
 func cast_primary(aim: Vector3) -> void:
-	if chain.length()!=2 or prepared_spell.is_empty():
-		return
-	if cast_spell(prepared_spell,aim):
-		chain = ""
-		prepared_spell = ""
+	if not prepared_spell.is_empty():
+		cast_spell(prepared_spell,aim)
 
 func _aim(cursor: Vector2) -> Vector3:
 	var camera := get_viewport().get_camera_3d()

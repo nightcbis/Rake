@@ -53,22 +53,30 @@ func _ready() -> void:
 
 func _bake_floor() -> void:
 	var banks: PackedVector2Array = court.map_banks
-	var left := INF
-	var right := -INF
-	for limits in banks:
-		left = minf(left,limits.x)
-		right = maxf(right,limits.y)
-	# Leave a solid border so every sight line stops before leaving the mask.
-	origin = Vector2(floorf(left)-1,-court.START_DEPTH-banks.size())
-	dimensions = Vector2i(int(ceilf(right)+1-origin.x),banks.size()+1)*SCALE
+	if court.dungeon:
+		var bounds: Rect2i = court.dungeon.bounds.grow(1)
+		origin = Vector2(bounds.position)
+		dimensions = bounds.size*SCALE
+	else:
+		var left := INF
+		var right := -INF
+		for limits in banks:
+			left = minf(left,limits.x)
+			right = maxf(right,limits.y)
+		# Leave a solid border so every sight line stops before leaving the mask.
+		origin = Vector2(floorf(left)-1,-court.START_DEPTH-banks.size())
+		dimensions = Vector2i(int(ceilf(right)+1-origin.x),banks.size()+1)*SCALE
 	var floor_map := Image.create_empty(dimensions.x,dimensions.y,false,Image.FORMAT_R8)
-	for y in range(SCALE,dimensions.y-SCALE):
+	for y in range(SCALE,banks.size()*SCALE):
 		var depth := banks.size()-((y+0.5)/SCALE)
 		var row := floori(depth)
 		var edge := banks[row].lerp(banks[row+1],depth-row)
 		var x := roundi((edge.x-origin.x)*SCALE)
 		var end := roundi((edge.y-origin.x)*SCALE)
 		floor_map.fill_rect(Rect2i(x,y,end-x,1),Color.WHITE)
+	if court.dungeon:
+		for cell: Vector2i in court.dungeon.floor_cells:
+			floor_map.fill_rect(Rect2i((cell-Vector2i(origin))*SCALE,Vector2i.ONE*SCALE),Color.WHITE)
 	for pillar: Rect2 in court.map_pillars:
 		var corner := Vector2i(((pillar.position-origin)*SCALE).round())
 		floor_map.fill_rect(Rect2i(corner,Vector2i((pillar.size*SCALE).round())),Color.BLACK)
