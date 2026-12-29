@@ -132,15 +132,9 @@ func _build_grid() -> void:
 	gold_label = Style.label(frame,"",Rect2(RIGHT+212,24,219,42),21,Style.GOLD,true)
 	gold_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	Style.button(frame,"×",Rect2(RIGHT+460,25,40,40),panels._close_pause)
-	var grid := Control.new()
-	Style.place(frame,grid,Rect2(RIGHT,84,WIDTH,296))
-	for i in Inventory.CAPACITY:
-		var slot := Slot.new()
-		slot.index = i
-		slot.name = "Slot%d" % (i+1)
+	slots = build_backpack(frame,Vector2(RIGHT,84))
+	for slot in slots:
 		_wire_slot(slot)
-		Style.place(grid,slot,Rect2((i%COLUMNS)*102,floori(float(i)/COLUMNS)*76,92,68))
-		slots.append(slot)
 	var details := Panel.new()
 	details.add_theme_stylebox_override("panel",Style.box(Color("111e29"),Color("374451"),7))
 	Style.place(frame,details,Rect2(RIGHT,396,WIDTH,179))
@@ -312,3 +306,15 @@ func _move(source: Slot, destination: Slot) -> void:
 	else:
 		bag.swap(source.index,destination.index)
 		refresh()
+
+static func build_backpack(parent: Control, origin: Vector2) -> Array[Slot]:
+	var cells: Array[Slot] = []
+	var grid := Control.new()
+	Style.place(parent,grid,Rect2(origin,Vector2(WIDTH,296)))
+	for i in Inventory.CAPACITY:
+		var slot := Slot.new()
+		slot.index = i
+		slot.name = "Slot%d" % (i+1)
+		Style.place(grid,slot,Rect2((i%COLUMNS)*102,floori(float(i)/COLUMNS)*76,92,68))
+		cells.append(slot)
+	return cells

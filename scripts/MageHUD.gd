@@ -193,7 +193,7 @@ func _select(panel: Panel, spell: String) -> void:
 		detail.hide()
 		detail.queue_free()
 	selected = spell
-	var info := master.spell_stats(spell)
+	var info: Dictionary = master.spell_stats(spell)
 	var hue: Color = Catalog.COLORS[info.element]
 	for id in rows:
 		var edge: Color = Catalog.COLORS[Catalog.SPELLS[id].element]

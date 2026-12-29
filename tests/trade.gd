@@ -152,7 +152,18 @@ func trade() -> void:
 		check(not paused and not shop.dialog and w.mage.chain=="QQ","Distant interaction opened the menu or cast a spell")
 	await visit("Market",3.3)
 	check(paused and shop.dialog!=null and w.mage.chain=="QQ","Nearby market click")
-	check(shop.dialog.find_children("*","Button",true,false).size()==1,"Shop should have no items")
+	var market = shop.dialog
+	check(market.stock_slots.size()==50 and market.bag_slots.size()==20,"Market grid sizes")
+	for slot in market.bag_slots:
+		check(slot.item==w.player.bag.slots[slot.index],"Backpack order")
+	await button(market.stock_slots[49])
+	check(market.buy.disabled,"Unaffordable item")
+	await button(market.stock_slots[0])
+	var free_slot: int = w.player.bag.slots.find("")
+	await button(market.buy)
+	check(w.player.gold==7 and market.bag_slots[free_slot].item==market.selected.item and w.player.bag.slots[free_slot]==market.selected.item,"Market purchase")
+	w.player.bag.slots[free_slot] = ""
+	w.player.gold = 9
 	await key(KEY_I)
 	check(not panels.inventory_panel.visible,"Inventory opened behind the shop")
 	await key(KEY_ESCAPE)
