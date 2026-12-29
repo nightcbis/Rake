@@ -54,7 +54,7 @@ func setup_run(w, who: String) -> void:
 	ui.mana_regen = 0.0
 	ui.mana = mini(37,ui.max_mana)
 	# Remain within the opening guardian's area.
-	w.player.position = c.path[1]
+	w.player.position = Vector3.ZERO if c.dungeon else c.path[1]
 	w.player.travel_cooldown = 1.8
 	w.life = 62.5
 	w.timer = 22.0
@@ -63,29 +63,34 @@ func setup_run(w, who: String) -> void:
 	battle.hurt(battle.enemies[0],999)
 	if who!="Necromancer":
 		battle.hurt(battle.boss,999)
-		battle._guard()
-		battle.hurt(battle.boss,999)
-		w.life = 62.5
-		w.player.position = c.path[6]
-		if who=="Mage" or who=="Warrior":
+		if c.dungeon:
+			battle.hurt(battle.enemies.filter(func(e): return e.seal==3).front(),999)
+			w.player.position = c.dungeon.guardians[3]
+		else:
 			battle._guard()
+			battle.hurt(battle.boss,999)
+			w.player.position = c.path[6]
+			if who=="Mage" or who=="Warrior":
+				battle._guard()
+		w.life = 62.5
 	battle._award_xp(900) # Reach level 6 so Plague Storm can be saved in flight.
 	for unit in battle.enemies:
 		unit.delay = 45
 	battle.hurt(battle.boss if battle.boss else battle.enemies[0],1)
+	battle.level = 10
+	check(w.player.passives.take(w.player.passives.start,battle.level),"Starting passive")
+	w.player.passives.sync_training(a)
 	match who:
 		"Mage":
-			a.learn(0)
 			ui.mana = 70
 			check(a.cast_spell("Fire Shield",w.player.position),"Could not prepare shield")
 			a.prepare("Q")
 			a.prepare("Q")
-			a.cast_primary(c._at(6*c.stride+3))
+			a.cast_primary(w.player.position+Vector3.FORWARD*2)
 			check(a.casts.size()==1,"No Fireball in flight before save")
 			a.prepare("Q")
 			a.prepare("Q")
 		"Necromancer":
-			a.learn(0)
 			a.raise_skeleton(w.player.position)
 			battle.allies[0].hp = 3
 			battle.infect(battle.enemies[0],4.5)
@@ -93,17 +98,14 @@ func setup_run(w, who: String) -> void:
 			a.cast("M1",w.player.position+Vector3.FORWARD*5)
 			check(a.cast("R",w.player.position+Vector3.FORWARD*5),"No plague storm before save")
 		"Druid":
-			a.learn(0,0)
 			a.attack("M1",w.player.position+Vector3.FORWARD*5)
 			a.attack("Q",w.player.position)
 			a.attack("R",w.player.position)
 		"Rogue":
-			a.learn(0,0)
 			a.cooldowns.Q = 1.8
 			a._poison(battle.enemies[0],4)
 			a.attack("M2",w.player.position+Vector3.FORWARD*4)
 		"Warrior":
-			a.learn(0,0)
 			a.rage = 67
 			a.cooldowns.R = 4.5
 			a.attack("E",w.player.position)
@@ -209,7 +211,7 @@ func run() -> void:
 		check(c.map_id==data.map_id and c.map_seed==data.map_seed and c.path==path and c.galleries==galleries,who+" map layout changed")
 		check(c.map_pillars==obstacles and c.crop_plots==plots,who+" scenery moved on reload")
 		check(w.player.position.distance_to(data.position)<0.05 and w.life==62.5 and w.guarding==data.guarding and w.cleared==data.cleared and w.enemy_life==data.enemy_life,who+" fight state")
-		check(w.cleared==0 or not is_instance_valid(c.gates[0]),who+" cleared seal blocked")
+		check(c.gates.is_empty() or w.cleared==0 or not is_instance_valid(c.gates[0]),who+" cleared seal blocked")
 		check(ui.panels.equipped and w.player.speed==7 and ui.panels.flasks[0].charges==2 and ui.panels.flasks[1].charges==1,who+" inventory")
 		check(absf(ui.mana-data.mana)<1 and w.player.travel_cooldown>1,who+" resource or cooldown")
 		check(w.population.level==data.level and w.population.xp==data.xp and w.population.guardians_defeated==data.guardians,who+" progression")

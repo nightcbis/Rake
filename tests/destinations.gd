@@ -84,12 +84,12 @@ func run() -> void:
 		w = current_scene
 		check(not paused and w.get_node("Court").map_id==id,"Did not enter "+Court.NAMES[id])
 		check(w.get_node("GameUI").chosen_class==who and w.life==72 and w.maps_cleared==2,"Travel changed hero or awarded a clear")
-		check(w.population.level==3 and w.population.xp==9 and w.population.enemies.size()==21,"Lost progress or missing encounter")
+		check(w.population.level==3 and w.population.xp==9 and w.population.enemies.size()==(20 if id<Court.OUTDOOR else 21),"Lost progress or missing encounter")
 		if who == "Mage":
 			check(w.mage.prepared_spell=="Fireball","Travel lost the prepared spell")
 		if id == 0:
 			var court = w.get_node("Court")
-			w.cleared = Court.SEALS
+			court.dungeon.boss_defeated = true
 			w.guarding = false
 			w._refresh()
 			w.player.position = court.exit_position+Vector3.BACK*3

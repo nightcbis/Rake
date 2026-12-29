@@ -70,12 +70,12 @@ func test_flasks() -> void:
 	world.life = 1
 	ui.mana = 0
 	await key(KEY_1)
-	check(world.life==26 and ui.mana==0 and slots[0].charges==4,"Wrong health flask")
-	check(hud.stats[0].text.contains("26 / 100") and hud.bars[0].value==26,"Flask healing missing from HUD")
+	check(world.life==76 and ui.mana==0 and slots[0].charges==4,"Wrong health flask")
+	check(hud.stats[0].text.contains("76 / 100") and hud.bars[0].value==76,"Flask healing missing from HUD")
 	await key(KEY_2)
-	check(ui.mana==ui.max_mana*0.25 and slots[1].charges==2,"Wrong mana flask")
+	check(ui.mana==ui.max_mana*0.75 and slots[1].charges==2,"Wrong mana flask")
 	await click(hud.flask_buttons[0])
-	check(world.life==51 and slots[0].charges==3 and hud.flask_counts[0].text=="3","HUD charge mismatch")
+	check(world.life==100 and slots[0].charges==3 and hud.flask_counts[0].text=="3","HUD charge mismatch")
 	if world.mage:
 		check(caster.prepared_spell=="Fireball" and caster.casts.is_empty(),"Using a flask disturbed the prepared spell")
 	else:
@@ -88,10 +88,10 @@ func test_flasks() -> void:
 	check(slots[0].charges==3 and slots[1].charges==2 and hero.travel_cooldown==0,"Hotkeys bypassed menu")
 	for b in bag.inventory_panel.find_children("*","Button",true,false):
 		if b.text.contains("Mana Potion"):
-			check(b.text.contains("25%"),"Bag strength missing")
+			check(b.text.contains("75%"),"Bag strength missing")
 			await click(b)
 			break
-	check(ui.mana==ui.max_mana*0.5 and slots[1].charges==1 and hud.flask_counts[1].text=="1","Bag and dock charges differ")
+	check(ui.mana==ui.max_mana and slots[1].charges==1 and hud.flask_counts[1].text=="1","Bag and dock charges differ")
 	await key(KEY_ESCAPE)
 	world.life = world.MAX_LIFE-0.25
 	ui.mana = ui.max_mana-1
@@ -135,7 +135,11 @@ func test_space() -> void:
 	check(hero.position.distance_to(end_pos)<0.02 and hero.visible,"Cooldown bypassed")
 	await frames(90)
 	check(hero.travel_cooldown==0 and caster.hud.travel_status.text=="Ready","Travel failed to recharge")
-	var wall: Vector3 = world.get_node("Court")._at(-10)
+	var floor_cells = world.get_node("Court").dungeon.floor_cells
+	var wall := Vector3.ZERO
+	while floor_cells.has(Vector2i(0,int(wall.z))) and floor_cells.has(Vector2i(-1,int(wall.z))):
+		wall.z += 1
+	wall.z += 0.5
 	hero.position = wall+Vector3.FORWARD*2
 	await frames(3)
 	Input.action_press("back")
@@ -145,16 +149,9 @@ func test_space() -> void:
 	var wall_gap: float = wall.z-hero.position.z
 	check(wall_gap>0.88 and wall_gap<1.2 and hero.visible,"Failed capsule sweep at a cave wall")
 	hero.travel_cooldown = 0.0
-	# Place the player on the approach to a real locked gate and try to cross.
-	var gate = world.get_node("Court").gates[0]
-	hero.position = gate.position+Vector3.BACK*2
+	check(world.get_node("Court").gates.is_empty(),"Unexpected gate")
+	hero.position = Vector3.ZERO
 	await frames(3)
-	Input.action_press("forward")
-	await key(KEY_SPACE)
-	Input.action_release("forward")
-	await frames(25)
-	var gap: float = hero.position.z-gate.position.z
-	check(gap>0.72 and gap<1.1 and hero.visible,"Passed through or stopped too far from a locked gate")
 	if world.necromancer:
 		caster.souls = 100
 		await key(KEY_T)
@@ -181,5 +178,5 @@ func run() -> void:
 		if not failed:
 			print("Checked ",who)
 	if not failed:
-		print("PASS: both flask slots, exact healing and mana, bag, dock, Space movement, fog, pause, gates and Lich Form")
+		print("PASS: both flask slots, exact healing and mana, bag, dock, Space movement, fog, pause, cave walls and Lich Form")
 	quit(1 if failed else 0)

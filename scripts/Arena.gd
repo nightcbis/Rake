@@ -7,7 +7,7 @@ extends Node3D
 const MAX_LIFE := 100.0
 var max_life: float:
 	get:
-		return MAX_LIFE + player.bag.bonus("health")
+		return (MAX_LIFE + player.bag.bonus("health")+5*player.passives.count("life"))*player.passives.rate("glass",-0.25)
 var life := MAX_LIFE
 var enemy_life := 4
 var guardian_max_life := 4
@@ -124,10 +124,15 @@ var won := false
 var guarding := true
 var intro := true
 
+func armor_rating() -> float:
+	return minf(90,(player.bag.armor()+2*player.passives.count("armor"))*player.passives.rate("iron",0.5))
+
 func damage_player(amount: float) -> void:
 	if life<=0 or won or amount<=0:
 		return
-	amount *= 1.0-player.bag.armor()/100.0
+	if player.passives.count("dodge") and randf()<player.passives.count("dodge")*0.02:
+		return
+	amount *= 1.0-armor_rating()/100.0
 	life = maxf(0,life-amount)
 	_show_damage(player,amount,Color.RED)
 	_refresh()
@@ -136,11 +141,13 @@ func restore_life(amount: float) -> float:
 	if life <= 0 or won or amount <= 0:
 		return 0.0
 	var before := life
-	life = minf(max_life,life+amount)
+	life = minf(max_life,life+amount*player.passives.rate("heal",0.08))
 	_refresh()
 	return life-before
 
 func portal_open() -> bool:
+	if $Court.dungeon:
+		return $Court.dungeon.boss_defeated
 	return $Court.map_id == $Court.VILLAGE or cleared == $Court.SEALS
 
 func _refresh() -> void:
@@ -165,6 +172,15 @@ func _refresh() -> void:
 	elif cleared == $Court.SEALS:
 		objective = "Return to Hearthvale through the portal"
 	status.text = "Health   %s / %d      •      Seals   %d / 5      •      %s" % [String.num(life,2).trim_suffix(".0"),int(max_life),cleared,objective]
+	if $Court.dungeon:
+		var plan = $Court.dungeon
+		if plan.boss_defeated:
+			objective = "Return through the portal"
+		elif cleared>=plan.REQUIRED:
+			objective = "Defeat the final boss in the orange circle"
+		else:
+			objective = "Defeat any %d guardians to summon the boss" % plan.REQUIRED
+		status.text = "Health   %s / %d      •      Guardians   %d / 5      •      %s" % [String.num(life,2).trim_suffix(".0"),int(max_life),cleared,objective]
 	if life <= 0:
 		result.text = "Defeated    ·    Esc for menu"
 		player.show()
@@ -188,7 +204,7 @@ func hit_guardian(damage: int, hp_loss := -1) -> void:
 	timer = 0.36
 	if enemy_life == 0:
 		guarding = false
-		if not intro:
+		if not intro and not $Court.dungeon:
 			$Court.gates[cleared].queue_free()
 			cleared += 1
 			if not mage:
@@ -225,7 +241,7 @@ func _physics_process(delta: float) -> void:
 		population.advance(delta)
 	if portal_open():
 		# Enter the opening itself, not just the area in front of the gate.
-		var offset: Vector3 = player.position-$Court.exit_position
+		var offset: Vector3 = $Court.portal.global_basis.inverse()*(player.position-$Court.exit_position)
 		if absf(offset.x)<1.9 and absf(offset.z)<0.65:
 			enter_portal()
 
@@ -262,7 +278,7 @@ func _process(delta: float) -> void:
 	var camera := get_viewport().get_camera_3d()
 	if not camera:
 		return
-	enemy_bar.visible = guarding and not camera.is_position_behind(foe.global_position)
+	enemy_bar.visible = guarding and (not $Court.dungeon or player.position.distance_to(foe.position)<15) and not camera.is_position_behind(foe.global_position)
 	if enemy_bar.visible:
 		enemy_bar.position = camera.unproject_position(foe.global_position+Vector3.UP*2.36)-enemy_bar.size*0.5
 	for entry in floating_labels.duplicate():

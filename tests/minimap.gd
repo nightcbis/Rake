@@ -119,30 +119,22 @@ func run() -> void:
 				check(map.terrain[map._cell(door+Vector3.BACK*5)]==0,"Castle wall marked as floor")
 				check(not hero.test_move(Transform3D(Basis.IDENTITY,entry+Vector3.UP*0.05),Vector3.RIGHT*side*24),"Castle doorway obstructed")
 		else:
-			# Stand just inside the gallery and look across the freestanding rock.
-			var g: Vector2i = court.galleries[0]
-			var pillar: Vector3 = court._at(g.x,g.y*5.9)
-			var outer: Vector3 = court._at(g.x,g.y*9.5)
-			hero.position = court._at(g.x)
-			map._track()
-			check(map.terrain[map._cell(pillar)]==0,"Rock marked as floor")
-			check(map.terrain[map._cell(outer)]==255 and map.explored[map._cell(outer)]==0,"Saw through rock")
+			var outer: Vector3 = court.dungeon.treasures[0]
+			check(court.gates.is_empty() and map.explored[map._cell(outer)]==0,"Early discovery")
 			hero.position = outer
 			map._track()
 			check(map.explored[map._cell(outer)]==255 and map.explored[start_cell]==255,"Forgot previous areas")
-			hero.position = start
+		if not court.dungeon:
+			# A closed seal stops discovery. Opening it should update sight even at rest.
+			var gate: Vector3 = court.gates[0].position
+			hero.position = gate+Vector3.BACK*2
+			var beyond: int = map._cell(gate+Vector3.FORWARD)
 			map._track()
-			check(map.explored[map._cell(outer)]==255,"Forgot branch on return")
-		# A closed seal stops discovery. Opening it should update sight even at rest.
-		var gate: Vector3 = court.gates[0].position
-		hero.position = gate+Vector3.BACK*2
-		var beyond: int = map._cell(gate+Vector3.FORWARD)
-		map._track()
-		check(map.explored[beyond]==0,"Discovered through closed gate")
-		w.cleared = 1
-		court.gates[0].queue_free()
-		map._track()
-		check(map.explored[beyond]==255,"Newly opened gate stayed hidden")
+			check(map.explored[beyond]==0,"Discovered through closed gate")
+			w.cleared = 1
+			court.gates[0].queue_free()
+			map._track()
+			check(map.explored[beyond]==255,"Newly opened gate stayed hidden")
 		map.restore(PackedByteArray())
 		check(map.explored[start_cell]==0 and map.explored[map._cell(hero.position)]==255,"Legacy save fallback")
 		print("Checked ",court.NAMES[id]," • ",ui.chosen_class)

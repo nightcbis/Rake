@@ -30,35 +30,40 @@ func run() -> void:
 		var a = w.active_controller()
 		w.population._award_xp(249)
 		check(w.population.level==3 and w.population.xp==9 and w.population.xp_per_level==180,who+" multi-level award")
+		w.population.level = 10
+		check(w.player.passives.take(w.player.passives.start,10),"Starting passive")
+		w.player.passives.sync_training(a)
 		match who:
 			"Mage":
-				a.learn(0)
 				check(a.cast_spell("Fire Shield",w.player.position),"Could not cast shield")
 				a.prepare("Q")
 				a.prepare("Q")
 			"Necromancer":
-				a.learn(0)
 				a.raise_skeleton(w.player.position)
 				a.battle.allies[0].hp = 3
 				a.souls = 33
-			"Warrior","Rogue": a.learn(0,0)
 			"Druid":
-				a.learn(0,0)
 				check(a.attack("Q",w.player.position),"Could not transform before portal")
 		for lap in 2:
 			var court = w.get_node("Court")
 			var old_id: int = court.map_id
 			check(not court.portal.visible and not ui.minimap.portal_known,"Early portal")
 			# Stage the last guardian. Full movement and all six fights run in dungeon.gd.
-			w.intro = false
-			w.cleared = Court.SEALS-1
-			for i in w.cleared:
-				court.gates[i].queue_free()
-			w.player.position = court.path.back()
-			w.population.hurt(w.population.boss,999)
+			if court.dungeon:
+				for unit in w.population.enemies.duplicate():
+					if unit.seal in [0,2,4]:
+						w.population.hurt(unit,999)
+				w.population.hurt(w.population.enemies.back(),999)
+			else:
+				w.intro = false
+				w.cleared = Court.SEALS-1
+				for i in w.cleared:
+					court.gates[i].queue_free()
+				w.player.position = court.path.back()
+				w.population.hurt(w.population.boss,999)
 			ui.minimap._track()
 			check(court.portal.visible and not ui.minimap.portal_known,"Portal missing or announced through fog")
-			w.player.position = court.exit_position+Vector3.BACK*2
+			w.player.position = court.exit_position+court.portal.basis.z*2
 			w.life = 63
 			ui.minimap._track()
 			check(ui.minimap.portal_known,"Discovered portal missing on map")
@@ -111,10 +116,10 @@ func run() -> void:
 			check(not court.portal.visible and not ui.minimap.portal_known and ui.minimap.explored[ui.minimap._cell(court.exit_position)]==0,"Stale map discovery")
 			check(w.intro and w.guarding and w.player.position.distance_to(court.spawn_points[0])<0.2,"Unsafe arrival")
 			check(w.life==before.life and ui.panels.equipped and w.player.speed==7 and ui.panels.flasks[0].charges==2 and ui.panels.flasks[1].charges==1,who+" lost health or items")
-			check(w.population.level==before.level and w.population.xp==before.xp and w.population.xp_per_level==180,who+" lost XP")
+			check(w.population.level==before.level and w.population.xp==before.xp and w.population.xp_per_level==460 and w.player.passives.chosen==before.passives,who+" lost XP or talents")
 			if a:
 				check(a.points()==points,who+" lost skill points")
-				check(a.battle.boss!=null and a.battle.enemies.size()==21,who+" missing new encounter")
+				check(a.battle.boss!=null and a.battle.enemies.size()==(20 if court.dungeon else 21),who+" missing new encounter")
 			match who:
 				"Mage": check(a.levels[0]==1 and a.prepared_spell=="Fireball" and a.fire_time()>55,"Mage shield or recipe")
 				"Necromancer":

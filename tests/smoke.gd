@@ -50,7 +50,7 @@ func run() -> void:
 	check(not hero.visible and hero.position.y<0.1, "Mage did not vanish on the ground")
 	for i in 10:
 		await physics_frame
-	check(hero.visible and hero.position.z < before.z-3.8 and hero.is_on_floor(), "Mage blink failed")
+	check(hero.visible and (hero.position-before).dot(-root.get_camera_3d().basis.z.slide(Vector3.UP).normalized())>3.8 and hero.is_on_floor(), "Mage blink failed")
 	var mage := world.find_child("Mage", true, false)
 	check(mage != null, "Mage missing")
 	if mage:

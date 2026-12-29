@@ -32,7 +32,7 @@ const ITEMS := {
 	"rowan_token":{"name":"Rowan Token","slot":"Charm","mods":{"recovery":1}},
 	"birch_rod":{"name":"Birch Wand","slot":"Weapon","art":"wand","mods":{"health":18}},
 	"bronze_mail":{"name":"Bronze Mail","slot":"Armor","mods":{"armor":16}},
-	"reed_sandals":{"name":"Reed Sandals","slot":"Shoes","mods":{"health":12}},
+	"reed_sandals":{"name":"Reed Sandals","tier":0,"slot":"Shoes","mods":{"health":12,"resource_reduction":1}},
 
 	# Uncommon
 	"redbrand":{"name":"Redbrand","slot":"Weapon","mods":{"damage":5,"Fireball":4}},
@@ -79,7 +79,7 @@ const ITEMS := {
 	"wyrm_band":{"name":"Wyrmheart Band","slot":"Ring","mods":{"damage":4,"armor":5,"health":20,"recovery":2,"Cleave":8}},
 	"green_moon":{"name":"Green Moon","slot":"Charm","mods":{"health":28,"recovery":2,"Thorn Dart":9,"Fang":8,"Regrowth":10}},
 	"last_breath":{"name":"Last Breath","slot":"Charm","mods":{"health":25,"armor":6,"damage":3,"Bone Spear":10,"Blood Drain":4}},
-	"starfall":{"name":"Starfall Signet","slot":"Ring","mods":{"damage":4,"health":18,"recovery":2,"Quick Slash":5,"Fan of Knives":8}},
+	"starfall":{"name":"Starfall Signet","slot":"Ring","mods":{"damage":4,"health":18,"recovery":2,"Quick Slash":5,"Fan of Knives":8,"resource_reduction":2}},
 	"dawnstar":{"name":"Dawnstar Scepter","slot":"Weapon","art":"wand","mods":{"damage":8,"health":18,"recovery":2,"Fireball":12,"Healing Waters":15}}
 }
 
@@ -87,7 +87,7 @@ static func stock() -> Array:
 	return ITEMS.keys().filter(func(id): return id not in STARTERS)
 
 static func tier(id: String) -> int:
-	return ITEMS[id].mods.size()-1
+	return ITEMS[id].get("tier",mini(ITEMS[id].mods.size(),TIERS.size())-1)
 
 static func tint(id: String) -> Color:
 	return Color(COLORS[tier(id)])
@@ -115,6 +115,7 @@ static func describe(id: String, key: String, hero: String) -> String:
 		"armor": return "+%d%% armor" % value
 		"speed": return "+%d move speed" % value
 		"recovery": return "+%d health per kill" % value
+		"resource_reduction": return "-%d Rage per skill" % value if hero=="Warrior" else "-%d spell and skill cost" % value
 	var skill: Array = SKILLS[key]
 	var stat: String = {"heal":"healing","damage":"damage","gain":"Rage"}[skill[1]]
 	var suffix := " (inactive)" if skill[0]!=hero else ""

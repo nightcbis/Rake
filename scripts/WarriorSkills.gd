@@ -10,7 +10,7 @@ const BOOK := {
 	"E":{"title":"Ground Slam","cost":30,"damage":18,"reach":4.1,"cooldown":3.5,"stun":1.0,"clip":"Channel","gesture":0.63,"tint":"ff9f64"},
 	"R":{"title":"Shield Toss","cost":25,"damage":10,"reach":10.0,"cooldown":3.0,"clip":"Guard","gesture":0.49,"tint":"8cdbff"},
 	"T":{"title":"Solar Wrath","cost":50,"damage":14,"reach":8.0,"radius":3.5,"cooldown":6.0,"clip":"Channel","gesture":0.77,"tint":"ffe6a1"},
-	"M1":{"title":"Sword Strike","cost":0,"gain":20,"damage":8,"reach":2.85,"cooldown":0.43,"clip":"Strike","gesture":0.39,"tint":"e1f1ff"},
+	"M1":{"title":"Sword Strike","cost":0,"gain":5,"damage":8,"reach":2.85,"cooldown":0.43,"clip":"Strike","gesture":0.39,"tint":"e1f1ff"},
 	"M2":{"title":"Shield Bash","cost":15,"damage":12,"reach":2.75,"cooldown":2.1,"stun":1.6,"clip":"Guard","gesture":0.38,"tint":"83e4d7"}
 }
 const TRACKS := ["Sword","Shield","Fury"]

@@ -196,14 +196,14 @@ static func xp_tooltip(battle) -> String:
 	return "Defeat an enemy for %d XP or a guardian for %d XP." % [battle.ENEMY_XP,battle.GUARDIAN_XP]
 
 static func update_xp(bar: ProgressBar, label: Label, battle) -> void:
-	var full: bool = battle.level >= battle.unlocks.size()
+	var full: bool = battle.level >= battle.MAX_LEVEL
 	bar.max_value = battle.xp_per_level
 	bar.value = bar.max_value if full else battle.xp
 	label.text = "Level %d         •         " % battle.level + ("MAX" if full else "%d / %d XP" % [battle.xp,battle.xp_per_level])
 
 func _refresh_progress() -> void:
 	var battle = master.battle
-	var full: bool = battle.level >= battle.unlocks.size()
+	var full: bool = battle.level >= battle.MAX_LEVEL
 	update_xp(xp_bar,xp_label,battle)
 	# Queue announcements so a group kill cannot hide an intervening unlock.
 	if unlock_time > 0:
@@ -214,16 +214,18 @@ func _refresh_progress() -> void:
 		return
 	hint_level = battle.level
 	if shown_level < battle.level:
-		var ability := _unlock_text(battle.unlocks[shown_level])
+		var ability := _unlock_text(battle.unlocks[shown_level]) if shown_level<battle.unlocks.size() else ""
 		shown_level += 1
-		unlock_hint.text = "Unlocked   ·   "+ability
+		if shown_level>=10:
+			ability += ("   ·   " if ability else "")+"+1 talent point   [K]"
+		unlock_hint.text = ("Unlocked   ·   "+ability) if ability else "Level %d" % shown_level
 		unlock_hint.add_theme_color_override("font_color",MINT)
 		unlock_time = 2.4
-	elif not full:
+	elif battle.level<battle.unlocks.size():
 		unlock_hint.text = "Lv %d   ·   %s" % [battle.level+1,_unlock_text(battle.unlocks[battle.level])]
 		unlock_hint.add_theme_color_override("font_color",GOLD)
 	else:
-		unlock_hint.text = "All abilities unlocked"
+		unlock_hint.text = "Talents at level 10" if battle.level<10 else ("Maximum level" if full else "Lv %d   ·   +1 talent point" % (battle.level+1))
 
 func _resources() -> void:
 	_build_space()
@@ -310,17 +312,16 @@ func toggle(which: String) -> void:
 		overlay = ColorRect.new()
 		overlay.color = Color("050b13aa")
 		_place(self,overlay,Rect2(0,0,1280,720))
+		if which=="Talents":
+			var tree := preload("res://scripts/TalentMap.gd").new()
+			_place(overlay,tree,Rect2(0,0,1280,720))
+			tree.setup(master,close)
+			return
 		var panel := _panel(overlay,Rect2(73,58,1134,604),PANEL,Color("958768"))
 		_label(panel,school,Rect2(34,21,250,27),15,MINT)
 		_label(panel,book_title if page=="Spells" else "Talents",Rect2(33,46,440,47),33,LIGHT)
 		_button(panel,"Close   ×",Rect2(995,28,102,39),GOLD,close)
-		if page == "Spells":
-			_book(panel)
-		else:
-			_tree(panel)
+		_book(panel)
 
 func _book(_panel_node: Panel) -> void:
-	pass
-
-func _tree(_panel_node: Panel) -> void:
 	pass

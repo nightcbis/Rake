@@ -75,8 +75,7 @@ func check_opening(who: String, active) -> void:
 	Input.action_release(action)
 	verify_level(who,active)
 	if who=="Mage":
-		active.learn(0)
-		active.learn(0)
+		active.levels.assign([2,0,0,0])
 		check(not active.unlocked("Inferno") and Catalog.stats("Inferno",active.levels).damage==11,"Mastery should buff, never bypass level")
 		active.levels.assign([0,0,0,0])
 		await key(KEY_E)
@@ -93,7 +92,7 @@ func check_opening(who: String, active) -> void:
 		await click(target)
 		for i in 40:
 			await physics_frame
-		check(world.enemy_life==15 and active.ui.mana==80 and hud.buttons.M1.disabled,"Level 1 QQ Fireball")
+		check(world.enemy_life==15 and active.ui.mana==80 and not hud.buttons.M1.disabled and active.prepared_spell=="Fireball","Level 1 QQ Fireball")
 	else:
 		var button: Button = hud.buttons.Q
 		await click(button.get_global_rect().get_center())
@@ -177,7 +176,7 @@ func run() -> void:
 			verify_level(who,active)
 			if expected==3:
 				check(hud.travel_status.text in ["Hold","Ready"],who+" Space did not unlock")
-		# Rapid level-ups must announce every skill, then settle on the cap.
+		# Ability announcements end while talent progression continues.
 		while hud.shown_level < cap:
 			var before: int = hud.shown_level
 			hud.unlock_time = 0.001
@@ -189,9 +188,11 @@ func run() -> void:
 		hud.unlock_time = 0.001
 		await process_frame
 		await process_frame
-		check(hud.unlock_hint.text=="All abilities unlocked",who+" last announcement")
-		battle._award_xp(200)
-		check(battle.level==cap and hud.xp_label.text.ends_with("MAX") and hud.xp_bar.ratio==1,who+" cap")
+		check(hud.unlock_hint.text.contains("talent point" if cap>=10 else "Talents at level 10"),who+" last announcement")
+		battle._award_xp(999999)
+		await process_frame
+		await process_frame
+		check(battle.level==battle.MAX_LEVEL and hud.xp_label.text.ends_with("MAX") and hud.xp_bar.ratio==1,who+" cap")
 		print(who,"   ",hud.xp_label.text)
 		world.queue_free()
 		await process_frame

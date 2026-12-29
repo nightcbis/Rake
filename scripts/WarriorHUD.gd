@@ -11,7 +11,7 @@ func _init() -> void:
 	mouse_color = Color("373028")
 	book_help = "Build Rage with Sword Strike. Spend it on your five other attacks."
 	space_help = "Hold to block incoming hits. Move slowly while guarding. Release to attack."
-	flask_help = "1 restores 25% health. 2 restores 25% Rage. Rage starts at zero and lasts between fights."
+	flask_help = "1 restores 75% health. 2 restores 25% Rage. Rage drains by 5 per second, starting 2 seconds after your last gain."
 
 func _refresh_space() -> void:
 	var raised: bool = master.hero.holding_block()

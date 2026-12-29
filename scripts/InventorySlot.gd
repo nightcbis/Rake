@@ -6,6 +6,10 @@ const GearIcon = preload("res://scripts/GearIcon.gd")
 const FlaskIcon = preload("res://scripts/FlaskIcon.gd")
 const Flask = preload("res://scripts/Flask.gd")
 const MINT := Color("87edbf")
+const Catalog = Inventory.Catalog
+var comparison_hero := ""
+# Keep stock outside the backpack drag-and-drop group.
+var comparison_bag: Inventory
 var bag: Inventory
 var index := -1
 var kind := ""
@@ -60,6 +64,8 @@ func display(id: String, flasks: Array) -> void:
 
 func display_item(id: String, stack: Flask, hotkey := "") -> void:
 	var occupied := not id.is_empty()
+	if comparison_hero:
+		tooltip_text = Catalog.tooltip(id,comparison_hero) if Catalog.ITEMS.has(id) else ""
 	mouse_default_cursor_shape = CURSOR_POINTING_HAND if occupied else CURSOR_ARROW
 	focus_mode = FOCUS_ALL if occupied else FOCUS_NONE
 	if item!=id:
@@ -121,3 +127,69 @@ func _can_drop_data(_at: Vector2, data: Variant) -> bool:
 
 func _drop_data(_at: Vector2, data: Variant) -> void:
 	moved.emit(data,self)
+
+func _cell(grid: GridContainer, value: String, hue: Color, right := false) -> void:
+	var label := Label.new()
+	label.text = value
+	label.add_theme_font_size_override("font_size",15)
+	label.add_theme_color_override("font_color",hue)
+	if right:
+		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	grid.add_child(label)
+
+func _amount(id: String, key: String) -> int:
+	if id.is_empty():
+		return 0
+	if key=="damage" and comparison_hero=="Necromancer":
+		return Catalog.damage_bonus(id,10)*10
+	return Catalog.ITEMS[id].mods.get(key,0)
+
+func _make_custom_tooltip(_description: String) -> Object:
+	if not comparison_hero or kind or not Catalog.ITEMS.has(item):
+		return null
+	var equipment := comparison_bag if comparison_bag else bag
+	var data: Dictionary = Catalog.ITEMS[item]
+	var current := equipment.equipped_in(data.slot)
+	var panel := PanelContainer.new()
+	var background := Style.box(Style.INK,Catalog.tint(item),7)
+	background.set_content_margin_all(14)
+	panel.add_theme_stylebox_override("panel",background)
+	var grid := GridContainer.new()
+	grid.columns = 4
+	grid.add_theme_constant_override("h_separation",18)
+	grid.add_theme_constant_override("v_separation",6)
+	panel.add_child(grid)
+	_cell(grid,data.slot,Style.GOLD)
+	_cell(grid,"Hovered",Style.SILVER,true)
+	_cell(grid,"Equipped",Style.SILVER,true)
+	_cell(grid,"Change",Style.SILVER,true)
+	_cell(grid,"Item",Style.SILVER)
+	_cell(grid,data.name,Catalog.tint(item),true)
+	_cell(grid,Catalog.ITEMS[current].name if current else "Empty",Catalog.tint(current) if current else Style.SILVER,true)
+	_cell(grid,"",Style.SILVER)
+	var keys: Array = data.mods.keys()
+	if current:
+		for key in Catalog.ITEMS[current].mods:
+			if key not in keys:
+				keys.append(key)
+	var names := {"damage":"Damage per hit","health":"Max health","speed":"Move speed","recovery":"Health per kill","armor":"Armor","resource_reduction":"Skill cost reduction"}
+	for key in keys:
+		var before := _amount(current,key)
+		var after := _amount(item,key)
+		var delta := after-before
+		var unit := "%" if key=="armor" else ""
+		var title: String = names.get(key,key)
+		var active := true
+		if Catalog.SKILLS.has(key):
+			var skill: Array = Catalog.SKILLS[key]
+			active = skill[0]==comparison_hero
+			title += " "+{"damage":"damage","heal":"healing","gain":"Rage"}[skill[1]]
+			if not active:
+				title += " (inactive)"
+		var hue := Style.IVORY if active else Style.SILVER
+		_cell(grid,title,hue)
+		_cell(grid,str(after)+unit,hue,true)
+		_cell(grid,str(before)+unit,Style.SILVER,true)
+		var change := MINT if delta>0 else Color("ff9387")
+		_cell(grid,("%+d" % delta)+unit if delta else "—",change if active and delta else Style.SILVER,true)
+	return panel

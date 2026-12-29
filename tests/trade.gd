@@ -128,6 +128,8 @@ func drops() -> void:
 	w = current_scene
 	check(w.player.gold==value and w.population.gold_drops.is_empty(),"Reload duplicated or lost gold")
 	w.cleared = Court.SEALS
+	if w.get_node("Court").dungeon:
+		w.get_node("Court").dungeon.boss_defeated = true
 	w.guarding = false
 	w.intro = false
 	w._refresh()

@@ -131,7 +131,7 @@ func _ally(unit: Fighter, index: int, dt: float) -> void:
 			model.swing = 0.43
 			if unit.ranged:
 				master.effect("Arrow", model.position+UP*1.3, goal+UP*1.04, 0.23)
-			hurt(prey, 1)
+			hurt(prey, 1, true)
 
 func _attack_interval(unit: Fighter) -> float:
 	return 2.0 if unit.plague > 0 and master.knows("Wither") else 1.0

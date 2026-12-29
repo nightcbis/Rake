@@ -98,10 +98,11 @@ func mage() -> void:
 		await click(view.slots[i])
 	check(w.player.speed==7 and view.values[4].text=="7" and view.values[3].text=="15%","Boots and vest")
 	check(w.life==50 and w.max_life==120 and w.mage.hud.bars[0].max_value==120,"Charm and health bar")
+	w.life = 10
 	await click(view.slots[19])
-	check(w.life==80 and panels.flasks[0].charges==4 and view.values[0].text=="80 / 120","Moved potion and bonus health")
+	check(w.life==100 and panels.flasks[0].charges==4 and view.values[0].text=="100 / 120","Moved potion and bonus health")
 	w.damage_player(20)
-	check(w.life==63,"Armor mitigation")
+	check(w.life==83,"Armor mitigation")
 	w.restore_life(100)
 	check(w.life==120,"Healing was capped at base life")
 	await click(view.equipment.Charm)

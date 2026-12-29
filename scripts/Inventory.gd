@@ -68,6 +68,12 @@ func bonus(key: String) -> int:
 		total += GEAR[id].mods.get(key,0)
 	return total
 
+func resource_reduction() -> int:
+	return bonus("resource_reduction")
+
+func reduced_cost(base: int) -> int:
+	return maxi(0,base-resource_reduction())
+
 func armor() -> int:
 	return bonus("armor")
 
@@ -79,6 +85,10 @@ func skill_bonus(hero: String, skill: String) -> int:
 # Skill tables return a fresh dictionary after applying talents. Apply each
 # class-specific modifier here so the spellbook and combat use the same value.
 func enhance(hero: String, data: Dictionary, spell := "") -> Dictionary:
+	if data.has("mana"):
+		data.mana = reduced_cost(data.mana)
+	elif data.has("cost"):
+		data.cost = reduced_cost(data.cost)
 	var skill: String = spell if spell else data.title
 	var amount := skill_bonus(hero,skill)
 	if amount:

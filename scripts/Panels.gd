@@ -39,9 +39,9 @@ func _ready():
 
 	# One loadout per run. Both the bag and the hotkeys consume these charges.
 	if ui.chosen_class=="Warrior":
-		flasks = [Flask.new(Flask.Kind.HEALTH,0.25,5), Flask.new(Flask.Kind.RAGE,0.25,3)]
+		flasks = [Flask.new(Flask.Kind.HEALTH,Flask.STRENGTH[Flask.Kind.HEALTH],5), Flask.new(Flask.Kind.RAGE,Flask.STRENGTH[Flask.Kind.RAGE],3)]
 	else:
-		flasks = [Flask.new(Flask.Kind.HEALTH,0.25,5), Flask.new(Flask.Kind.MANA,0.25,3)]
+		flasks = [Flask.new(Flask.Kind.HEALTH,Flask.STRENGTH[Flask.Kind.HEALTH],5), Flask.new(Flask.Kind.MANA,Flask.STRENGTH[Flask.Kind.MANA],3)]
 
 	_build_inventory()
 
@@ -134,7 +134,7 @@ func _build_settings() -> void:
 	settings_panel = Panel.new()
 	settings_panel.name = "Settings"
 	settings_panel.add_theme_stylebox_override("panel",Style.box(Style.INK,Color("947c50"),10))
-	Style.place(pause_panel,settings_panel,Rect2(402,99,476,522))
+	Style.place(pause_panel,settings_panel,Rect2(402,69,476,582))
 	settings_panel.hide()
 	Style.label(settings_panel,"Settings",Rect2(0,20,476,60),37,Style.IVORY,true)
 	Style.ornament(settings_panel,Vector2(238,90),250)
@@ -172,8 +172,20 @@ func _build_settings() -> void:
 		reticle.scale = Vector2.ONE*(percent/100.0)
 		_save_controls()
 	)
-	settings_status = Style.label(settings_panel,"",Rect2(0,417,476,26),15,Color("ffaa96"))
-	Style.button(settings_panel,"Esc   ·   Back",Rect2(143,449,190,48),_close_settings)
+	var overhead := CheckBox.new()
+	overhead.name = "OverheadCamera"
+	overhead.text = "Overhead camera"
+	overhead.button_pressed = ui.overhead
+	overhead.add_theme_font_size_override("font_size",18)
+	overhead.add_theme_color_override("font_color",Style.IVORY)
+	Style.place(settings_panel,overhead,Rect2(46,428,376,44))
+	overhead.toggled.connect(func(enabled: bool):
+		ui.overhead = enabled
+		ui.get_node("Crosshair").set_overhead(enabled)
+		_save_controls()
+	)
+	settings_status = Style.label(settings_panel,"",Rect2(0,477,476,26),15,Color("ffaa96"))
+	Style.button(settings_panel,"Esc   ·   Back",Rect2(143,509,190,48),_close_settings)
 
 func _slider(title: String, y: int, minimum: int, initial: int) -> HSlider:
 	Style.label(settings_panel,title,Rect2(50,y,270,32),18,Style.IVORY).horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT

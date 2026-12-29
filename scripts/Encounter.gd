@@ -41,6 +41,7 @@ var barrier: Callable
 var guardians_defeated := 0
 # Each entry is one level. The Mage substitutes its longer list of recipes.
 var unlocks := ["M1","M2","Space","Q","E","R","T"]
+const MAX_LEVEL := preload("res://scripts/Passives.gd").MAX_LEVEL
 const FIRST_LEVEL_XP := 100
 const LEVEL_XP_STEP := 40
 const ENEMY_XP := 5
@@ -61,10 +62,10 @@ func unlocked(key: String) -> bool:
 
 func _award_xp(amount: int) -> void:
 	xp += amount
-	while xp >= xp_per_level and level < unlocks.size():
+	while xp >= xp_per_level and level < MAX_LEVEL:
 		xp -= xp_per_level
 		level += 1
-	if level == unlocks.size():
+	if level == MAX_LEVEL:
 		xp = 0
 
 func start(controller, health := 10, damage_scale := 10) -> void:
@@ -86,6 +87,10 @@ func start(controller, health := 10, damage_scale := 10) -> void:
 		var resident := spawn(court.patrol_sites[i], -1, null, PATROL[i])
 		configure_resident(resident)
 	boss = spawn(arena.foe.position,0,arena.foe)
+	if court.dungeon:
+		for seal in range(1,court.SEALS):
+			spawn(court.dungeon.guardians[seal],seal)
+		return
 	for seal in range(1,court.SEALS+1):
 		spawn(court.path[seal*5],seal)
 
@@ -93,7 +98,7 @@ func configure_resident(unit: Enemy) -> void:
 	if not court.dungeon or unit.seal>=0 or unit.home not in court.dungeon.residents:
 		return
 	unit.patrol_radius = 3.0
-	if unit.home==court.dungeon.elite_home:
+	if unit.home in court.dungeon.elites:
 		unit.maximum *= 2
 		unit.hp = unit.maximum
 		unit.bar.max_value = unit.maximum
@@ -118,7 +123,11 @@ func _bar(unit: Fighter, friendly: bool) -> void:
 func spawn(at: Vector3, seal := -1, model: Node3D = null, kind := "Thrall") -> Enemy:
 	var unit: Enemy
 	if seal >= 0:
-		unit = Guardian.new(seal, arena.guardian_max_life, model)
+		var final: bool = court.dungeon!=null and seal==court.SEALS
+		unit = Guardian.new(seal,arena.guardian_max_life*(2 if final else 1),model)
+		if final:
+			unit.body.scale *= 1.5
+			unit.attack_interval = 1.0
 	else:
 		var sentry: Script = SENTRIES.get(kind, SENTRIES.Thrall)
 		unit = sentry.new(30 / hp_scale)
@@ -126,6 +135,9 @@ func spawn(at: Vector3, seal := -1, model: Node3D = null, kind := "Thrall") -> E
 		add_child(unit.body)
 	unit.place(at, patrol_rng)
 	_bar(unit,false)
+	if court.dungeon and seal>=0:
+		unit.bar.modulate = Color("ffc060") if seal==court.SEALS else Color("ea9aff")
+		unit.bar.size.x = 110 if seal==court.SEALS else 82
 	enemies.append(unit)
 	return unit
 
@@ -144,7 +156,7 @@ func _guard() -> void:
 			return
 
 func _watch_seals() -> void:
-	if court.map_id == court.VILLAGE:
+	if court.dungeon or court.map_id == court.VILLAGE:
 		return
 	var left_entry: bool = court.Castle.room_at(hero.position)!=0 if court.map_id==court.CASTLE else hero.position.z < -14
 	if arena.intro and left_entry:
@@ -228,14 +240,17 @@ func lose_ally(unit: Fighter) -> void:
 	unit.body.fall()
 	master.effect("Ash", unit.body.position, unit.body.position, 0.76)
 
-func hurt(unit: Fighter, amount: int) -> void:
+func hurt(unit: Fighter, amount: int, ally := false) -> void:
 	if not unit or unit.hp <= 0 or not enemies.has(unit):
 		return
-	if unit.seal>0 and unit!=boss:
+	if not court.dungeon and unit.seal>0 and unit!=boss:
 		if unit.seal!=arena.cleared+1:
 			return
 		_guard()
-	var actual := mini(int(unit.hp),hero.bag.hit_damage(amount,hp_scale))
+	var passives = hero.passives
+	var actual := mini(int(unit.hp),passives.damage(hero.bag.hit_damage(amount,hp_scale),ally))
+	if not ally and passives.count("drain"):
+		arena.restore_life(actual*hp_scale*0.02*passives.count("drain"))
 	unit.hp -= actual
 	unit.alert = true
 	var p := unit.body.position
@@ -244,22 +259,36 @@ func hurt(unit: Fighter, amount: int) -> void:
 		_on_boss_hit(actual)
 	else:
 		unit.bar.value = unit.hp
+		if court.dungeon and unit.seal>=0:
+			_on_boss_hit(actual)
 		arena._show_damage(unit.body, actual*hp_scale, Color.YELLOW)
 		unit.react_to_hit()
 	unit.delay = maxf(unit.delay, 0.27)
 	if unit.hp > 0:
 		return
 	enemies.erase(unit)
-	arena.restore_life(hero.bag.bonus("recovery"))
+	if passives.count("harvest"):
+		master.ui.recover_resource(2*passives.count("harvest"))
+	arena.restore_life(hero.bag.bonus("recovery")+passives.count("kill")+arena.max_life*0.05*passives.count("soul"))
 	# Count a defeat once, including kills made by minions and lingering effects.
 	unit.bar.queue_free()
 	_award_xp(GUARDIAN_XP if unit.seal>=0 else ENEMY_XP)
 	# Leave the coin beside the falling model, on the same side of any wall.
 	var landing := p+Vector3(0.72,0,0.18)
-	var elite: bool = court.dungeon!=null and unit.home==court.dungeon.elite_home
+	var elite: bool = court.dungeon!=null and unit.home in court.dungeon.elites
 	drop_gold(landing if clear_path(p,landing) else p,randi_range(5,8) if elite else randi_range(1,3))
 	if unit.seal>=0:
 		guardians_defeated += 1
+		if court.dungeon:
+			if unit.seal==court.SEALS:
+				court.dungeon.boss_defeated = true
+			else:
+				arena.cleared += 1
+				if arena.cleared==court.dungeon.REQUIRED:
+					spawn(court.dungeon.boss_site,court.SEALS)
+				if not arena.mage and unit.seal>0:
+					arena.restore_life(2)
+			arena._refresh()
 		if unit==boss:
 			boss = null
 	else:
@@ -394,9 +423,11 @@ func restore_attack(state: Dictionary) -> void:
 			launch(EnemyMage.Sigil.new(state.source, state.at, state.elapsed))
 
 func advance(dt: float) -> void:
-	if court.dungeon and court.dungeon.chest.visible and hero.position.distance_to(court.dungeon.treasure)<1.9:
-		court.dungeon.chest.hide()
-		drop_gold(court.dungeon.treasure,8)
+	if court.dungeon:
+		for chest in court.dungeon.chests:
+			if chest.visible and hero.position.distance_to(chest.position)<1.9:
+				chest.hide()
+				drop_gold(chest.position,8)
 	for drop in gold_drops.duplicate():
 		if drop.advance(self,dt):
 			gold_drops.erase(drop)

@@ -56,7 +56,7 @@ func _refresh() -> void:
 	for key in buttons:
 		var b: Button = buttons[key]
 		var cost: Label = costs[key]
-		var mana: int = 0 if master.lich_time>0 else master.BOOK[key][1]
+		var mana: int = master.mana_cost(key)
 		var hue := STEEL
 		if not master.battle.unlocked(key):
 			cost.text = "Lv %d" % master.battle.level_for(key)
@@ -74,8 +74,8 @@ func _refresh() -> void:
 			timers[key].value = master.lich_time/15.0 if master.lich_time>0 else master.souls/100.0
 		else:
 			var full: bool = key=="Q" and master.battle.allies.size()>=master.capacity()
-			b.disabled = master.ui.mana<mana or full
-			cost.text = "Full" if full else ("%d MP" % mana if mana>0 else "Free")
+			b.disabled = not master.ui.can_pay(mana) or full
+			cost.text = "Full" if full else (master.ui.cost_label(mana) if mana>0 else "Free")
 			hue = RED if b.disabled else STEEL
 			timers[key].value = 0 if b.disabled else 1
 		b.modulate = Color("acb3bc") if b.disabled else Color.WHITE
@@ -86,7 +86,8 @@ func _book(panel: Panel) -> void:
 	var i := 0
 	for key in master.BOOK:
 		var info: Array = master.BOOK[key]
-		var cost := "100 souls" if key=="T" else ("%d MP" % info[1] if info[1] else "Free")
+		var mana: int = master.mana_cost(key)
+		var cost: String = "100 souls" if key=="T" else (master.ui.cost_label(mana) if mana else "Free")
 		var row := _panel(panel,Rect2(32+540*(i%2),109+(i/2)*126,528,115),Color("19262e"),Color("2d3e42"))
 		var hue: Color = HUES[i] if i<4 else HUES[i-4]
 		var badge := _panel(row,Rect2(17,26,62,62),hue.darkened(0.82),hue.darkened(0.4))
@@ -98,29 +99,3 @@ func _book(panel: Panel) -> void:
 		i += 1
 	_label(panel,"M1    Left click          M2    Right click          Space    Mist Form   ·   Lv %d" % master.battle.level_for("Space"),Rect2(34,499,880,33),18,MINT)
 	_label(panel,"Pick up green souls and wound guardians to charge Lich Form. Press K to spend talent points.",Rect2(34,541,1090,28),16,LIGHT)
-
-func _tree(panel: Panel) -> void:
-	_label(panel,"%d unspent    •    Start with one point and earn one per seal." % master.points(),Rect2(297,55,673,30),17,GOLD)
-	for branch in 3:
-		var x := 34+branch*359
-		var hue: Color = [HUES[0],HUES[1],HUES[2]][branch]
-		_label(panel,master.BRANCHES[branch],Rect2(x,96,342,46),22,hue,true)
-		for tier in 3:
-			var idx := branch*3+tier
-			var data: Array = master.TRAITS[idx]
-			var owned: bool = master.knows(data[0])
-			var locked: bool = tier > 0 and not master.knows(master.TRAITS[idx-1][0])
-			var y := 148+tier*136
-			var b := _button(panel,"",Rect2(x,y,342,121),hue,_learn.bind(idx))
-			b.disabled = locked or owned or master.points() == 0
-			if owned:
-				b.add_theme_stylebox_override("disabled",_style(Color("1d3935"),MINT))
-			var title: String = data[0] + ("   ✓" if owned else "")
-			_label(b,title,Rect2(4,8,334,30),19,hue if not locked else MUTED,true)
-			_label(b,data[1],Rect2(5,37,332,76),16,LIGHT if not locked else MUTED,true)
-	_label(panel,"Learn talents from top to bottom. Your choices last for this run.",Rect2(34,553,1066,28),16,MUTED,true)
-
-func _learn(index: int) -> void:
-	master.learn(index)
-	close()
-	toggle("Talents")

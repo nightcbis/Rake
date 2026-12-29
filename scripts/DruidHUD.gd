@@ -15,7 +15,7 @@ func _init() -> void:
 	trim = Color("b69e68")
 	key_color = Color("17352f")
 	mouse_color = Color("203c2c")
-	flask_help = "Aim with the cursor. Hold M1 to repeat. Use 1 for 25% health and 2 for 25% mana."
+	flask_help = "Aim with the cursor. Hold M1 to repeat. Use 1 for 75% health and 2 for 75% mana."
 
 func _ready() -> void:
 	super()

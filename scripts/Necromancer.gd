@@ -76,17 +76,7 @@ func knows(trait_name: String) -> bool:
 	return trait_name in talents
 
 func points() -> int:
-	return 1 + arena.total_seals() - talents.size()
-
-func learn(index: int) -> void:
-	if index < 0 or index >= TRAITS.size() or points() < 1 or knows(TRAITS[index][0]):
-		return
-	if index%3 != 0 and not knows(TRAITS[index-1][0]):
-		return
-	talents.append(TRAITS[index][0])
-	if knows("Ossuary"):
-		for ally in battle.allies:
-			ally.expiry = -1.0
+	return hero.passives.points(battle.level)
 
 func capacity() -> int:
 	return (6 if knows("Legion") else 4) * (2 if lich_time > 0 else 1)
@@ -186,6 +176,9 @@ func spear_damage() -> int:
 func drain_healing() -> int:
 	return (2 if knows("Siphon") else 1)+hero.bag.skill_bonus("Necromancer","Blood Drain")
 
+func mana_cost(key: String) -> int:
+	return 0 if lich_time>0 else hero.bag.reduced_cost(BOOK[key][1])
+
 func cast(key: String, aim: Vector3) -> bool:
 	if not BOOK.has(key) or arena.life <= 0 or arena.won or get_tree().paused:
 		return false
@@ -195,9 +188,9 @@ func cast(key: String, aim: Vector3) -> bool:
 	if key == "T":
 		return _transform_lich()
 	var data: Array = BOOK[key]
-	var mana: int = 0 if lich_time > 0 else data[1]
-	if ui.mana < mana:
-		say("Need %d mana" % mana)
+	var mana := mana_cost(key)
+	if not ui.can_pay(mana):
+		say("Need "+ui.cost_label(mana))
 		return false
 	var start: Vector3 = battle.flat(hero.position)
 	var offset := battle.flat(aim-start)
@@ -247,7 +240,7 @@ func cast(key: String, aim: Vector3) -> bool:
 			if not used:
 				say("Aim at a fallen enemy")
 				return false
-	ui.mana -= mana
+	ui.pay(mana)
 	var clip := "Consume" if key=="M2" else ("Strike" if key=="M1" else "Channel")
 	hero.play_cast(clip, 0.62)
 	if lich_time > 0:
@@ -299,7 +292,7 @@ func _physics_process(dt: float) -> void:
 		return
 	message_time -= dt
 	invulnerable_time -= dt
-	spear_cooldown = move_toward(spear_cooldown,0.0,dt)
+	spear_cooldown = move_toward(spear_cooldown,0.0,dt*hero.passives.rate("haste",0.05))
 	if is_zero_approx(spear_cooldown):
 		spear_cooldown = 0.0
 	if lich_time > 0:

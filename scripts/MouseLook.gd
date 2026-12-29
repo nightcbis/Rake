@@ -1,5 +1,7 @@
 extends Control
 
+const NEAR_OVERHEAD := 15.0
+const FAR_OVERHEAD := 39.0
 const BASE_SENSITIVITY := 0.0025
 const MIN_DISTANCE := 2.0
 const MAX_DISTANCE := 10.0
@@ -14,20 +16,27 @@ var yaw := 0.0
 var pitch := deg_to_rad(-13)
 var focused := true
 var reticle := preload("res://scripts/Crosshair.gd").new()
+var overhead: bool
 var distance: float
 var target_distance: float
 
 func _ready() -> void:
 	name = "Crosshair"
-	distance = get_parent().camera_distance
-	target_distance = distance
-	_follow()
+	set_overhead(get_parent().overhead)
 	add_child(reticle)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	set_anchors_and_offsets_preset(Control.PRESET_CENTER)
 	get_window().focus_exited.connect(_focus.bind(false))
 	get_window().focus_entered.connect(_focus.bind(true))
 	focused = get_window().has_focus()
+	_sync_mouse()
+
+func set_overhead(enabled: bool) -> void:
+	overhead = enabled
+	distance = get_parent().overhead_distance if overhead else get_parent().camera_distance
+	target_distance = distance
+	camera.fov = 32.0 if overhead else 66.0
+	_follow()
 	_sync_mouse()
 
 func _focus(value: bool) -> void:
@@ -39,15 +48,15 @@ func _exit_tree() -> void:
 
 func _sync_mouse() -> void:
 	# Hiding the reticle must leave mouse capture and aiming active.
-	reticle.visible = get_parent().show_crosshair
+	reticle.visible = not overhead and get_parent().show_crosshair
 	reticle.scale = Vector2.ONE*(get_parent().crosshair_size/100.0)
 	visible = focused and not get_tree().paused and not arena.won and arena.life>0 and not Input.is_action_pressed("free_cursor")
-	var mode := Input.MOUSE_MODE_CAPTURED if visible else Input.MOUSE_MODE_VISIBLE
+	var mode := Input.MOUSE_MODE_CAPTURED if visible and not overhead else Input.MOUSE_MODE_VISIBLE
 	if Input.mouse_mode!=mode:
 		Input.mouse_mode = mode
 
 func _input(event: InputEvent) -> void:
-	if not visible or get_tree().paused:
+	if get_tree().paused or arena.won or arena.life<=0 or (not overhead and not visible):
 		return
 	if event is InputEventMouseButton and event.pressed:
 		var step: float = event.factor if event.factor > 0 else 1.0
@@ -55,13 +64,18 @@ func _input(event: InputEvent) -> void:
 			step = -step
 		elif not event.is_action_pressed("camera_zoom_out"):
 			return
-		target_distance = clampf(target_distance+step*ZOOM_STEP,MIN_DISTANCE,MAX_DISTANCE)
-		if target_distance!=get_parent().camera_distance:
+		var previous := target_distance
+		if overhead:
+			target_distance = clampf(target_distance+step*2.0,NEAR_OVERHEAD,FAR_OVERHEAD)
+			get_parent().overhead_distance = target_distance
+		else:
+			target_distance = clampf(target_distance+step*ZOOM_STEP,MIN_DISTANCE,MAX_DISTANCE)
 			get_parent().camera_distance = target_distance
+		if target_distance!=previous:
 			if get_parent().save_controls()!=OK:
 				push_warning("Could not save camera zoom.")
 		get_viewport().set_input_as_handled()
-	elif event is InputEventMouseMotion:
+	elif not overhead and event is InputEventMouseMotion:
 		var sensitivity: float = BASE_SENSITIVITY*get_parent().mouse_sensitivity/100.0
 		yaw = wrapf(yaw-event.screen_relative.x*sensitivity,-PI,PI)
 		pitch = clampf(pitch-event.screen_relative.y*sensitivity,deg_to_rad(-65),deg_to_rad(13))
@@ -74,6 +88,11 @@ func _process(delta: float) -> void:
 		_follow()
 
 func _follow() -> void:
+	if overhead:
+		camera.rotation_degrees = Vector3(-52,45,0)
+		var feet: Vector3 = arena.player.position.slide(Vector3.UP)
+		camera.position = feet+camera.basis.z*distance-camera.basis.y*(distance*0.052)
+		return
 	# Limit upward tilt when pulled back so the camera stays above the floor.
 	var max_pitch := asin(minf(1.0,(PIVOT.y-0.25)/distance))+atan(HEADROOM)
 	camera.rotation = Vector3(minf(pitch,max_pitch),yaw,0)

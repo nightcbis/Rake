@@ -15,6 +15,8 @@ var fit_zoom := 1.0
 var dragging := false
 var scale_text: Label
 var show_portal := false
+var objectives := {}
+var pins: Node2D
 
 func open(map: Minimap, close: Callable) -> void:
 	name = "WorldMap"
@@ -50,7 +52,25 @@ func open(map: Minimap, close: Callable) -> void:
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	var fraction := 100.0*known.count(255)/maxi(1,map.terrain.count(255))
 	var progress := "%.1f%% explored" % fraction
-	if court.map_id != court.VILLAGE:
+	if court.dungeon:
+		progress += "     ·     %d / 5 guardians" % map.arena.cleared
+		for unit in map.arena.population.enemies:
+			if unit.seal<0 or unit.seal==court.SEALS:
+				continue
+			var cell := map._cell(unit.home)
+			if cell>=0 and known[cell]:
+				objectives[(Vector2(unit.home.x,unit.home.z)-map.origin)*Minimap.SCALE] = false
+		if not court.dungeon.boss_defeated and map.arena.cleared>=court.dungeon.REQUIRED:
+			var site: Vector3 = court.dungeon.boss_site
+			var target := (Vector2(site.x,site.z)-map.origin)*Minimap.SCALE
+			objectives[target] = true
+			bounds = bounds.expand(target)
+			fit_zoom = minf(13.0,minf((AREA.size.x-160)/bounds.size.x,(AREA.size.y-90)/bounds.size.y))
+		pins = Node2D.new()
+		panel.add_child(pins)
+		panel.move_child(pins,0)
+		pins.draw.connect(_draw_objectives)
+	elif court.map_id != court.VILLAGE:
 		progress += "     ·     %d / %d seals" % [map.arena.cleared, court.SEALS]
 	Style.label(self,progress,Rect2(660,25,389,45),18,Style.SILVER)
 	Style.button(self,"M   Close",Rect2(1072,23,164,47),close)
@@ -81,6 +101,8 @@ func _update_view() -> void:
 	focus = focus.clamp(bounds.position,bounds.end)
 	atlas.set_shader_parameter("focus",focus)
 	atlas.set_shader_parameter("zoom",zoom)
+	if pins:
+		pins.queue_redraw()
 	marker.position = AREA.size/2.0+(player_cell-focus)*zoom
 	scale_text.text = "%d m" % _metres()
 	queue_redraw()
@@ -116,6 +138,24 @@ func _draw() -> void:
 		var x: float = 640+side*half
 		draw_line(Vector2(x,684),Vector2(x,693),GOLD,1.5)
 	draw_colored_polygon(PackedVector2Array([Vector2(53,671),Vector2(61,689),Vector2(53,686),Vector2(45,689)]),GOLD)
+
+func _draw_objectives() -> void:
+	for cell: Vector2 in objectives:
+		var at := AREA.size/2.0+(cell-focus)*zoom
+		var final: bool = objectives[cell]
+		if not final:
+			pins.draw_circle(at,9,Color("101722"))
+			pins.draw_circle(at,7,Color("dbadff"),false,2,true)
+			continue
+		var hue := Color("ff9855")
+		pins.draw_circle(at,16,Color("291515"))
+		pins.draw_circle(at,15,hue,false,2,true)
+		pins.draw_circle(at+Vector2.UP*2,9,hue,true,-1,true)
+		pins.draw_rect(Rect2(at+Vector2(-6,2),Vector2(12,8)),hue)
+		for side in [-1,1]:
+			pins.draw_circle(at+Vector2(side*4,-2),2.6,Style.INK,true,-1,true)
+			pins.draw_line(at+Vector2(side*2,6),at+Vector2(side*2,10),Style.INK,1.5)
+		pins.draw_string(get_theme_default_font(),at+Vector2(-55,-23),"Final boss",HORIZONTAL_ALIGNMENT_CENTER,110,15,hue)
 
 func _draw_marker() -> void:
 	marker.draw_circle(Vector2.ZERO,16,Color("07141c99"))

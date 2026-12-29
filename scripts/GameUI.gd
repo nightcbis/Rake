@@ -7,6 +7,8 @@ var menu: Control
 var panels
 
 const MouseLook = preload("res://scripts/MouseLook.gd")
+var overhead := true
+var overhead_distance := 29.0
 var camera_distance := 4.72
 const SETTINGS_PATH := "user://rake-controls.cfg"
 var mouse_sensitivity := 100
@@ -16,10 +18,14 @@ var chosen_class = ""
 var max_mana = 0
 var mana = 0
 var mana_regen = 0.1
+var reserve_elapsed := 0.0
+var regen_elapsed := 0.0
 
 func save_controls() -> Error:
 	var settings := ConfigFile.new()
 	settings.set_value("mouse","sensitivity",mouse_sensitivity)
+	settings.set_value("camera","overhead",overhead)
+	settings.set_value("camera","overhead_distance",overhead_distance)
 	settings.set_value("camera","distance",camera_distance)
 	settings.set_value("crosshair","visible",show_crosshair)
 	settings.set_value("crosshair","size",crosshair_size)
@@ -28,6 +34,12 @@ func save_controls() -> Error:
 func _ready():
 	var settings := ConfigFile.new()
 	if settings.load(SETTINGS_PATH)==OK:
+		var mode = settings.get_value("camera","overhead",true)
+		if mode is bool:
+			overhead = mode
+		var height = settings.get_value("camera","overhead_distance",overhead_distance)
+		if (height is float or height is int) and is_finite(height):
+			overhead_distance = clampf(height,MouseLook.NEAR_OVERHEAD,MouseLook.FAR_OVERHEAD)
 		var zoom = settings.get_value("camera","distance",camera_distance)
 		if (zoom is float or zoom is int) and is_finite(zoom):
 			camera_distance = clampf(zoom,MouseLook.MIN_DISTANCE,MouseLook.MAX_DISTANCE)
@@ -60,6 +72,7 @@ func choose(choice: String) -> void:
 	if not chosen_class.is_empty() or not RunSave.CLASSES.has(choice):
 		return
 	chosen_class = choice
+	get_parent().player.passives.restore(choice,1,[])
 	max_mana = RunSave.CLASSES[choice][0]
 	mana = max_mana
 	mana_regen = RunSave.CLASSES[choice][1]
@@ -93,4 +106,44 @@ func _process(delta):
 	if get_tree().paused:
 		return
 
-	mana = minf(max_mana, mana + mana_regen * 30 * delta)
+	if not chosen_class:
+		return
+	var arena = get_parent()
+	var perks = arena.player.passives
+	if perks.count("regen") and arena.life<arena.max_life:
+		regen_elapsed += delta
+		if regen_elapsed>=1.0:
+			regen_elapsed -= 1.0
+			arena.restore_life(0.25*perks.count("regen"))
+	else:
+		regen_elapsed = 0.0
+	if perks.count("reserve"):
+		reserve_elapsed += delta
+		if reserve_elapsed>=1.0:
+			reserve_elapsed -= 1.0
+			if (arena.warrior and arena.warrior.rage*2<arena.warrior.MAX_RAGE) or (not arena.warrior and mana*2<max_mana):
+				recover_resource(perks.count("reserve"))
+	if not perks.count("blood"):
+		mana = minf(max_mana,mana+mana_regen*30*delta*perks.rate("flow",0.1))
+
+func recover_resource(amount: int) -> void:
+	var warrior = get_parent().warrior
+	if warrior:
+		warrior.gain_rage(amount)
+	elif not blood_magic():
+		mana = minf(max_mana,mana+amount)
+
+func blood_magic() -> bool:
+	return get_parent().player.passives.count("blood")>0
+
+func cost_label(cost: int) -> String:
+	return "%d %s" % [cost,"HP" if blood_magic() else "MP"]
+
+func can_pay(cost: int) -> bool:
+	return get_parent().life>cost if blood_magic() else mana>=cost
+
+func pay(cost: int) -> void:
+	if blood_magic():
+		get_parent().life -= cost
+	else:
+		mana -= cost

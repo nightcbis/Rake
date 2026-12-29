@@ -81,13 +81,7 @@ func _build_gestures() -> void:
 	animator.play("Idle")
 
 func points() -> int:
-	return 1+arena.total_seals()-ranks[0]-ranks[1]-ranks[2]
-
-func learn(branch: int, tier: int) -> bool:
-	if branch<0 or branch>=3 or tier<0 or tier>=3 or ranks[branch]!=tier or points()<1:
-		return false
-	ranks[branch] += 1
-	return true
+	return hero.passives.points(battle.level)
 
 func dash_damage() -> int:
 	return 9 if ranks[1]>=3 else 4
@@ -139,8 +133,8 @@ func attack(key: String, aim: Vector3) -> bool:
 	if cooldowns[key]>0.0:
 		return false
 	var data := skill_stats(key)
-	if ui.mana<data.mana:
-		_say("Need %d mana" % data.mana)
+	if not ui.can_pay(data.mana):
+		_say("Need "+ui.cost_label(data.mana))
 		return false
 	var start := battle.flat(hero.position)
 	var heading := battle.flat(aim-start).normalized()
@@ -158,7 +152,7 @@ func attack(key: String, aim: Vector3) -> bool:
 			_say("Aim at an enemy within 3 m")
 			return false
 		heading = start.direction_to(victim.body.position)
-	ui.mana -= data.mana
+	ui.pay(data.mana)
 	cooldowns[key] = data.cooldown
 	hero.hero_model.rotation.y = atan2(-heading.x,-heading.z)
 	hero.play_cast("Rogue/"+key,data.gesture)
@@ -272,7 +266,7 @@ func _physics_process(delta: float) -> void:
 	invulnerable -= delta
 	message_time -= delta
 	for key in cooldowns:
-		cooldowns[key] = maxf(0.0,cooldowns[key]-delta)
+		cooldowns[key] = maxf(0.0,cooldowns[key]-delta*hero.passives.rate("haste",0.05))
 	if spin_time>0:
 		spin_time -= delta
 		if spin_time<=0:

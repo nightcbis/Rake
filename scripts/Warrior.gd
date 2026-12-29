@@ -5,6 +5,8 @@ const FX = preload("res://scripts/WarriorFX.gd")
 const HUD = preload("res://scripts/WarriorHUD.gd")
 const Encounter = preload("res://scripts/Encounter.gd")
 const MAX_RAGE := Skills.MAX_RAGE
+const RAGE_DELAY := 2.0
+const RAGE_LOSS_PER_SECOND := 5.0
 const UP := Vector3.UP
 var arena
 var hero
@@ -12,7 +14,14 @@ var ui
 var hud
 var panels
 var battle := Encounter.new()
-var rage := 0
+var rage_delay := 0.0
+var rage_loss := 0.0
+var rage := 0:
+	set(value):
+		if value > rage:
+			rage_delay = RAGE_DELAY
+			rage_loss = 0.0
+		rage = value
 var ranks: Array[int] = [0,0,0]
 var cooldowns := {}
 var pointer: Vector2
@@ -89,13 +98,18 @@ func _build_gestures() -> void:
 	animator.play("Idle")
 
 func points() -> int:
-	return 1+arena.total_seals()-ranks[0]-ranks[1]-ranks[2]
+	return hero.passives.points(battle.level)
 
-func learn(branch: int, tier: int) -> bool:
-	if branch<0 or branch>=3 or tier<0 or tier>=3 or ranks[branch]!=tier or points()<1:
-		return false
-	ranks[branch] += 1
-	return true
+func _decay_rage(delta: float) -> void:
+	if rage <= 0:
+		return
+	var waiting := minf(delta,rage_delay)
+	rage_delay -= waiting
+	rage_loss += (delta-waiting)*RAGE_LOSS_PER_SECOND
+	var points := floori(rage_loss+0.000001)
+	if points > 0:
+		rage = maxi(0,rage-points)
+		rage_loss = maxf(0.0,rage_loss-points)
 
 func gain_rage(amount: int) -> void:
 	rage = clampi(rage+amount,0,MAX_RAGE)
@@ -197,7 +211,7 @@ func attack(key: String, aim: Vector3) -> bool:
 				end = victim.body.position
 				battle.hurt(victim,data.damage)
 				var previous := rage
-				gain_rage(data.gain)
+				gain_rage(roundi(data.gain*hero.passives.rate("flow",0.1)))
 				_say("Sword Strike   ·   +%d Rage" % (rage-previous))
 			_effect(key,start,end,data.gesture)
 		"M2","Q":
@@ -255,10 +269,11 @@ func _physics_process(delta: float) -> void:
 			guard.queue_free()
 		set_physics_process(false)
 		return
+	_decay_rage(delta)
 	invulnerable -= delta
 	message_time -= delta
 	for key in cooldowns:
-		cooldowns[key] = maxf(0.0,cooldowns[key]-delta)
+		cooldowns[key] = maxf(0.0,cooldowns[key]-delta*hero.passives.rate("haste",0.05))
 	if hero.holding_block():
 		if not is_instance_valid(guard):
 			guard = _effect("Guard",hero.position,hero.position,INF)

@@ -189,7 +189,7 @@ func test_panels() -> void:
 	a.ui.mana = 10
 	await key(KEY_1)
 	await key(KEY_2)
-	check(world.life==45 and a.ui.mana==32.5 and hud.flask_counts[0].text=="4" and hud.flask_counts[1].text=="2","Flasks")
+	check(world.life==95 and a.ui.mana==77.5 and hud.flask_counts[0].text=="4" and hud.flask_counts[1].text=="2","Flasks")
 	for pair in [[KEY_X,"Spells"],[KEY_K,"Talents"],[KEY_I,"Bag"]]:
 		await key(pair[0])
 		check(paused and hud.page==pair[1],"Panel "+pair[1])
@@ -199,11 +199,11 @@ func test_panels() -> void:
 			check(not hud.preview_wolf and a.wolf_form and hud.titles.M1.text=="Fang","Guide changed the live form")
 		await key(KEY_ESCAPE)
 		check(not paused,"Panel remained open")
-	check(not a.learn(0,1) and a.learn(0,0) and a.points()==0 and not a.learn(1,0),"Talent prerequisites")
-	world.maps_cleared = 2
-	for branch in 3:
-		for tier in range(a.ranks[branch],3):
-			check(a.learn(branch,tier),"Talent unavailable")
+	check(a.points()==0,"No talents before level 10")
+	a.battle.level = 18
+	for offset in [0,1,34,67,3,36,69,73,40]:
+		check(a.hero.passives.take(offset,18),"Druid path unavailable")
+	a.hero.passives.sync_training(a)
 	var skills = a.Skills
 	check(skills.stats("M1",a.ranks,false).damage==13 and skills.stats("M1",a.ranks,true).damage==21,"Hunt damage")
 	check(a.bound_damage()==18 and skills.stats("M2",a.ranks,true).heal==10,"Hunt upgrades")

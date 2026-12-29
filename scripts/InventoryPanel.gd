@@ -102,10 +102,10 @@ func _build_profile() -> void:
 	Style.place(frame,editor,Rect2(CENTER-145,307,290,43))
 	editor.hide()
 	Style.ornament(frame,Vector2(CENTER,359),416)
-	var names := ["Health","Rage" if hero=="Warrior" else "Mana","Damage","Armor","Move speed"]
+	var names := ["Health","Rage" if hero=="Warrior" else "Mana","Damage","Armor","Move speed","Skill cost reduction"]
 	var colors := [Color("de6269"),Color("f6ae57" if hero=="Warrior" else "61b5ef")]
 	for i in names.size():
-		var y: int = [373,425,484,524,564][i]
+		var y: int = [373,425,474,508,542,576][i]
 		var label := Style.label(frame,names[i],Rect2(LEFT,y,217,30),16,Style.SILVER)
 		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 		captions.append(label)
@@ -122,6 +122,7 @@ func _build_profile() -> void:
 
 func _wire_slot(slot: Slot) -> void:
 	slot.bag = bag
+	slot.comparison_hero = hero
 	slot.mouse_entered.connect(_select.bind(slot))
 	slot.focus_entered.connect(_select.bind(slot))
 	slot.pressed.connect(_click.bind(slot))
@@ -142,8 +143,8 @@ func _build_grid() -> void:
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	effect = Style.label(details,"",Rect2(18,34,338,24),15,Style.SILVER)
 	effect.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	for i in Catalog.TIERS.size():
-		var line := Style.label(details,"",Rect2(18,60+i*22,465,22),15,Style.IVORY)
+	for i in 6:
+		var line := Style.label(details,"",Rect2(18,58+i*19,465,19),14,Style.IVORY)
 		line.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 		modifiers.append(line)
 	action = Style.button(details,"",Rect2(361,12,122,41),_activate,true)
@@ -196,7 +197,7 @@ func cancel_name() -> void:
 
 func _progress() -> void:
 	var battle = panels.arena.population
-	var xp := "MAX" if battle.level==battle.unlocks.size() else "%d / %d XP" % [battle.xp,battle.xp_per_level]
+	var xp := "MAX" if battle.level==battle.MAX_LEVEL else "%d / %d XP" % [battle.xp,battle.xp_per_level]
 	var prefix := hero.to_upper()+"   ·   " if bag.character_name else ""
 	level_label.text = "%sLEVEL %d   ·   %s" % [prefix,battle.level,xp]
 
@@ -227,8 +228,10 @@ func refresh() -> void:
 	var scale: int = active.battle.hp_scale
 	captions[2].text = "Damage  ·  "+skill.title
 	values[2].text = str(bag.hit_damage(skill.damage,scale)*scale)
-	values[3].text = "%d%%" % bag.armor()
+	values[3].text = "%s%%" % String.num(arena.armor_rating(),1).trim_suffix(".0")
 	values[4].text = String.num(panels.player.movement_speed(),2).trim_suffix(".0")
+	var resource := "Rage" if arena.warrior else ("HP" if panels.ui.blood_magic() else "MP")
+	values[5].text = "%d %s" % [bag.resource_reduction(),resource]
 	for i in slots.size():
 		slots[i].display(bag.slots[i],panels.flasks)
 	for kind in equipment:

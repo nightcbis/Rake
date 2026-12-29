@@ -2,6 +2,7 @@ extends RefCounted
 
 # Keep the original single save readable until that class has its own file.
 static var legacy_slot := "user://rake-run.save"
+const Passives = preload("res://scripts/Passives.gd")
 const MAGIC := 0x52414B45
 const VERSION := 1
 const CLASSES := {"Mage":[100,0.2],"Necromancer":[80,0.15],"Rogue":[60,0.1],"Warrior":[0,0.0],"Druid":[90,0.18]}
@@ -62,6 +63,8 @@ static func _validated_run(data: Dictionary) -> Dictionary:
 		return {}
 	if not data.level is int or data.level<1 or not data.map_id is int:
 		return {}
+	if data.level>Passives.MAX_LEVEL or not data.get("passives",[]) is Array or not Passives.new().restore(data.hero,data.level,data.get("passives",[])):
+		return {}
 	if data.map_id not in range(Court.NAMES.size()) or data.cleared not in range(Court.SEALS+1):
 		return {}
 	if data.map_id == Court.VILLAGE and (data.cleared != 0 or data.guarding or data.intro):
@@ -74,12 +77,12 @@ static func _validated_run(data: Dictionary) -> Dictionary:
 		return {}
 	if not data.get("gold",0) is int or data.get("gold",0)<0 or not data.get("gold_drops",[]) is Array:
 		return {}
-	if not data.get("chest_open",false) is bool:
+	if not data.get("boss_defeated",false) is bool or not data.get("open_chests",[]) is Array:
 		return {}
 	for drop in data.get("gold_drops",[]):
 		if not drop is Array or drop.size()!=2 or not drop[0] is Vector3 or not drop[0].is_finite():
 			return {}
-		if not drop[1] is int or drop[1]<1 or drop[1]>(8 if data.map_id==0 else 3):
+		if not drop[1] is int or drop[1]<1 or drop[1]>(8 if data.map_id<Court.OUTDOOR else 3):
 			return {}
 	match data.hero:
 		"Mage":
@@ -208,7 +211,7 @@ static func capture_hero(ui) -> Dictionary:
 	var active = arena.active_controller()
 	var data := {
 		"hero":ui.chosen_class,"maps_cleared":arena.maps_cleared,
-		"gold":player.gold,
+		"gold":player.gold,"passives":player.passives.chosen.duplicate(),
 		"bag":player.bag.snapshot(),
 		"level":arena.population.level,"xp":arena.population.xp,"guardians":arena.population.guardians_defeated,
 		"travel_cooldown":player.travel_cooldown,"life":arena.life,"mana":ui.mana,
@@ -262,7 +265,11 @@ static func capture(ui) -> Dictionary:
 	})
 	var battle = arena.population
 	if battle.court.dungeon:
-		data.chest_open = not battle.court.dungeon.chest.visible
+		data.open_chests = []
+		for i in battle.court.dungeon.chests.size():
+			if not battle.court.dungeon.chests[i].visible:
+				data.open_chests.append(i)
+		data.boss_defeated = battle.court.dungeon.boss_defeated
 	data.gold_drops = []
 	for drop in battle.gold_drops:
 		data.gold_drops.append([drop.position,drop.amount])
@@ -322,8 +329,15 @@ static func restore(ui, data: Dictionary) -> void:
 	var arena = ui.get_parent()
 	var player = arena.player
 	arena.cleared = data.cleared
-	for i in arena.cleared:
-		arena.get_node("Court").gates[i].queue_free()
+	var court = arena.get_node("Court")
+	if court.dungeon:
+		court.dungeon.boss_defeated = data.get("boss_defeated",false)
+		for index in data.get("open_chests",[]):
+			if index in range(court.dungeon.chests.size()):
+				court.dungeon.chests[index].hide()
+	else:
+		for i in arena.cleared:
+			court.gates[i].queue_free()
 	arena.intro = data.intro
 	arena.guarding = data.guarding
 	arena.timer = data.timer
@@ -351,10 +365,11 @@ static func restore_hero(ui, data: Dictionary, arriving := false) -> void:
 	var player = arena.player
 	arena.maps_cleared = data.get("maps_cleared",0)
 	player.gold = data.get("gold",0)
+	player.passives.restore(data.hero,data.level,data.get("passives",[]))
 	player.travel_cooldown = data.travel_cooldown
 	player.speed = data.speed
 	player.jump_speed = data.jump
-	arena.get_node("Camera3D").position = player.position+Vector3(0,9,10)
+	ui.get_node("Crosshair")._follow()
 	arena.life = data.life
 	ui.max_mana = data.max_mana
 	ui.mana = data.mana
@@ -416,8 +431,8 @@ static func _restore_encounter(battle, data: Dictionary) -> void:
 	var arena = battle.arena
 	var active = battle.master
 	var focused: int = 0 if data.intro else data.cleared+1
-	if battle.court.dungeon and data.get("chest_open",false):
-		battle.court.dungeon.chest.hide()
+	if battle.court.dungeon:
+		focused = 0
 	for state in data.get("enemies",[]):
 		var seal: int = state.get("seal",focused if state.kind=="Guardian" else -1)
 		var is_boss: bool = data.guarding and seal==focused
@@ -435,7 +450,7 @@ static func _restore_encounter(battle, data: Dictionary) -> void:
 		battle.drop_gold(drop[0],drop[1])
 	if data.has("patrol_state"):
 		battle.patrol_rng.state = data.patrol_state
-	else:
+	elif not battle.court.dungeon:
 		# Older saves stored only groups that had appeared. Append the remaining
 		# residents after all survivors to preserve attack and poison indices.
 		var last: int = focused if data.guarding else data.cleared

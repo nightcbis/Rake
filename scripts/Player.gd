@@ -7,6 +7,7 @@ signal dash_step(from: Vector3, to: Vector3)
 @export var jump_speed := 7.5
 @onready var animator := $Hero.find_child("AnimationPlayer", true, false) as AnimationPlayer
 var cooldown := 0.0
+var passives := preload("res://scripts/Passives.gd").new()
 var gold := 0
 var bag := preload("res://scripts/Inventory.gd").new()
 var hero_model: Node3D
@@ -147,7 +148,7 @@ func holding_block() -> bool:
 
 func movement_speed() -> float:
 	var wolf: bool = travel_name=="Bound" and get_parent().druid.wolf_form
-	return speed*1.25 if wolf else speed
+	return speed*(1.25 if wolf else 1.0)*passives.rate("speed",0.03)*passives.rate("iron",-0.15)
 
 func _physics_process(delta: float) -> void:
 	var direction := Input.get_vector("left", "right", "forward", "back")
@@ -162,7 +163,7 @@ func _physics_process(delta: float) -> void:
 		if travel_time > 0.0:
 			return
 	var blocking := holding_block()
-	var pace := speed*0.4 if blocking else movement_speed()
+	var pace := movement_speed()*0.4 if blocking else movement_speed()
 	if travel_name=="Bound" and get_parent().druid.wolf_form:
 		if not direction.is_zero_approx() and animator.current_animation!=cast_animation:
 			hero_model.rotation.y = atan2(-direction.x,-direction.y)

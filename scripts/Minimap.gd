@@ -20,8 +20,10 @@ var rays: Array[PackedInt32Array] = []
 var fog: ImageTexture
 var chart := ShaderMaterial.new()
 var arrow := Node2D.new()
+var boss_arrow := Node2D.new()
 var last_cell := -1
 var last_seal := -1
+var last_open := false
 var portal_known := false
 
 func _ready() -> void:
@@ -46,6 +48,9 @@ func _ready() -> void:
 	face.material = chart
 	face.size = size
 	add_child(face)
+	add_child(boss_arrow)
+	boss_arrow.hide()
+	boss_arrow.draw.connect(_draw_boss_arrow)
 	add_child(arrow)
 	arrow.position = CENTER
 	arrow.draw.connect(_draw_arrow)
@@ -180,10 +185,11 @@ func _reveal(cell: int) -> void:
 func _track() -> void:
 	var at: Vector3 = hero.position
 	var cell := _cell(at)
-	if cell>=0 and (cell!=last_cell or last_seal!=arena.cleared):
+	if cell>=0 and (cell!=last_cell or last_seal!=arena.cleared or last_open!=arena.portal_open()):
 		_reveal(cell)
 		last_cell = cell
 		last_seal = arena.cleared
+		last_open = arena.portal_open()
 		var exit_cell := _cell(court.exit_position)
 		portal_known = arena.portal_open() and exit_cell >= 0 and explored[exit_cell] != 0
 		chart.set_shader_parameter("portal_known",portal_known)
@@ -194,6 +200,26 @@ func _track() -> void:
 	chart.set_shader_parameter("focus",focus)
 	var forward: Vector3 = -hero.hero_model.global_basis.z
 	arrow.rotation = Vector2(forward.x,forward.z).angle()+PI/2.0
+	_track_boss(at)
+
+func _track_boss(at: Vector3) -> void:
+	if court.dungeon and arena.cleared>=court.dungeon.REQUIRED and not court.dungeon.boss_defeated:
+		for unit in arena.population.enemies:
+			if unit.seal==court.SEALS and unit.hp>0:
+				var offset: Vector3 = unit.body.position-at
+				var direction := Vector2(offset.x,offset.z).normalized()
+				boss_arrow.visible = not direction.is_zero_approx()
+				boss_arrow.position = CENTER+direction*70
+				boss_arrow.rotation = direction.angle()+PI/2
+				return
+	boss_arrow.hide()
+
+func _draw_boss_arrow() -> void:
+	var shape := PackedVector2Array([Vector2(0,-11),Vector2(10,8),Vector2(0,4),Vector2(-10,8)])
+	boss_arrow.draw_colored_polygon(shape,Color("ff6436"))
+	shape.append(shape[0])
+	boss_arrow.draw_polyline(shape,INK,4,true)
+	boss_arrow.draw_polyline(shape,Color("ffdf97"),1.4,true)
 
 func _process(_delta: float) -> void:
 	visible = not get_tree().paused and not arena.won and arena.life>0

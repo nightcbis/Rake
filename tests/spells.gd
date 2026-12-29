@@ -183,9 +183,9 @@ func run() -> void:
 	reset_target()
 	world.life = 1
 	await cast("RR",target)
-	check(world.life==4 and boss.hp==100 and mage.casts.is_empty(),"RR failed to heal the caster for three life")
+	check(world.life==1+world.max_life*0.25 and boss.hp==100 and mage.casts.is_empty(),"RR failed to heal the caster for 25% of maximum life")
 	await frames(92)
-	check(world.life==4,"Mage gained life passively")
+	check(world.life==1+world.max_life*0.25,"Mage gained life passively")
 	world.life = world.MAX_LIFE
 	mage.ui.mana = 100
 	await cast("RR",target)
@@ -221,8 +221,8 @@ func run() -> void:
 	await key(KEY_ESCAPE)
 	await key(KEY_K)
 	check(paused and mage.hud.page=="Talents","Talent menu did not open")
-	mage.hud._learn(0)
-	check(Catalog.stats("Fireball",mage.levels).damage==30 and mage.points()==1,"Talent did not change live spell stats")
+	mage.hud.overlay.get_child(0).learn.pressed.emit()
+	check(Catalog.stats("Fireball",mage.levels).damage==30 and mage.points()==mage.battle.level-10,"Talent did not change live spell stats")
 	await key(KEY_K)
 	check(not paused,"Menu did not close")
 	check(world.get_child_count()==old_size and world.get_node("Court").get_child_count()==pieces,"Leaked geometry")

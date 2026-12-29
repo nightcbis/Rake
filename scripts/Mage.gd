@@ -73,11 +73,7 @@ func _build_gestures() -> void:
 	animator.play("Idle")
 
 func points() -> int:
-	return 2+battle.guardians_defeated-levels[0]-levels[1]-levels[2]-levels[3]
-
-func learn(element: int) -> void:
-	if element >= 0 and element < levels.size() and points()>0 and levels[element]<2:
-		levels[element] += 1
+	return hero.passives.points(battle.level)
 
 func unlocked(spell: String) -> bool:
 	return battle.unlocked(spell)
@@ -132,7 +128,10 @@ func _say(text: String) -> void:
 	message_time = 1.4
 
 func spell_stats(spell: String) -> Dictionary:
-	return hero.bag.enhance("Mage",Catalog.stats(spell,levels),spell)
+	var data := Catalog.stats(spell,levels)
+	if data.has("heal_fraction"):
+		data.heal = arena.max_life * data.heal_fraction
+	return hero.bag.enhance("Mage",data,spell)
 
 func cast_spell(spell: String, aim: Vector3) -> bool:
 	if not Catalog.SPELLS.has(spell) or arena.won or arena.life<=0 or get_tree().paused:
@@ -144,8 +143,9 @@ func cast_spell(spell: String, aim: Vector3) -> bool:
 	if spell == "Healing Waters" and arena.life >= arena.max_life:
 		_say("Already at full life")
 		return false
-	if ui.mana < data.mana:
-		_say("Need %d mana" % data.mana)
+	var cost: int = data.mana
+	if not ui.can_pay(cost):
+		_say("Need "+ui.cost_label(cost))
 		return false
 	var start := battle.flat(hero.position)
 	var offset := battle.flat(aim-start)
@@ -164,7 +164,7 @@ func cast_spell(spell: String, aim: Vector3) -> bool:
 	if not battle.clear_path(start,target):
 		_say("Blocked by terrain")
 		return false
-	ui.mana -= data.mana
+	ui.pay(cost)
 	hero.play_cast("Magic/"+spell,data.speed)
 	var fx := SpellEffects.new()
 	arena.add_child(fx)
@@ -285,7 +285,7 @@ func _physics_process(dt: float) -> void:
 	if arena.life<=0 or arena.won:
 		return
 	invulnerable -= dt
-	bolt_cooldown = maxf(0.0,bolt_cooldown-dt)
+	bolt_cooldown = maxf(0.0,bolt_cooldown-dt*hero.passives.rate("haste",0.05))
 	message_time -= dt
 	if not is_instance_valid(ward):
 		blocks = 0

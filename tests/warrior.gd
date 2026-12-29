@@ -95,7 +95,18 @@ func run() -> void:
 	world.life = 40
 	await key(KEY_1)
 	await key(KEY_2)
-	check(world.life==65 and warrior.rage==25,"Health and Rage potions")
+	check(world.life==100 and warrior.rage==25,"Health and Rage potions")
+	warrior._decay_rage(1.5)
+	check(warrior.rage==25,"Potion did not delay decay")
+	warrior.gain_rage(5)
+	warrior._decay_rage(2.0)
+	check(warrior.rage==30,"Gain did not restart delay")
+	for i in 60:
+		warrior._decay_rage(1.0/60.0)
+	check(warrior.rage==25,"Expected five Rage lost per second")
+	warrior.gain_rage(1)
+	warrior._decay_rage(2.2)
+	check(warrior.rage==25,"Decay did not resume after gain")
 	await key(KEY_I)
 	check(paused and warrior.panels.inventory_panel.visible,"Warrior inventory")
 	await key(KEY_ESCAPE)
@@ -103,6 +114,8 @@ func run() -> void:
 	check(paused and hud.page=="Spells","Skill guide missing")
 	await key(KEY_Q)
 	check(warrior.rage==25,"Skill fired through guide")
+	warrior._decay_rage(10.0)
+	check(warrior.rage==0,"Decay went below zero")
 	await key(KEY_ESCAPE)
 	reset()
 	warrior.rage = 0
@@ -115,11 +128,11 @@ func run() -> void:
 	var other = warrior.battle.enemies[0]
 	other.body.position = boss.body.position+Vector3.RIGHT
 	await mouse(MOUSE_BUTTON_LEFT,warrior.pointer)
-	check(boss.hp==92 and other.hp==30 and warrior.rage==20,"M1 hit a second enemy or gained incorrect Rage")
+	check(boss.hp==92 and other.hp==30 and warrior.rage==5,"M1 hit a second enemy or gained incorrect Rage")
 	await frames(28)
 	aim(other.body.position)
 	await mouse(MOUSE_BUTTON_LEFT,warrior.pointer)
-	check(boss.hp==92 and other.hp==22 and warrior.rage==40,"M1 did not follow the cursor to the other enemy")
+	check(boss.hp==92 and other.hp==22 and warrior.rage==10,"M1 did not follow the cursor to the other enemy")
 	warrior.rage = 20
 	aim(boss.body.position)
 	await frames(28)
@@ -134,7 +147,7 @@ func run() -> void:
 		strike.pressed = down
 		Input.parse_input_event(strike)
 		await frames(36 if down else 31)
-	check(warrior.rage==40 and boss.hp==84,"Holding Mouse 1 should repeat attacks until release")
+	check(warrior.rage==10 and boss.hp==84,"Holding Mouse 1 should repeat attacks until release")
 	warrior.gain_rage(125)
 	check(warrior.rage==100,"Rage exceeded cap")
 	await key(KEY_2)
@@ -174,18 +187,20 @@ func run() -> void:
 		check(boss.hp==100-damage and not is_instance_valid(fx),"Damage or cleanup for "+id)
 		print("Checked ",id,"   ",100-boss.hp," damage")
 	await key(KEY_K)
+	warrior.battle.level = 10
+	hud.overlay.get_child(0)._refresh()
 	check(paused and warrior.points()==1,"Talents or point count")
-	hud._learn(0,0)
-	check(warrior.points()==0 and hud.details.M1.damage==11 and not warrior.learn(0,1),"Warrior talent upgrade")
+	hud.overlay.get_child(0).learn.pressed.emit()
+	check(warrior.points()==0 and hud.details.M1.damage==11 and hud.overlay.get_child(0).learn.disabled,"Warrior talent upgrade")
 	await key(KEY_ESCAPE)
 	for branch in 3:
 		world.cleared = 2
 		warrior.ranks.assign([0,0,0])
-		for tier in 3: check(warrior.learn(branch,tier),"Warrior talent path")
+		warrior.ranks[branch] = 3
 		match branch:
 			0: check(Skills.stats("Q",warrior.ranks).damage==29 and Skills.stats("Q",warrior.ranks).reach==4.8,"Sword tree")
 			1: check(Skills.stats("R",warrior.ranks).damage==14 and Skills.stats("E",warrior.ranks).stun==2.0 and Skills.stats("M2",warrior.ranks).stun==2.6,"Shield tree")
-			2: check(Skills.stats("M1",warrior.ranks).gain==25 and Skills.stats("T",warrior.ranks).cost==45 and Skills.stats("T",warrior.ranks).damage==19,"Fury tree")
+			2: check(Skills.stats("M1",warrior.ranks).gain==10 and Skills.stats("T",warrior.ranks).cost==45 and Skills.stats("T",warrior.ranks).damage==19,"Fury tree")
 	if not failed:
 		print("PASS: Warrior skill costs, Rage generation, block, flasks, six attacks, damage, talents, menus and cooldowns")
 	quit(1 if failed else 0)

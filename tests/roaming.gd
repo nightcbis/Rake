@@ -32,12 +32,15 @@ func run() -> void:
 			check(unit.body.is_inside_tree() and court.walkable(unit.home),who+" invalid spawn "+str(unit.home))
 			if unit.seal>=0:
 				seals[unit.seal] = unit
-			else:
+			elif not court.dungeon:
 				var zone := floori(-unit.home.z/(court.stride*5.0))
 				if id==Court.CASTLE:
 					zone = Court.Castle.STAGE[Court.Castle.room_at(unit.home)]
 				sections[zone] += 1
-		check(entries.size()==21 and seals.size()==6 and sections==[3,3,3,3,3],"Missing residents at map entry")
+		if court.dungeon:
+			check(entries.size()==20 and seals.size()==5 and court.gates.is_empty(),"Incorrect dungeon residents")
+		else:
+			check(entries.size()==21 and seals.size()==6 and sections==[3,3,3,3,3],"Missing residents at map entry")
 		for i in 96:
 			await physics_frame
 		for kind in battle.SENTRIES:
@@ -46,7 +49,7 @@ func run() -> void:
 		for unit in entries:
 			if unit.body.position.distance_to(unit.home)>0.25:
 				walked += 1
-		check(walked>=17 and seals[5].body.position.distance_to(seals[5].home)>0.25,"Distant enemies did not patrol")
+		check(walked>=entries.size()-5 and seals[seals.size()-1].body.position.distance_to(seals[seals.size()-1].home)>0.25,"Distant enemies did not patrol")
 		# Put one sentry on a clear approach and measure pursuit, impact and feedback.
 		for unit in entries:
 			unit.delay = 9999
@@ -67,30 +70,35 @@ func run() -> void:
 			await physics_frame
 			check(ally.hp==2.5,"Incorrect damage against summoned ally")
 		chaser.delay = 9999
-		w.player.position = court.path[5]
-		await physics_frame
-		await physics_frame
-		check(battle.boss==seals[1] and battle.enemies==entries and seals[0].body.visible,"Seal approach respawned, moved or removed a resident")
-		var gate: Vector3 = court.gates[0].position
-		w.player.position = gate+Vector3.BACK*2
-		chaser.body.position = gate+Vector3.FORWARD*2
-		chaser.home = chaser.body.position
-		chaser.destination = chaser.home
-		chaser.alert = false
-		chaser.delay = 0
-		for i in 130:
+		if court.dungeon:
+			w.player.position = seals[1].home
 			await physics_frame
-			check(not chaser.alert and chaser.body.position.z<gate.z,"Pursuit crossed a locked seal")
+			check(battle.enemies==entries and seals[0].body.visible,"Missing guardian")
+		else:
+			w.player.position = court.path[5]
+			await physics_frame
+			await physics_frame
+			check(battle.boss==seals[1] and battle.enemies==entries and seals[0].body.visible,"Seal approach respawned, moved or removed a resident")
+			var gate: Vector3 = court.gates[0].position
+			w.player.position = gate+Vector3.BACK*2
+			chaser.body.position = gate+Vector3.FORWARD*2
+			chaser.home = chaser.body.position
+			chaser.destination = chaser.home
+			chaser.alert = false
+			chaser.delay = 0
+			for i in 130:
+				await physics_frame
+				check(not chaser.alert and chaser.body.position.z<gate.z,"Pursuit crossed a locked seal")
 		battle.hurt(seals[1],999)
 		battle.hurt(chaser,999)
-		check(w.cleared==1 and battle.enemies.size()==19,"Killed enemies were replaced")
+		check(w.cleared==1 and battle.enemies.size()==entries.size()-2,"Killed enemies were replaced")
 		var data := Save.capture(ui)
 		set_meta("rake_resume",data)
 		reload_current_scene()
 		await scene_changed
 		w = current_scene
 		battle = w.population
-		check(battle.enemies.size()==19 and w.cleared==1,"Reload respawned a defeated enemy")
+		check(battle.enemies.size()==entries.size()-2 and w.cleared==1,"Reload respawned a defeated enemy")
 		for i in battle.enemies.size():
 			var unit = battle.enemies[i]
 			var state: Dictionary = data.enemies[i]

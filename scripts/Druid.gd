@@ -54,13 +54,7 @@ func _ready() -> void:
 	add_child(hud)
 
 func points() -> int:
-	return 1+arena.total_seals()-ranks[0]-ranks[1]-ranks[2]
-
-func learn(branch: int, tier: int) -> bool:
-	if branch not in range(3) or tier not in range(3) or ranks[branch]!=tier or points()<1:
-		return false
-	ranks[branch] += 1
-	return true
+	return hero.passives.points(battle.level)
 
 func _say(text: String) -> void:
 	message = text
@@ -144,8 +138,8 @@ func attack(key: String, aim: Vector3) -> bool:
 	if key=="E" and arena.life>=arena.max_life:
 		_say("Already at full health")
 		return false
-	if ui.mana<data.mana:
-		_say("Need %d mana" % data.mana)
+	if not ui.can_pay(data.mana):
+		_say("Need "+ui.cost_label(data.mana))
 		return false
 	var start := battle.flat(hero.position)
 	var offset := battle.flat(aim-start)
@@ -156,7 +150,7 @@ func attack(key: String, aim: Vector3) -> bool:
 	if data.id in ["Roots","Moon"] and not battle.clear_path(start,target):
 		_say("Aim within line of sight")
 		return false
-	ui.mana -= data.mana
+	ui.pay(data.mana)
 	cooldowns[key] = data.cooldown
 	if data.reach>0:
 		hero.hero_model.rotation.y = atan2(-heading.x,-heading.z)
@@ -255,7 +249,7 @@ func _physics_process(delta: float) -> void:
 	message_time -= delta
 	bark_time = maxf(0.0,bark_time-delta)
 	for key in cooldowns:
-		cooldowns[key] = maxf(0.0,cooldowns[key]-delta)
+		cooldowns[key] = maxf(0.0,cooldowns[key]-delta*hero.passives.rate("haste",0.05))
 	if repeating:
 		repeating = Input.is_action_pressed("druid_primary")
 		if repeating and cooldowns.M1<=0:

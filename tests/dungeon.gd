@@ -1,6 +1,7 @@
 extends SceneTree
 
 const Court = preload("res://scripts/Court.gd")
+const Save = preload("res://scripts/RunSave.gd")
 const MOVE := ["left", "right", "forward", "back"]
 
 func _initialize() -> void:
@@ -70,6 +71,63 @@ func _basic_attack(warrior, camera: Camera3D, target: Vector3) -> void:
 	for i in 27:
 		await physics_frame
 
+func _open_dungeon(game, court, who: String) -> void:
+	var plan = court.dungeon
+	var hero = game.player
+	var battle = game.population
+	assert(court.gates.is_empty() and not game.portal_open())
+	var guardians := {}
+	for enemy in battle.enemies:
+		enemy.delay = 9999
+		if enemy.seal>=0:
+			guardians[enemy.seal] = enemy
+	assert(guardians.size()==5)
+	# Sweep the actual character capsule all the way through all three routes
+	# while the guardians are still alive, including the final chamber.
+	for route in plan.routes:
+		hero.position = Vector3.UP*0.05
+		for point in route:
+			var target: Vector3 = plan._world(point)+Vector3.UP*0.05
+			var collision = hero.move_and_collide(target-hero.position)
+			assert(not collision and hero.position.distance_to(target)<0.02)
+		assert(hero.position.distance_to(plan.boss_site)<0.1)
+		assert(not hero.move_and_collide(court.exit_position-plan.boss_site))
+		assert(not game.portal_open())
+	hero.position = Vector3.ZERO
+	for id in [4,2,1]:
+		battle.hurt(guardians[id],9999)
+		assert(not game.portal_open())
+		assert(battle.enemies.filter(func(e): return e.seal==5).size()==int(game.cleared>=3))
+	assert(game.cleared==3)
+	var final = battle.enemies.back()
+	battle.hurt(final,1)
+	var hp: float = final.hp
+	hero.position = plan.treasures[0]
+	battle.advance(0.01)
+	assert(not plan.chests[0].visible and battle.gold_drops.back().amount==8)
+	hero.position = Vector3.ZERO
+	var saved := Save.capture(game.get_node("GameUI"))
+	assert(not Save._validated_run(saved).is_empty())
+	set_meta("rake_resume",saved)
+	reload_current_scene()
+	await scene_changed
+	game = current_scene
+	court = game.get_node("Court")
+	battle = game.population
+	final = battle.enemies.back()
+	assert(not court.dungeon.chests[0].visible and court.dungeon.chests[1].visible)
+	assert(final.seal==5 and final.hp==hp and game.cleared==3 and not game.portal_open())
+	assert(battle.enemies.filter(func(e): return e.seal in [0,3]).size()==2)
+	battle.hurt(final,9999)
+	assert(game.portal_open() and court.portal.visible)
+	game.player.position = court.exit_position
+	await scene_changed
+	assert(current_scene.get_node("Court").map_id==Court.VILLAGE and current_scene.maps_cleared==1)
+	print("PASS: ",Court.NAMES[saved.map_id]," • three open routes, nonsequential guardians, boss reload, portal • ",who)
+	var village = current_scene
+	root.remove_child(village)
+	village.free()
+
 func run() -> void:
 	var scene := load(ProjectSettings.get_setting("application/run/main_scene")) as PackedScene
 	var args := OS.get_cmdline_user_args()
@@ -94,6 +152,9 @@ func run() -> void:
 		var camera := game.get_node("Camera3D") as Camera3D
 		await physics_frame
 		await physics_frame
+		if court.dungeon:
+			await _open_dungeon(game,court,who)
+			continue
 		var frames := 0
 		var kills := 0
 		var route: Array[Vector3] = []

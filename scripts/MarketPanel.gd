@@ -36,6 +36,7 @@ func open(owner_panels, on_close: Callable) -> void:
 	bag_slots = BagView.build_backpack(frame,Vector2(26,84))
 	for slot in bag_slots:
 		slot.bag = panels.player.bag
+		slot.comparison_hero = panels.ui.chosen_class
 		slot.pressed.connect(_select.bind(slot))
 		slot.moved.connect(_swap)
 	var details := Panel.new()
@@ -57,6 +58,8 @@ func open(owner_panels, on_close: Callable) -> void:
 				continue
 			var slot := Slot.new()
 			Style.place(frame,slot,Rect2(562+66*(stock_slots.size()%10),y+22,58,56))
+			slot.comparison_hero = panels.ui.chosen_class
+			slot.comparison_bag = panels.player.bag
 			slot.display_item(id,null)
 			slot.tooltip_text = Catalog.tooltip(id,panels.ui.chosen_class)
 			slot.pressed.connect(_select.bind(slot))

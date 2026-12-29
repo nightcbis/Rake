@@ -71,9 +71,11 @@ func run() -> void:
 	await key(KEY_ESCAPE)
 	await key(KEY_K)
 	check(paused and necro.hud.page == "Talents", "Talent menu unavailable")
-	necro.learn(2)
+	check(necro.hud.overlay.get_child(0).learn.disabled,"Early talent")
+	battle.level = 10
 	check(necro.talents.is_empty(), "Tier bypass")
-	necro.hud._learn(0)
+	necro.hud.overlay.get_child(0)._refresh()
+	necro.hud.overlay.get_child(0).learn.pressed.emit()
 	check(necro.capacity()==6 and necro.points()==0, "Legion or point budget failed")
 	await key(KEY_K)
 	await key(KEY_I)
@@ -98,7 +100,7 @@ func run() -> void:
 	necro.ui.mana = 80
 	world.life = 2
 	await mouse(MOUSE_BUTTON_RIGHT,screen)
-	check(world.life==3 and battle.boss.hp==6 and necro.ui.mana<72, "Mouse 2 did not drain")
+	check(is_equal_approx(world.life,3.0) and battle.boss.hp==6 and necro.ui.mana<72, "Mouse 2 did not drain")
 	await mouse(MOUSE_BUTTON_LEFT,screen)
 	await frames(38)
 	check(battle.corpses.size()==1,"Missing corpse")
@@ -148,7 +150,7 @@ func run() -> void:
 	await start()
 	world.cleared = 2
 	for index in [0,1,2]:
-		necro.learn(index)
+		necro.talents.append(necro.TRAITS[index][0])
 	necro.raise_skeleton(world.player.position+Vector3.RIGHT)
 	necro.raise_skeleton(world.player.position+Vector3.LEFT)
 	check(battle.allies[0].expiry < 0 and battle.allies[1].ranged, "Bone talents missing")
@@ -159,7 +161,7 @@ func run() -> void:
 	await start()
 	world.cleared = 2
 	for index in [3,4,5]:
-		necro.learn(index)
+		necro.talents.append(necro.TRAITS[index][0])
 	target = world.foe.position
 	world.life = world.MAX_LIFE-4
 	necro.cast("M2",target)
@@ -173,7 +175,7 @@ func run() -> void:
 	await start()
 	world.cleared = 2
 	for index in [6,7,8]:
-		necro.learn(index)
+		necro.talents.append(necro.TRAITS[index][0])
 	target = world.foe.position
 	var victim = battle.enemies[0]
 	victim.body.position = target+Vector3.RIGHT*1.2

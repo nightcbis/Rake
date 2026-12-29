@@ -25,7 +25,7 @@ func _init(panels, data: Dictionary) -> void:
 	for flask in panels.flasks:
 		carried.append(Flask.new(flask.kind,flask.amount,flask.charges,flask.percentage))
 	for i in POTIONS.size():
-		stored.append(Flask.new(i,0.25,data.potions[i]))
+		stored.append(Flask.new(i,Flask.STRENGTH[i],data.potions[i]))
 
 static func initial_slots(potions: Array) -> Array[String]:
 	var slots: Array[String] = []

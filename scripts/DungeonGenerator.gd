@@ -1,18 +1,15 @@
 extends RefCounted
 
-# One metre cells in world X/Z. A section owns only the space between its
-# gates, so optional paths cannot connect across a locked seal.
+# One metre cells in world X/Z.
 const Cave = preload("res://scripts/CaveMesh.gd")
 const Chest = preload("res://scripts/VillageMesh.gd")
+const TUNNEL_RADIUS := 4
+const SECRET_RADIUS := 3
 const DIRECTIONS := [Vector2i.LEFT,Vector2i.RIGHT,Vector2i.UP,Vector2i.DOWN]
 var floor_cells := {}
 var rooms: Array[Vector2i] = []
 var passages: Array[Vector4i] = []
-var secret_door: Vector3
 var residents: Array[Vector3] = []
-var elite_home: Vector3
-var treasure: Vector3
-var chest: Node3D
 var bounds: Rect2i
 var rng := RandomNumberGenerator.new()
 
@@ -27,61 +24,118 @@ func _room(center: Vector2i, rx: int, rz: int) -> void:
 			if Vector2((x+0.5)/rx,(z+0.5)/rz).length_squared() <= shape:
 				floor_cells[center+Vector2i(x,z)] = true
 
-func _link(a: Vector2i, b: Vector2i, radius := 2) -> void:
+func _link(a: Vector2i, b: Vector2i, radius := TUNNEL_RADIUS) -> void:
 	assert(a.x==b.x or a.y==b.y)
 	passages.append(Vector4i(a.x,a.y,b.x,b.y))
 	for z in range(mini(a.y,b.y)-radius,maxi(a.y,b.y)+radius):
 		for x in range(mini(a.x,b.x)-radius,maxi(a.x,b.x)+radius):
 			floor_cells[Vector2i(x,z)] = true
 
+# The three independent routes share only the entrance and the boss chamber.
+# Store their actual corridor corners for traversal checks and map diagnostics.
+const REQUIRED := 3
+var routes: Array = [[],[],[]]
+var guardians: Array[Vector3] = []
+var elites: Array[Vector3] = []
+var treasures: Array[Vector3] = []
+var chests: Array[Node3D] = []
+var secrets: Array[Vector3] = []
+var boss_site: Vector3
+var boss_defeated := false
+var dead_ends: Array[Vector2i] = []
+var across: Vector2i
+var forward: Vector2i
+
+func _pick(pool: Array) -> Variant:
+	return pool.pop_at(rng.randi_range(0,pool.size()-1))
+
+func _join(a: Vector2i,b: Vector2i,axis: Vector2i,route: Array = [],radius := TUNNEL_RADIUS) -> void:
+	var delta := b-a
+	var run := delta.x*axis.x+delta.y*axis.y
+	var turn := a+axis*roundi(run*rng.randf_range(0.35,0.65))
+	var current := a
+	for point: Vector2i in [turn,turn+delta-axis*run,b]:
+		if current!=point:
+			_link(current,point,radius)
+			route.append(point)
+			current = point
+
 func generate(court) -> void:
-	rng.seed = court.map_seed ^ 0x6a2f
-	var length: int = court.stride*5
-	var last: int = length*court.SEALS
-	for d in range(court.START_DEPTH,last+18):
-		var mid: float = court._at(d+0.5).x
-		var left := roundi(mid-court._width(d+0.5,-1))
-		var right := roundi(mid+court._width(d+0.5,1))
-		for x in range(left,right):
-			floor_cells[Vector2i(x,-d-1)] = true
-	var cache_section := rng.randi_range(0,court.SEALS-1)
-	for section in court.SEALS:
-		var base: int = section*length
-		var gallery: Vector2i = court.galleries[section]
-		var side := -gallery.y
-		var z := -base-rng.randi_range(26,30)
-		var entry := Vector2i(roundi(court._at(-z).x),z)
-		var hub := Vector2i(side*rng.randi_range(23,26),z)
-		var arm := Vector2i(hub.x,z+(13 if rng.randf()<0.5 else -13))
-		var far := Vector2i(hub.x+side*rng.randi_range(15,18),z)
-		_room(entry,6,6)
-		_link(entry,hub,rng.randi_range(2,3))
-		_room(hub,6,5)
-		_link(hub,arm)
-		_room(arm,rng.randi_range(4,6),4)
-		_link(hub,far)
-		_room(far,rng.randi_range(5,7),rng.randi_range(4,6))
-		# A bent passage or a circuit sometimes extends the outer room.
-		if rng.randf()<0.6:
-			var corner := Vector2i(far.x,arm.y)
-			_link(far,corner)
-			_room(corner,5,4)
-			if rng.randf()<0.4:
-				_link(corner,arm)
-				arm = Vector2i(hub.x,2*z-arm.y)
-				_link(hub,arm)
-				_room(arm,5,4)
-			far = corner
-		if section==cache_section:
-			var secret := far+Vector2i(side*15,0)
-			_link(far,secret,1)
-			_room(secret,5,4)
-			secret_door = _world(far+Vector2i(side*8,0))
-			treasure = _world(secret)
-		residents.append(_world(arm))
-		residents.append(_world(far))
-		rooms.append(Vector2i(roundi(court.path[5*(section+1)].x),-base-length))
-	elite_home = residents[rng.randi_range(4,9)]
+	rng.seed = court.map_seed ^ (court.map_id*7919) ^ 0x6a2f
+	forward = DIRECTIONS[rng.randi_range(0,3)]
+	across = Vector2i(-forward.y,forward.x)
+	var columns := rng.randi_range(7,12)
+	var grid: Array = []
+	var leaves: Array = []
+	var depth := 0
+	for col in columns:
+		var row: Array[Vector2i] = []
+		var bend := 0 if col==0 else rng.randi_range(-6,6)
+		for lane in 3:
+			var offset := bend+(lane-1)*rng.randi_range(19,24)
+			var center := forward*(depth+rng.randi_range(-2,2))+across*offset
+			if lane==1 and col==0:
+				center = Vector2i.ZERO
+			row.append(center)
+			if lane==1 and col in [0,columns-1]:
+				_room(center,9,9)
+			else:
+				_room(center,rng.randi_range(4,7),rng.randi_range(4,7))
+			if lane!=1 and col>0:
+				leaves.append([center,lane-1])
+		grid.append(row)
+		depth += rng.randi_range(20,25)
+	boss_site = _world(grid.back()[1])
+	court.exit_position = boss_site+_world(forward)*5
+	court.spawn_points.assign([Vector3.ZERO,Vector3.FORWARD*6])
+	guardians.append(court.spawn_points[1])
+	for lane in 3:
+		var route: Array = routes[lane]
+		route.append(Vector2i.ZERO)
+		if lane!=1:
+			_join(Vector2i.ZERO,grid[0][lane],across,route)
+		for col in range(1,columns):
+			_join(grid[col-1][lane],grid[col][lane],forward,route,rng.randi_range(TUNNEL_RADIUS,TUNNEL_RADIUS+1))
+		if lane!=1:
+			_join(grid.back()[lane],grid.back()[1],across,route)
+		# Each route has a guardian. The fourth roaming guardian is placed below.
+		guardians.append(_world(grid[rng.randi_range(1,columns-2)][lane]))
+	for lane in [0,2]:
+		var crossing := rng.randi_range(1,columns-2)
+		for col in range(1,columns-1):
+			if col==crossing or rng.randf()<0.38:
+				_join(grid[col][1],grid[col][lane],across)
+	var candidates: Array = []
+	for row in grid:
+		for center: Vector2i in row:
+			var site := _world(center)
+			if center!=Vector2i.ZERO and site!=boss_site and site not in guardians:
+				candidates.append(site)
+	guardians.append(_pick(candidates))
+	var ends := rng.randi_range(4,8)
+	var caches := rng.randi_range(2,mini(4,ends-1))
+	var hidden := rng.randi_range(1,mini(3,caches))
+	for i in ends:
+		var branch: Array = _pick(leaves)
+		var parent: Vector2i = branch[0]
+		var direction: Vector2i = across*int(branch[1])
+		var end := parent+direction*rng.randi_range(17,21)
+		dead_ends.append(end)
+		_room(end,rng.randi_range(4,6),rng.randi_range(4,6))
+		_link(parent,end,SECRET_RADIUS if i<hidden else TUNNEL_RADIUS)
+		if i<hidden:
+			secrets.append(_world(parent+direction*9))
+		if i<caches:
+			treasures.append(_world(end))
+		else:
+			residents.append(_world(end))
+	var elite_count := rng.randi_range(2,5)
+	for i in elite_count:
+		elites.append(_pick(candidates))
+	residents.append_array(elites)
+	while residents.size()<15 and not candidates.is_empty():
+		residents.append(_pick(candidates))
+	court.patrol_sites.assign(residents)
 	for cell: Vector2i in floor_cells:
 		bounds = bounds.expand(cell)
 	bounds.size += Vector2i.ONE
@@ -103,8 +157,6 @@ func build(court) -> void:
 	var chunk := Cave.new(rng)
 	var border := {}
 	var middle := bounds.get_center()
-	# Match the half-metre lip of the entrance rocks for swept movement.
-	court._solid(court.walls,court._at(court.START_DEPTH)+Vector3.UP*2,Vector3(20,6,1))
 	court._solid(court.walls,_world(middle)+Vector3.DOWN*0.5,Vector3(bounds.size.x+4,1,bounds.size.y+4))
 	var count := 0
 	for cell: Vector2i in floor_cells:
@@ -162,18 +214,31 @@ func build(court) -> void:
 		if x%4==0:
 			chunk.finish(court,court.surface)
 			chunk = Cave.new(rng)
-	for i in 18:
-		var root := secret_door+Vector3(rng.randf_range(-0.4,0.4),3.7,rng.randf_range(-1,1))
-		chunk.vine(root,rng.randf_range(2.2,3.8),Color("7d9138").srgb_to_linear())
-	for d in range(0,court.stride*court.SEALS*5,12):
-		court._beacon(chunk,d)
+	# Mark the three paths with amber lights. Leave the narrow secrets unlit.
+	for route in routes:
+		for i in range(1,route.size()):
+			var a := _world(route[i-1])
+			var b := _world(route[i])
+			if a.distance_to(b)>=8:
+				court._cairn(chunk,a.lerp(b,0.5)+a.direction_to(b).cross(Vector3.UP)*(TUNNEL_RADIUS-0.8))
+	for door in secrets:
+		for i in 22*SECRET_RADIUS:
+			var root := door+_world(forward)*rng.randf_range(-SECRET_RADIUS,SECRET_RADIUS)+Vector3.UP*3.7
+			chunk.vine(root,rng.randf_range(2.6,3.8),Color("7d9138").srgb_to_linear())
 	for center in rooms:
-		court._lamp(_world(center)+Vector3.UP*3,Color("ace79b"),3.6,9)
+		court._lamp(_world(center)+Vector3.UP*3,court.accent,3.6,10)
 	chunk.finish(court,court.surface)
-	chest = Node3D.new()
-	court.add_child(chest)
-	chest.position = treasure
-	var mesh := Chest.new(rng)
-	mesh.chest(Vector3.ZERO)
-	mesh.finish(chest,court.surface)
-	court._lamp(treasure+Vector3.UP*2,Color("ffc26b"),4,5)
+	for site in guardians:
+		var circle = court.ring(2.55,court.accent,1.2)
+		circle.position = site+Vector3.UP*0.06
+	var altar = court.ring(3.7,Color("ff9861"),1.8)
+	altar.position = boss_site+Vector3.UP*0.06
+	for site in treasures:
+		var chest := Node3D.new()
+		court.add_child(chest)
+		chests.append(chest)
+		chest.position = site
+		var mesh := Chest.new(rng)
+		mesh.chest(Vector3.ZERO)
+		mesh.finish(chest,court.surface)
+		court._lamp(site+Vector3.UP*2,Color("ffc26b"),4,5)

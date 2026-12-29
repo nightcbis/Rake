@@ -51,9 +51,9 @@ const SPELLS := {
 		"tip":"The spikes briefly stun survivors, giving you time to reposition."
 	},
 	"Healing Waters": {
-		"keys":["RR"], "element":2, "mana":15, "damage":0, "range":0.0, "heal":3,
+		"keys":["RR"], "element":2, "mana":15, "damage":0, "range":0.0, "heal_fraction":0.25,
 		"shape":"Self heal", "clip":"Channel", "speed":0.82,
-		"summary":"Draw water around you to restore up to three life immediately.",
+		"summary":"Draw water around you to instantly restore 25% of your maximum health.",
 		"tip":"You can aim anywhere. At full life the spell stays ready and costs no mana."
 	},
 	"Water Stream": {

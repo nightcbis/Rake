@@ -69,13 +69,13 @@ func gesture(id: String) -> void:
 func test_controls() -> void:
 	var hud = rogue.hud
 	check(hud.buttons.keys()==["Q","E","R","T","M1","M2"] and hud.flask_buttons.size()==2,"Dock layout")
-	check(rogue.battle.enemies.size()==21 and world.enemy_life==40,"Expected the full encounter")
+	check(rogue.battle.enemies.size()==20 and world.enemy_life==40,"Expected the full encounter")
 	reset_targets()
 	world.life = 1
 	rogue.ui.mana = 0
 	await key(KEY_1)
 	await key(KEY_2)
-	check(world.life==26 and rogue.ui.mana==15,"Flasks did not restore 25%")
+	check(world.life==76 and rogue.ui.mana==45,"Flasks did not restore 75%")
 	check(hud.flask_counts[0].text=="4" and hud.flask_counts[1].text=="2","Stale flask counts")
 	await key(KEY_I)
 	check(paused and rogue.panels.inventory_panel.visible,"Bag missing")
@@ -84,11 +84,11 @@ func test_controls() -> void:
 	check(paused and hud.page=="Spells","Skill guide missing")
 	await key(KEY_Q)
 	await key(KEY_SPACE)
-	check(rogue.shots.is_empty() and hero.travel_time==0 and rogue.ui.mana==15,"Played through guide")
+	check(rogue.shots.is_empty() and hero.travel_time==0 and rogue.ui.mana==45,"Played through guide")
 	await key(KEY_ESCAPE)
 	await key(KEY_K)
-	check(paused and hud.page=="Talents" and rogue.points()==1,"Talents missing")
-	check(not rogue.learn(0,1),"Skipped a talent prerequisite")
+	check(paused and hud.page=="Talents" and rogue.points()==0,"Talents missing")
+	check(hud.overlay.get_child(0).learn.disabled,"Skipped a talent prerequisite")
 	await key(KEY_K)
 	await key(KEY_ESCAPE)
 	check(paused and rogue.panels.pause_panel.visible,"Escape menu missing")
@@ -187,22 +187,25 @@ func test_dash() -> void:
 	await key(KEY_SPACE)
 	await frames(18)
 	check(hero.position.distance_to(landed)<0.02 and hero.travel_cooldown>0,"Dash bypassed cooldown")
-	# Moving the fixture to a gate must not trigger the opening skip zone.
-	world.intro = false
-	var gate = world.get_node("Court").gates[0]
-	hero.position = gate.position+Vector3.BACK*2
-	a.body.position = gate.position+Vector3.FORWARD*0.62
+	# Find the first north-facing cave wall along a clear line of floor.
+	var floor_cells = world.get_node("Court").dungeon.floor_cells
+	var wall := Vector3.ZERO
+	while floor_cells.has(Vector2i(0,int(wall.z)-1)) and floor_cells.has(Vector2i(-1,int(wall.z)-1)):
+		wall.z -= 1
+	wall.z -= 0.5
+	hero.position = wall+Vector3.BACK*2
+	a.body.position = wall+Vector3.FORWARD*0.62
 	hero.travel_cooldown = 0.0
 	await frames(4)
 	aim(a.body.position)
 	await mouse(MOUSE_BUTTON_RIGHT,rogue.pointer)
 	await frames(17)
-	check(a.hp==26,"Knife hit through a gate")
+	check(a.hp==26,"Knife hit through a cave wall")
 	Input.action_press("forward")
 	await key(KEY_SPACE)
 	Input.action_release("forward")
 	await frames(18)
-	check(hero.position.z-gate.position.z>0.72 and hero.position.z-gate.position.z<1.12 and a.hp==26,"Dash crossed a gate or damaged through it")
+	check(hero.position.z-wall.z>0.72 and hero.position.z-wall.z<1.12 and a.hp==26,"Dash crossed a wall or damaged through it")
 
 func test_talents() -> void:
 	reset_targets()
@@ -210,9 +213,7 @@ func test_talents() -> void:
 	for branch in 3:
 		rogue.ranks.assign([0,0,0])
 		world.cleared = 2
-		for tier in 3:
-			check(rogue.learn(branch,tier),"Talent unavailable")
-		check(rogue.points()==0 and not rogue.learn((branch+1)%3,0),"Talent budget")
+		rogue.ranks[branch] = 3
 		match branch:
 			0: check(Skills.stats("M1",rogue.ranks).damage==12 and Skills.stats("E",rogue.ranks).damage==12 and Skills.stats("T",rogue.ranks).damage==25,"Blade talents")
 			1: check(Skills.stats("Q",rogue.ranks).count==7 and Skills.stats("M2",rogue.ranks).damage==11 and rogue.dash_damage()==9,"Throwing talents")
@@ -259,5 +260,5 @@ func run() -> void:
 	await test_dash()
 	await test_talents()
 	if not failed:
-		print("PASS: Rogue, all six attacks, flasks, gestures, targeting, poison, execution, swept dash, gates, cooldowns, nine talents and menus")
+		print("PASS: Rogue, all six attacks, flasks, gestures, targeting, poison, execution, swept dash, cave walls, cooldowns, nine talents and menus")
 	quit(1 if failed else 0)

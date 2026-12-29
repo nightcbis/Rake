@@ -126,26 +126,18 @@ func _ready() -> void:
 		Castle.new(rng).build(self)
 		_seals()
 		return
-	_layout()
 	if map_id==OUTDOOR:
+		_layout()
 		Fields.new().build(self)
-	else:
-		_look()
-		if map_id==0:
-			dungeon = Dungeon.new()
-			dungeon.generate(self)
-			dungeon.build(self)
-			var rocks := CaveMesh.new(rng)
-			_gallery_rocks(rocks)
-			rocks.finish(self,surface)
-		else:
-			_carve()
-	_seals()
-	_patrol_sites()
-	if dungeon:
-		for i in SEALS:
-			for j in 2:
-				patrol_sites[i*3+j+1] = dungeon.residents[i*2+j]
+		_seals()
+		_patrol_sites()
+		return
+	_look()
+	dungeon = Dungeon.new()
+	dungeon.generate(self)
+	dungeon.build(self)
+	_build_portal()
+	portal.rotation.y = atan2(-dungeon.forward.x,-dungeon.forward.y)
 
 func _layout() -> void:
 	# Keep the approach to each gate straight. Random mirroring and offsets
@@ -463,14 +455,16 @@ func _lamp(pos: Vector3, tint: Color, power: float, reach: float) -> OmniLight3D
 func _beacon(chunk: CaveMesh, d: int) -> void:
 	var side := 1 if d%24 == 0 else -1
 	var p := _at(d,side*(_width(d,side)-1.95))
-	# A cairn and a small amber lamp mark the through route in every biome.
+	_cairn(chunk,p)
+	_lamp(_at(d+4,-side*(_width(d+4,-side)-2.0))+Vector3.UP*1.9,Color(LIGHT[map_id]),4.1,7.8)
+
+func _cairn(chunk: CaveMesh, p: Vector3) -> void:
 	for i in 4:
 		var r := 0.56-i*0.086
 		chunk.formation(p+Vector3.UP*(i*0.23-0.09),Vector3(r,0.4,r),stone*0.68)
 	var flame := p+Vector3.UP*0.95
 	chunk.lantern(flame)
 	lanterns.append(_lamp(flame+Vector3.UP*0.36,Color("ffb365"),4.5,6.6))
-	_lamp(_at(d+4,-side*(_width(d+4,-side)-2.0))+Vector3.UP*1.9,Color(LIGHT[map_id]),4.1,7.8)
 
 func _process(_delta: float) -> void:
 	var camera := get_viewport().get_camera_3d()
