@@ -5,7 +5,7 @@ const DROP_CHANCE := {
 	"Normal": 5,
 	"Elite": 7,
 	"Guardian": 10,
-	"Boss": 75,
+	"Boss": 100,
 }
 
 # After a successful drop, keep the best of this many independent rolls.

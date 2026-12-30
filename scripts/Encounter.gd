@@ -307,16 +307,15 @@ func hurt(unit: Fighter, amount: int, ally := false) -> void:
 	# Count a defeat once, including kills made by minions and lingering effects.
 	unit.bar.queue_free()
 	_award_xp(GUARDIAN_XP if unit.seal>=0 else ENEMY_XP)
-	# Leave the coin beside the falling model, on the same side of any wall.
+	# Both drop types begin at the death position after a short spawn delay.
 	var landing := p+Vector3(0.72,0,0.18)
 	var elite: bool = court.dungeon!=null and unit.home in court.dungeon.elites
-	drop_gold(landing if clear_path(p,landing) else p,randi_range(5,8) if elite else randi_range(1,3))
+	var gold_amount := randi_range(5,8) if elite else randi_range(1,3)
 	var item := loot_table.roll(unit.seal,court.SEALS,elite)
-	if not item.is_empty():
-		var gear_site := p+Vector3(-0.75,0,0.2)
-		if not court.walkable(gear_site) or not can_cross(p,gear_site):
-			gear_site = p
-		drop_gear(gear_site,item)
+	var gear_site := p+Vector3(-0.75,0,0.2)
+	if not court.walkable(gear_site) or not can_cross(p,gear_site):
+		gear_site = p
+	_spawn_death_drops(landing if clear_path(p,landing) else p,gold_amount,gear_site,item)
 	if unit.seal>=0:
 		guardians_defeated += 1
 		if court.dungeon:
@@ -347,6 +346,12 @@ func drop_gear(at: Vector3, id: String) -> void:
 	add_child(drop)
 	drop.position = flat(at)
 	gear_drops.append(drop)
+
+func _spawn_death_drops(gold_site: Vector3, gold_amount: int, gear_site: Vector3, item: String) -> void:
+	await get_tree().create_timer(0.05).timeout
+	drop_gold(gold_site,gold_amount)
+	if not item.is_empty():
+		drop_gear(gear_site,item)
 
 func _on_kill(_unit: Fighter, _point: Vector3) -> void:
 	pass
