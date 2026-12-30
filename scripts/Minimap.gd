@@ -1,7 +1,5 @@
 extends Control
 
-const Bindings = preload("res://scripts/Bindings.gd")
-
 # North is world -Z, the same direction as the play camera. One mask texel
 # covers half a metre. The map scrolls under the player without rotating.
 const SCALE := 2
@@ -244,8 +242,6 @@ func _draw() -> void:
 	draw_circle(CENTER+Vector2.UP*89,9,INK)
 	draw_string(get_theme_default_font(),Vector2(87,14),"N",HORIZONTAL_ALIGNMENT_CENTER,22,12,GOLD)
 
-	draw_circle(CENTER+Vector2.DOWN*89,9,INK)
-	draw_string(get_theme_default_font(),Vector2(61,191),Bindings.label("world_map"),HORIZONTAL_ALIGNMENT_CENTER,74,12,GOLD)
 
 func _draw_arrow() -> void:
 	draw_marker(arrow)
