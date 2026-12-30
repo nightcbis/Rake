@@ -26,6 +26,8 @@ var world_map: Control
 var portal_menu: ColorRect
 var pause_panel: Control
 var pause_frame: Panel
+const CheatPanel = preload("res://scripts/CheatPanel.gd")
+var cheats: CheatPanel
 var settings_panel: Panel
 var graphics_panel: Panel
 var camera_panel: Panel
@@ -81,10 +83,13 @@ func _build_pause() -> void:
 	Style.label(frame,"Paused",Rect2(0,24,436,60),37,Style.IVORY,true)
 	Style.ornament(frame,Vector2(218,97),250)
 	_build_settings()
-	Style.button(frame,"Settings",Rect2(50,147,336,56),_open_settings)
-	save_button = Style.button(frame,"Save Game",Rect2(50,215,336,56),_save_game,true)
-	Style.button(frame,"Main Menu",Rect2(50,283,336,56),_ask_leave.bind(false))
-	Style.button(frame,"Exit Game",Rect2(50,351,336,56),_ask_leave.bind(true))
+	cheats = CheatPanel.new(self)
+	Style.place(pause_panel,cheats,Rect2(338,61,604,598))
+	Style.button(frame,"Settings",Rect2(50,119,336,50),_open_settings)
+	Style.button(frame,"Cheats",Rect2(50,179,336,50),cheats.open)
+	save_button = Style.button(frame,"Save Game",Rect2(50,239,336,50),_save_game,true)
+	Style.button(frame,"Main Menu",Rect2(50,299,336,50),_ask_leave.bind(false))
+	Style.button(frame,"Exit Game",Rect2(50,359,336,50),_ask_leave.bind(true))
 	save_status = Style.label(frame,"",Rect2(8,418,420,39),15,Style.SILVER)
 	Style.button(frame,"Esc   ·   Close",Rect2(137,465,162,36),_close_pause).add_theme_font_size_override("font_size",15)
 
@@ -316,6 +321,11 @@ func _choose_map(id: int) -> void:
 	arena.enter_portal(id)
 
 func _input(event: InputEvent) -> void:
+	if cheats.visible:
+		if event.is_action_pressed("ui_cancel"):
+			cheats.close()
+			get_viewport().set_input_as_handled()
+		return
 	if controls_panel.visible:
 		controls_panel.handle_input(event)
 		return

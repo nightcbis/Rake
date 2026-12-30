@@ -20,6 +20,8 @@ var start_button: Button
 var load_panel: Control
 var rows: Array[SavedCharacter] = []
 var load_status: Label
+var delete_prompt: ColorRect
+var delete_row: SavedCharacter
 var naming: ColorRect
 var name_input: LineEdit
 var selected_card: HeroCard
@@ -140,6 +142,11 @@ func _back() -> void:
 func _input(event: InputEvent) -> void:
 	if not visible or not event is InputEventKey or not event.pressed or event.echo:
 		return
+	if delete_prompt:
+		if event.keycode==KEY_ESCAPE:
+			_cancel_delete()
+			get_viewport().set_input_as_handled()
+		return
 	if naming:
 		if event.keycode==KEY_ESCAPE:
 			_cancel_name()
@@ -199,13 +206,57 @@ func _show_saves() -> void:
 		var row := SavedCharacter.new()
 		row.custom_minimum_size = Vector2(width,SavedCharacter.HEIGHT)
 		list.add_child(row)
-		row.setup(card,runs[id],_resume)
+		row.setup(card,runs[id],_resume,_ask_delete)
 		rows.append(row)
 	Style.button(load_panel,"Back",Rect2(0,height-54,164,50),_back)
 	load_status = Style.label(load_panel,status.text,Rect2(185,height-54,width-185,50),16,Style.SILVER)
 	load_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 
+func _ask_delete(data: Dictionary, row: SavedCharacter) -> void:
+	if delete_prompt:
+		return
+	delete_row = row
+	for button in load_panel.find_children("*","Button",true,false):
+		button.focus_mode = Control.FOCUS_NONE
+	delete_prompt = ColorRect.new()
+	add_child(delete_prompt)
+	var frame := Style.inventory_frame(delete_prompt,"Delete character?",Vector2(556,342))
+	var nickname: String = data.get("bag",{}).get("name","")
+	var hero: String = data.hero
+	if data.get("slot",1)>1:
+		hero += " #%d" % data.slot
+	var title := Style.label(frame,nickname if nickname else hero,Rect2(24,93,508,44),27,Style.GOLD,true)
+	title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	Style.label(frame,"%s   ·   Level %d" % [hero,data.level],Rect2(20,137,516,28),17,Style.SILVER)
+	Style.label(frame,"This permanently deletes the character and their inventory.\nYour shared stash will be kept.",Rect2(12,178,532,62),16,Style.IVORY)
+	var no := Style.button(frame,"No",Rect2(52,260,214,52),_cancel_delete,true)
+	var yes := Style.button(frame,"Yes",Rect2(290,260,214,52),_confirm_delete.bind(data))
+	yes.add_theme_stylebox_override("hover",Style.box(Color("572a29"),Color("f2aa98")))
+	no.grab_focus()
+
+func _cancel_delete() -> void:
+	for button in load_panel.find_children("*","Button",true,false):
+		button.focus_mode = Control.FOCUS_ALL
+	delete_prompt.hide()
+	delete_prompt.queue_free()
+	delete_prompt = null
+	delete_row.grab_focus()
+	delete_row = null
+
+func _confirm_delete(data: Dictionary) -> void:
+	if not delete_prompt:
+		return
+	var result := RunSave.delete_run(data)
+	_cancel_delete()
+	if result!=OK:
+		load_status.text = "Could not delete the character. Reopen Load Game and try again."
+		return
+	_back()
+	_show_saves()
+
 func _resume(id: String) -> void:
+	if delete_prompt:
+		return
 	var data: Dictionary = RunSave.saved_runs().get(id,{})
 	if data.is_empty():
 		load_status.text = "Could not read the selected save."

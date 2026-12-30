@@ -13,7 +13,7 @@ const SKILLS := {
 	"Cleave":["Warrior","damage"], "Sword Strike":["Warrior","gain"],
 	"Thorn Dart":["Druid","damage"], "Fang":["Druid","damage"], "Regrowth":["Druid","heal"]
 }
-const ITEMS := {
+const STANDARD_ITEMS := {
 	"ring":{"name":"Ember Ring","slot":"Ring","mods":{"damage":2}},
 	"vest":{"name":"Ironbark Vest","slot":"Armor","mods":{"armor":15}},
 	"boots":{"name":"Trail Boots","slot":"Shoes","mods":{"speed":1}},
@@ -83,8 +83,52 @@ const ITEMS := {
 	"dawnstar":{"name":"Dawnstar Scepter","slot":"Weapon","art":"wand","mods":{"damage":8,"health":18,"recovery":2,"Fireball":12,"Healing Waters":15}}
 }
 
+# Spawn-only items need stable IDs even after a restart. Keep them out of the
+# normal loot and market pools, and prefer standard items for each combination.
+const MATERIALS := ["Plate","Chain","Leather","Cloth"]
+const SPAWN_TYPES := {
+	"Helmet":MATERIALS, "Armor":MATERIALS, "Legs":MATERIALS, "Shoes":MATERIALS,
+	"Weapon":["Sword","Knife","Scythe","Staff"], "Ring":["Accessory"], "Charm":["Accessory"]
+}
+const SLOT_LABELS := {"Armor":"Chest","Shoes":"Boots"}
+static var ITEMS: Dictionary = STANDARD_ITEMS.duplicate()
+
+static func _static_init() -> void:
+	for slot in SPAWN_TYPES:
+		for kind in SPAWN_TYPES[slot]:
+			if kind=="Accessory":
+				continue
+			for rank in TIERS.size():
+				var id := _test_id(slot,kind,rank)
+				var title: String = kind if slot=="Weapon" else kind+" "+SLOT_LABELS.get(slot,slot)
+				var mods := {"damage":5+rank} if slot=="Weapon" else {"armor":(12 if slot=="Armor" else 4)+rank*2}
+				if rank>=1:
+					mods.health = 8+rank*4
+				if rank>=2:
+					mods.recovery = rank-1
+				if rank>=3:
+					mods.resource_reduction = 1
+				if rank>=4:
+					mods.speed = 1
+				ITEMS[id] = {"name":TIERS[rank]+" "+title,"slot":slot,"type":kind,"tier":rank,"mods":mods}
+	ITEMS.make_read_only()
+
+static func _test_id(slot: String, kind: String, rank: int) -> String:
+	return "test_%s_%s_%d" % [slot.to_lower(),kind.to_lower(),rank]
+
+static func spawn_pool(slot: String, kind: String, rank: int) -> Array[String]:
+	var pool: Array[String] = []
+	for id in STANDARD_ITEMS:
+		if ITEMS[id].slot==slot and gear_type(id)==kind and tier(id)==rank:
+			pool.append(id)
+	if pool.is_empty():
+		var fallback := _test_id(slot,kind,rank)
+		if ITEMS.has(fallback):
+			pool.append(fallback)
+	return pool
+
 static func stock() -> Array:
-	return ITEMS.keys().filter(func(id): return id not in STARTERS)
+	return STANDARD_ITEMS.keys().filter(func(id): return id not in STARTERS)
 
 # Three permanent potion offers bring the total to 8–10 items.
 static func market_stock() -> Array[String]:
@@ -101,7 +145,7 @@ static func valid_market_stock(offers: Variant) -> bool:
 		return false
 	var seen := {}
 	for id in offers:
-		if not id is String or not ITEMS.has(id) or id in STARTERS or tier(id)>1 or seen.has(id):
+		if not id is String or not STANDARD_ITEMS.has(id) or id in STARTERS or tier(id)>1 or seen.has(id):
 			return false
 		seen[id] = true
 	return true
@@ -120,6 +164,8 @@ static func art(id: String) -> String:
 
 static func gear_type(id: String) -> String:
 	var data: Dictionary = ITEMS[id]
+	if data.has("type"):
+		return data.type
 	if data.slot=="Weapon":
 		if art(id)=="wand":
 			return "Staff"

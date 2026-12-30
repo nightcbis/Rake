@@ -50,6 +50,29 @@ static func saved_runs() -> Dictionary:
 		runs[run_id(stash.pending)] = stash.pending
 	return runs
 
+static func delete_run(expected: Dictionary) -> Error:
+	# A slot can be reused. Only delete the character shown in the prompt.
+	if _validated_run(expected).is_empty():
+		return ERR_INVALID_DATA
+	var id := run_id(expected)
+	if saved_runs().get(id) != expected:
+		return ERR_FILE_NOT_FOUND
+	var stash := read_stash()
+	if stash.has("pending") and run_id(stash.pending)==id:
+		var result := _finish_transfer(stash)
+		if result!=OK:
+			return result
+	# Remove any superseded copy first so it cannot reappear in the list.
+	var legacy := _read_file(legacy_slot)
+	if not legacy.is_empty() and run_id(legacy)==id:
+		var result := DirAccess.remove_absolute(ProjectSettings.globalize_path(legacy_slot))
+		if result!=OK:
+			return result
+	var path := slot_for(id)
+	if FileAccess.file_exists(path):
+		return DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+	return OK
+
 static func _read_payload(path: String) -> Dictionary:
 	if not FileAccess.file_exists(path):
 		return {}

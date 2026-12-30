@@ -101,6 +101,8 @@ func _grid(stored: bool, x: int, columns: int, cell: Vector2, cells: Array[Slot]
 	for i in capacity:
 		var slot := Slot.new()
 		slot.session = session
+		slot.comparison_hero = session.hero
+		slot.comparison_bag = panels.player.bag
 		slot.in_stash = stored
 		slot.index = i
 		slot.name = ("Stash" if stored else "Bag")+"Slot%d" % (i+1)
