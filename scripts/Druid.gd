@@ -1,5 +1,4 @@
-extends Node
-const SkillLoadout = preload("res://scripts/SkillLoadout.gd")
+extends "res://scripts/ClassController.gd"
 
 const Skills = preload("res://scripts/DruidSkills.gd")
 const Encounter = preload("res://scripts/Encounter.gd")
@@ -9,26 +8,15 @@ const WOLF = preload("res://scripts/WolfModel.gd")
 const UP := Vector3.UP
 const DART_SPEED := 22.0
 const MOON_INTERVAL := 0.5
-var arena
-var hero
-var panels
-var ui
-var hud
-var loadout: SkillLoadout
 var battle := Encounter.new()
 var human: Node3D
 var wolf: Node3D
 var wolf_form := false
-var pointer: Vector2
 var repeat_action := ""
-var ranks: Array[int] = [0,0,0]
-var cooldowns := {}
 var shots: Array[Dictionary] = []
 var moons: Array[Dictionary] = []
 var bark_time := 0.0
 var invulnerable := 0.0
-var message := ""
-var message_time := 0.0
 
 func _ready() -> void:
 	arena = get_parent()

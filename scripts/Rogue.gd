@@ -1,29 +1,17 @@
-extends Node
-const SkillLoadout = preload("res://scripts/SkillLoadout.gd")
+extends "res://scripts/ClassController.gd"
 
 const Skills = preload("res://scripts/RogueSkills.gd")
 const Encounter = preload("res://scripts/Encounter.gd")
 const FX = preload("res://scripts/RogueFX.gd")
 const HUD = preload("res://scripts/RogueHUD.gd")
 const UP := Vector3.UP
-var arena
-var hero
-var panels
-var ui
-var hud
-var loadout: SkillLoadout
 var battle := Encounter.new()
-var pointer: Vector2
-var ranks: Array[int] = [0,0,0]
-var cooldowns := {}
 var shots: Array[Dictionary] = []
 var poisons: Array[Dictionary] = []
 var dash_hits: Array[Encounter.Fighter] = []
 var spin_time := 0.0
 var spin_stats: Dictionary
 var invulnerable := 0.0
-var message := ""
-var message_time := 0.0
 
 func _ready() -> void:
 	arena = get_parent()

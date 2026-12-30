@@ -1,5 +1,4 @@
-extends Node3D
-const SkillLoadout = preload("res://scripts/SkillLoadout.gd")
+extends "res://scripts/ClassController.gd"
 const Battle = preload("res://scripts/NecroBattle.gd")
 const SPEAR_DAMAGE := 2
 const Undead = preload("res://scripts/Undead.gd")
@@ -22,29 +21,19 @@ const TRAITS := [
 	["Rupture", "Infected enemies burst\nwhen killed, damaging\nnearby foes."]
 ]
 
-var ui
-var panels
-var arena
-var hero
-var hud
-var loadout: SkillLoadout
 var battle := Battle.new()
-var pointer: Vector2
 var souls := 0
 var lich_time := 0.0
 var lich: Node3D
 var talents: Array[String] = []
 var raised := 0
 var harvested := 0
-var cooldowns := {}
 var spear_cooldown: float:
 	get: return cooldowns.get("M1",0.0)
 	set(value): cooldowns.M1 = value
 var invulnerable_time := 0.0
 var shots: Array[Dictionary] = []
 var fields: Array[Dictionary] = []
-var message := ""
-var message_time := 0.0
 
 func _ready() -> void:
 	pointer = get_viewport().get_mouse_position()

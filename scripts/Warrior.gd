@@ -1,5 +1,4 @@
-extends Node
-const SkillLoadout = preload("res://scripts/SkillLoadout.gd")
+extends "res://scripts/ClassController.gd"
 
 const Skills = preload("res://scripts/WarriorSkills.gd")
 const FX = preload("res://scripts/WarriorFX.gd")
@@ -9,12 +8,6 @@ const MAX_RAGE := Skills.MAX_RAGE
 const RAGE_DELAY := 2.0
 const RAGE_LOSS_PER_SECOND := 5.0
 const UP := Vector3.UP
-var arena
-var hero
-var ui
-var hud
-var loadout: SkillLoadout
-var panels
 var battle := Encounter.new()
 var rage_delay := 0.0
 var rage_loss := 0.0
@@ -24,13 +17,8 @@ var rage := 0:
 			rage_delay = RAGE_DELAY
 			rage_loss = 0.0
 		rage = value
-var ranks: Array[int] = [0,0,0]
-var cooldowns := {}
-var pointer: Vector2
 var repeat_action := ""
 var invulnerable := 0.0
-var message := ""
-var message_time := 0.0
 var guard: FX
 var strikes: Array[Dictionary] = []
 var toss: Dictionary = {}
