@@ -1,5 +1,5 @@
 extends Node
-const Bindings = preload("res://scripts/Bindings.gd")
+const SkillLoadout = preload("res://scripts/SkillLoadout.gd")
 
 const Skills = preload("res://scripts/WarriorSkills.gd")
 const FX = preload("res://scripts/WarriorFX.gd")
@@ -13,6 +13,7 @@ var arena
 var hero
 var ui
 var hud
+var loadout: SkillLoadout
 var panels
 var battle := Encounter.new()
 var rage_delay := 0.0
@@ -26,7 +27,7 @@ var rage := 0:
 var ranks: Array[int] = [0,0,0]
 var cooldowns := {}
 var pointer: Vector2
-var repeating := false
+var repeat_action := ""
 var invulnerable := 0.0
 var message := ""
 var message_time := 0.0
@@ -46,6 +47,7 @@ func _ready() -> void:
 	_build_gestures()
 	add_child(battle)
 	battle.start(self,40,1)
+	loadout = SkillLoadout.new(Skills.BOOK,battle)
 	hud = HUD.new()
 	hud.master = self
 	add_child(hud)
@@ -61,10 +63,12 @@ func _build_gestures() -> void:
 				continue
 			var bone := clip.track_get_path(i).get_subname(0)
 			var turn := Vector3.ZERO
-			if bone=="Chest":
+			if bone=="Pelvis" and key=="Whirl":
+				turn = Vector3(0,TAU,0)
+			elif bone=="Chest":
 				turn = {"M1":Vector3(0,0.22,0),"M2":Vector3(-0.36,-0.27,0),
 					"Q":Vector3(0,1.04,0),"E":Vector3(-0.73,0,0),
-					"R":Vector3(0,-0.88,0),"T":Vector3(0.25,0,0)}[key]
+					"R":Vector3(0,-0.88,0),"T":Vector3(0.25,0,0)}.get(key,Vector3.ZERO)
 			elif bone=="Arm1" and key in ["E","T"]:
 				turn = Vector3(1.3,0,0.37)
 			elif bone=="Arm-1" and key in ["M2","R"]:
@@ -73,7 +77,7 @@ func _build_gestures() -> void:
 				continue
 			for j in clip.track_get_key_count(i):
 				var u := clip.track_get_key_time(i,j)/clip.length
-				var rotation := Quaternion.from_euler(turn*sin(PI*u))
+				var rotation := Quaternion.from_euler(turn*(u if bone=="Pelvis" else sin(PI*u)))
 				clip.track_set_key_value(i,j,clip.track_get_key_value(i,j)*rotation)
 		library.add_animation(key,clip)
 	# Keep the shield raised in the existing guard pose while the legs walk or idle.
@@ -140,24 +144,28 @@ func take_hit(amount := Encounter.MOB_DAMAGE) -> void:
 func _input(event: InputEvent) -> void:
 	if event is InputEventMouse:
 		pointer = event.position
-	if event.is_action_released("ability_1") or (event.is_action_pressed("special_ability") and battle.unlocked("Space")):
-		repeating = false
+	if repeat_action and (event.is_action_released(repeat_action) or (event.is_action_pressed("special_ability") and battle.unlocked("Space"))):
+		repeat_action = ""
 
 func _unhandled_input(event: InputEvent) -> void:
 	if get_tree().paused or arena.won or arena.life<=0:
 		return
-	var key := Bindings.pressed_slot(event)
+	var key := loadout.pressed_skill(event)
 	if key.is_empty():
 		return
 	if battle.unlocked(key):
-		repeating = key=="M1" and not hero.holding_block()
+		repeat_action = loadout.action_for(key) if key=="M1" and not hero.holding_block() else ""
 	attack(key,battle.aim_at(pointer))
 	get_viewport().set_input_as_handled()
 
 func skill_stats(key: String) -> Dictionary:
-	return hero.bag.enhance("Warrior",Skills.stats(key,ranks))
+	var data: Dictionary = hero.bag.enhance("Warrior",Skills.stats(key,ranks))
+	if data.has("gain"):
+		data.gain = roundi(data.gain*hero.passives.rate("flow",0.1))
+	return data
 
-func dock_attack(key: String) -> void:
+func dock_attack(slot: String) -> void:
+	var key := loadout.skill_for(slot)
 	var data := skill_stats(key)
 	var enemy := battle.nearest(hero.position,data.reach)
 	attack(key,enemy.body.position if enemy else hero.position-hero.hero_model.global_basis.z*data.reach)
@@ -170,22 +178,32 @@ func attack(key: String, aim: Vector3) -> bool:
 		return false
 	var data := skill_stats(key)
 	if rage<data.cost:
-		_say("Need %d Rage   ·   Hit with Mouse 1" % data.cost)
+		_say("Need %d Rage   ·   Use Sword Strike or Battle Cry" % data.cost)
 		return false
 	var start := battle.flat(hero.position)
 	var offset := battle.flat(aim-start)
 	var dir: Vector3 = offset.normalized() if not offset.is_zero_approx() else -hero.hero_model.global_basis.z
 	var end: Vector3 = start+dir*data.reach
-	if key=="T":
+	var target: Encounter.Fighter
+	if key=="Wind" and arena.life>=arena.max_life:
+		_say("Already at full health")
+		return false
+	if key=="Titan":
+		target = battle.aimed_enemy(aim,data.reach)
+		if not target:
+			_say("Aim at an enemy within 3 m")
+			return false
+		end = target.body.position
+		dir = start.direction_to(end)
+	elif key=="T":
 		end = start+offset.limit_length(data.reach)
 		if not battle.clear_path(start,end):
 			_say("Blocked by terrain")
 			return false
-	elif key=="R":
-		var ray := PhysicsRayQueryParameters3D.create(start+UP,end+UP,1,[hero.get_rid()])
-		var wall: Dictionary = hero.get_world_3d().direct_space_state.intersect_ray(ray)
-		if not wall.is_empty():
-			end = battle.flat(wall.position)-dir*0.04
+	elif key in ["R","Skewer"]:
+		var clipped := battle.line_end(start,end)
+		if clipped!=end:
+			end = clipped-dir*0.04
 		if end.distance_to(start)<0.25:
 			return false
 	rage -= data.cost
@@ -194,6 +212,30 @@ func attack(key: String, aim: Vector3) -> bool:
 	hero.play_cast("Warrior/"+key,data.gesture)
 	_say(data.title)
 	match key:
+		"Rally":
+			gain_rage(data.gain)
+			for unit in battle.nearby(start,data.reach):
+				unit.stun = maxf(unit.stun,data.stun)
+			_effect(key,start,end,0.8)
+		"Skewer":
+			for unit in battle.along_line(start,end,0.75):
+				battle.hurt(unit,data.damage)
+			_effect(key,start,end,0.4)
+		"Wind":
+			arena.restore_life(data.heal)
+			_effect(key,start,start,0.95)
+		"Whirl":
+			var hits := 0
+			for unit in battle.nearby(start,data.reach):
+				var before := unit.hp
+				battle.hurt(unit,data.damage)
+				if unit.hp<before:
+					hits += 1
+			gain_rage(mini(data.cap,hits*data.refund))
+			_effect(key,start,end,data.gesture)
+		"Titan":
+			battle.hurt(target,data.damage*(2 if target.stun>0 else 1))
+			_effect(key,start,end,0.7)
 		"M1":
 			# Prioritize the enemy under the cursor. A swing into empty space
 			# can still connect with one enemy along the blade's direction.
@@ -211,7 +253,7 @@ func attack(key: String, aim: Vector3) -> bool:
 				end = victim.body.position
 				battle.hurt(victim,data.damage)
 				var previous := rage
-				gain_rage(roundi(data.gain*hero.passives.rate("flow",0.1)))
+				gain_rage(data.gain)
 				_say("Sword Strike   ·   +%d Rage" % (rage-previous))
 			_effect(key,start,end,data.gesture)
 		"M2","Q":
@@ -280,9 +322,9 @@ func _physics_process(delta: float) -> void:
 	elif is_instance_valid(guard):
 		guard.queue_free()
 		guard = null
-	if repeating:
-		if not Input.is_action_pressed("ability_1") or get_viewport().gui_get_hovered_control()!=null:
-			repeating = false
+	if repeat_action:
+		if repeat_action!=loadout.action_for("M1") or not Input.is_action_pressed(repeat_action) or get_viewport().gui_get_hovered_control()!=null:
+			repeat_action = ""
 		elif cooldowns.M1<=0:
 			attack("M1",battle.aim_at(pointer))
 	if not toss.is_empty():

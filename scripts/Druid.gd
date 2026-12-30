@@ -1,5 +1,5 @@
 extends Node
-const Bindings = preload("res://scripts/Bindings.gd")
+const SkillLoadout = preload("res://scripts/SkillLoadout.gd")
 
 const Skills = preload("res://scripts/DruidSkills.gd")
 const Encounter = preload("res://scripts/Encounter.gd")
@@ -14,12 +14,13 @@ var hero
 var panels
 var ui
 var hud
+var loadout: SkillLoadout
 var battle := Encounter.new()
 var human: Node3D
 var wolf: Node3D
 var wolf_form := false
 var pointer: Vector2
-var repeating := false
+var repeat_action := ""
 var ranks: Array[int] = [0,0,0]
 var cooldowns := {}
 var shots: Array[Dictionary] = []
@@ -50,6 +51,7 @@ func _ready() -> void:
 	add_child(battle)
 	battle.unlocks.assign(["M1","Q","Space","M2","E","R","T"])
 	battle.start(self,40,1)
+	loadout = SkillLoadout.new(Skills.BOOK,battle)
 	hud = HUD.new()
 	hud.master = self
 	add_child(hud)
@@ -70,24 +72,25 @@ func take_hit(amount := Encounter.MOB_DAMAGE) -> void:
 func _input(event: InputEvent) -> void:
 	if event is InputEventMouse:
 		pointer = event.position
-	if event.is_action_released("ability_1"):
-		repeating = false
+	if repeat_action and event.is_action_released(repeat_action):
+		repeat_action = ""
 
 func _unhandled_input(event: InputEvent) -> void:
 	if get_tree().paused or arena.won or arena.life<=0:
 		return
-	var key := Bindings.pressed_slot(event)
+	var key := loadout.pressed_skill(event)
 	if key.is_empty():
 		return
 	if key=="M1":
-		repeating = true
+		repeat_action = loadout.action_for(key)
 	attack(key,battle.aim_at(pointer))
 	get_viewport().set_input_as_handled()
 
 func skill_stats(key: String, wolf: bool) -> Dictionary:
 	return hero.bag.enhance("Druid",Skills.stats(key,ranks,wolf))
 
-func dock_attack(key: String) -> void:
+func dock_attack(slot: String) -> void:
+	var key := loadout.skill_for(slot)
 	var enemy := battle.nearest(hero.position,skill_stats(key,wolf_form).reach)
 	attack(key,enemy.body.position if enemy else hero.position-hero.hero_model.global_basis.z)
 
@@ -147,7 +150,18 @@ func attack(key: String, aim: Vector3) -> bool:
 	if heading.is_zero_approx():
 		heading = -hero.hero_model.global_basis.z.normalized()
 	var target := start+offset.limit_length(data.reach)
-	if data.id in ["Roots","Moon"] and not battle.clear_path(start,target):
+	var victim: Encounter.Fighter
+	if data.id=="Storm":
+		victim = battle.aimed_enemy(aim,data.reach)
+		if not victim:
+			_say("Aim at an enemy within 11 m")
+			return false
+		target = victim.body.position
+		heading = start.direction_to(target)
+	if data.id=="Howl" and hero.travel_cooldown<=0 and (ui.blood_magic() or ui.mana>=ui.max_mana):
+		_say("Bound is ready and no mana is needed")
+		return false
+	if data.id in ["Roots","Moon","Hail"] and not battle.clear_path(start,target):
 		_say("Aim within line of sight")
 		return false
 	ui.pay(data.mana)
@@ -156,6 +170,37 @@ func attack(key: String, aim: Vector3) -> bool:
 		hero.hero_model.rotation.y = atan2(-heading.x,-heading.z)
 	_say(data.title)
 	match data.id:
+		"Briar":
+			hero.play_cast("Strike",0.48)
+			_effect("Briar",start,start+heading*data.reach,0.64)
+			for unit in battle.nearby(start,data.reach):
+				if heading.dot(start.direction_to(unit.body.position))<0.5:
+					continue
+				unit.stun = maxf(unit.stun,data.stun)
+				battle.hurt(unit,data.damage)
+				if unit.hp>0:
+					_effect("Snare",unit.body.position,unit.body.position,data.stun)
+		"Storm":
+			hero.play_cast("Channel",0.51)
+			_effect("Storm",start,target,0.52)
+			battle.hurt(victim,data.damage*(2 if victim.stun>0 else 1))
+		"Howl":
+			hero.play_cast("Channel",0.72)
+			hero.travel_cooldown = 0.0
+			ui.recover_resource(data.restore)
+			_effect("Howl",start,start,0.93)
+		"Sun":
+			hero.play_cast("Channel",0.66)
+			var end := battle.line_end(start,start+heading*data.reach)
+			_effect("Sun",start,end,0.65)
+			var hits := 0
+			for unit in battle.along_line(start,end,0.85):
+				var before := unit.hp
+				battle.hurt(unit,data.damage)
+				if unit.hp<before:
+					hits += 1
+			if hits:
+				arena.restore_life(mini(data.cap,hits*data.heal))
 		"Wolf","Human":
 			set_form(not wolf_form)
 		"Thorn":
@@ -178,10 +223,11 @@ func attack(key: String, aim: Vector3) -> bool:
 		"Bark":
 			hero.play_cast("Guard",0.5)
 			bark(data.duration)
-		"Moon":
+		"Moon","Hail":
 			hero.play_cast("Channel",0.86)
-			var fx := _effect("Moon",target,target,MOON_INTERVAL*3)
-			moons.append({"pos":target,"fx":fx,"time":0.25,"remaining":3,"data":data})
+			var pulses := 4 if data.id=="Hail" else 3
+			var fx := _effect(data.id,target,target,MOON_INTERVAL*pulses)
+			moons.append({"pos":target,"fx":fx,"time":0.25,"remaining":pulses,"data":data})
 	return true
 
 func _maul(start: Vector3, heading: Vector3, data: Dictionary) -> void:
@@ -250,9 +296,10 @@ func _physics_process(delta: float) -> void:
 	bark_time = maxf(0.0,bark_time-delta)
 	for key in cooldowns:
 		cooldowns[key] = maxf(0.0,cooldowns[key]-delta*hero.passives.rate("haste",0.05))
-	if repeating:
-		repeating = Input.is_action_pressed("ability_1")
-		if repeating and cooldowns.M1<=0:
+	if repeat_action:
+		if repeat_action!=loadout.action_for("M1") or not Input.is_action_pressed(repeat_action):
+			repeat_action = ""
+		elif cooldowns.M1<=0:
 			attack("M1",battle.aim_at(pointer))
 	for shot in shots.duplicate():
 		_advance_shot(shot,delta)
@@ -262,6 +309,8 @@ func _physics_process(delta: float) -> void:
 			moon.remaining -= 1
 			moon.time += MOON_INTERVAL
 			for unit in battle.nearby(moon.pos,moon.data.radius):
+				if moon.data.id=="Hail":
+					unit.stun = maxf(unit.stun,moon.data.stun)
 				battle.hurt(unit,moon.data.damage)
 			if moon.remaining==0:
 				moons.erase(moon)

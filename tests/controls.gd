@@ -149,15 +149,18 @@ func run() -> void:
 			if who=="Mage":
 				check(has_label(hud.overlay,"J → J") and has_label(hud.overlay,"J·J"),"Spellbook recipe mismatch")
 			else:
-				check(has_label(hud.overlay,"H") and has_label(hud.overlay,"J") and has_label(hud.overlay,"M3"),who+" spellbook keys")
+				check(not has_label(hud.overlay,"H") and not has_label(hud.overlay,"J") and not has_label(hud.overlay,"M3"),who+" spellbook still shows keys")
+				check(has_label(hud.overlay,"Equipped") and has_label(hud.overlay,"Locked"),who+" missing skill states")
 			if who=="Necromancer":
 				var keys := []
 				for icon in hud.overlay.find_children("*","Control",true,false):
 					if icon is CasterGlyph:
 						keys.append(icon.key)
-						check(icon.tint==hud.icons[icon.key].tint and has_label(icon.get_parent(),a.BOOK[icon.key][0])
-							and has_label(icon.get_parent(),Bindings.slot_label(icon.key)),"Wrong spellbook icon or binding for "+icon.key)
-				check(keys==hud.DOCK_KEYS,"Missing Necromancer spellbook icons")
+						var slot: String = a.loadout.slot_for(icon.key)
+						check(has_label(icon.get_parent(),a.BOOK[icon.key].title),"Wrong spellbook title for "+icon.key)
+						if slot:
+							check(icon.tint==hud.icons[slot].tint,"Wrong spellbook icon for "+icon.key)
+				check(keys==a.BOOK.keys(),"Missing Necromancer spellbook icons")
 		mouse(MOUSE_BUTTON_XBUTTON1)
 		check(not paused,who+" book toggle")
 		press(KEY_K)

@@ -14,7 +14,7 @@ func _init() -> void:
 	trim = Color("b69e68")
 	key_color = Color("17352f")
 	mouse_color = Color("203c2c")
-	flask_help = "Aim with the cursor. Hold %s to repeat. Use %s for 75%% health and %s for 75%% mana."
+	flask_help = "Both forms share the same slots. Health and mana potions each restore 75%."
 
 func _ready() -> void:
 	super()
@@ -26,11 +26,8 @@ func _ready() -> void:
 	form = _label(stance,"",Rect2(50,2,130,42),16,LIGHT)
 	_update_details()
 
-func _stats(key: String) -> Dictionary:
-	return master.skill_stats(key,preview_wolf if page=="Spells" else master.wolf_form)
-
-func _flask_hint() -> String:
-	return flask_help % [Bindings.slot_label("M1"),Bindings.label("flask_1"),Bindings.label("flask_2")]
+func _stats(key: String, from_book := false) -> Dictionary:
+	return master.skill_stats(key,preview_wolf if from_book else master.wolf_form)
 
 func _update_space_help() -> void:
 	space_help = "Bound     ·     4 m     ·     2 s cooldown     ·     Deal %d damage within 2.4 m when you land." % master.bound_damage()
@@ -62,7 +59,7 @@ func _show_form(panel: Panel, wolf: bool) -> void:
 	book_help = "Wolf form    ·    Melee attacks and 25% faster movement" if wolf else "Human form    ·    Ranged attacks and crowd control"
 	super._book(preview)
 	var label := "View human skills" if wolf else "View wolf skills"
-	_button(preview,label,Rect2(805,48,178,38),MINT,_show_form.bind(panel,not wolf),15)
+	_button(preview,label,Rect2(812,17,168,37),MINT,_show_form.bind(panel,not wolf),15)
 
 func _refresh() -> void:
 	super()

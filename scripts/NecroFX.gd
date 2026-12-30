@@ -57,6 +57,35 @@ func _draw_cast() -> void:
 	var fade := 1.0-smoothstep(0.7,1.0,t)
 	var p := target+UP*0.115
 	match spell:
+		"Cage":
+			var radius := origin.distance_to(target)
+			var growth := smoothstep(0,0.14,t)
+			_ripple(origin+UP*0.13,radius,0.18,SOUL,1.45*fade)
+			for i in 18:
+				var d := _radial(i*TAU/18)
+				var foot := origin+d*radius
+				var tip := foot+(UP*(2.15+0.36*cos(i*2.5))-d*0.56)*growth
+				var bone := PackedVector3Array([foot,foot+UP*growth,tip])
+				_ribbon(bone,0.17,BONE,fade*1.65,false)
+				_glow(tip,0.4,SOUL,fade*2.0)
+			_shine(origin+UP,SOUL,fade*2.3)
+		"Tap":
+			for i in 9:
+				var orb := p+_radial(i*2.4+t*5.0)*(1.0-t)*2.1+UP*(0.4+t*1.2)
+				_glow(orb,0.66,SOUL,2.1*fade)
+				_ribbon(PackedVector3Array([orb,orb+UP*0.24,orb+UP*0.75]),0.22,SOUL,fade*1.6)
+			_shine(p+UP,SOUL,fade*2.5)
+		"Rot","Pact":
+			var hue := BILE if spell=="Rot" else BLOOD
+			var radius := origin.distance_to(target)*smoothstep(0,0.53,t)
+			_ripple(origin+UP*0.13,radius,0.29,hue,2.2*fade)
+			for i in 19:
+				var d := _radial(i*2.4)
+				var pos := origin+d*radius*sqrt(rng.randf())+UP*(0.21+1.3*t)
+				_billboard(pos,1.7,1.4,hue,0.7*fade,Brush.VAPOR)
+				if spell=="Pact":
+					_ribbon(PackedVector3Array([origin+UP,pos,pos+d*0.8]),0.15,BONE,fade*1.3)
+			_shine(origin+UP,hue,fade*3.4)
 		"Mist":
 			_mist()
 		"Arrow","Spear":

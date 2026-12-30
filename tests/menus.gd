@@ -48,6 +48,8 @@ func escape() -> void:
 func setup_run(w, who: String) -> void:
 	var ui = w.get_node("GameUI")
 	var c = w.get_node("Court")
+	# New characters only carry potions. Give this save fixture boots to equip.
+	w.player.bag.slots[2] = "boots"
 	ui.panels.equip_boots()
 	ui.panels.flasks[0].charges = 2
 	ui.panels.flasks[1].charges = 1
@@ -80,6 +82,10 @@ func setup_run(w, who: String) -> void:
 	battle.level = 10
 	check(w.player.passives.take(w.player.passives.start,battle.level),"Starting passive")
 	w.player.passives.sync_training(a)
+	if who!="Mage":
+		var extra: String = a.loadout.catalog.keys()[6]
+		check(a.loadout.equip(extra,"T"),who+" could not equip level 8 skill")
+		a.cooldowns[extra] = 3.0
 	match who:
 		"Mage":
 			ui.mana = 70
@@ -237,6 +243,9 @@ func run() -> void:
 		check(ui.panels.equipped and w.player.speed==7 and ui.panels.flasks[0].charges==2 and ui.panels.flasks[1].charges==1,who+" inventory")
 		check(absf(ui.mana-data.mana)<1 and w.player.travel_cooldown>1,who+" resource or cooldown")
 		check(w.population.level==data.level and w.population.xp==data.xp and w.population.guardians_defeated==data.guardians,who+" progression")
+		if who!="Mage":
+			var extra: String = a.loadout.catalog.keys()[6]
+			check(a.loadout.skill_for("T")==extra and a.cooldowns[extra]>0,who+" lost equipped skill or cooldown")
 		if a:
 			check(a.battle.enemies.size()==data.enemies.size() and (a.battle.boss!=null)==data.guarding,who+" changed survivors")
 			for i in a.battle.enemies.size():

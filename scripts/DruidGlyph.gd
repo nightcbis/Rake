@@ -23,6 +23,37 @@ func _draw() -> void:
 	for i in 4:
 		draw_circle(Vector2.ZERO,25-i*4,Color(tint,0.035))
 	match key:
+		"Briar":
+			for i in [-1,0,1]:
+				var base := Vector2(0,16)
+				var axis := Vector2.UP.rotated(i*0.54)
+				draw_line(base,base+axis*35,tint,2.6,true)
+				for k in 3:
+					_leaf(base+axis*(9+k*7),axis.rotated(0.7 if k%2==0 else -0.7)*11,IVORY if i==0 else tint)
+		"Storm":
+			for p: Vector2 in [Vector2(-11,-9),Vector2(1,-14),Vector2(12,-8)]:
+				draw_circle(p,8,tint)
+			_shape([Vector2(0,-9),Vector2(-10,7),Vector2(-2,7),Vector2(-8,22),Vector2(12,1),Vector2(4,1),Vector2(10,-9)],AMBER)
+		"Howl":
+			for i in 3:
+				draw_arc(Vector2(0,1),11+i*5,-2.54,-0.6,24,tint,2.3,true)
+			draw_circle(Vector2(0,4),5,IVORY)
+			for side in [-1,1]:
+				_leaf(Vector2(0,19),Vector2(18*side,-15),tint)
+		"Sun":
+			var center := Vector2(-6,6)
+			for i in 10:
+				var axis := Vector2.from_angle(i*TAU/10)
+				draw_line(center+axis*9,center+axis*15,tint,2.5,true)
+			draw_circle(center,7,IVORY)
+			_leaf(center,Vector2(25,-25),tint)
+		"Hail":
+			for i in 6:
+				var axis := Vector2.UP.rotated(i*TAU/6)
+				draw_line(Vector2.ZERO,axis*21,tint,2.8,true)
+				for s in [-1,1]:
+					draw_line(axis*10,axis*16+axis.orthogonal()*s*6,IVORY,2.0,true)
+			draw_circle(Vector2.ZERO,5,IVORY)
 		"Wolf":
 			for sign_x in [-1,1]:
 				var s: int = sign_x

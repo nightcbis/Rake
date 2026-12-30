@@ -10,7 +10,7 @@ const LIGHT := Color("f5efdf")
 const MUTED := Color("b0c2c3")
 const PANEL := Color("10181ff7")
 const EDGE := Color("48605e")
-const DOCK_KEYS := ["Q","E","R","T","M1","M2"]
+const DOCK_KEYS := preload("res://scripts/SkillLoadout.gd").SLOTS
 var backdrop := Color("1b1116f7")
 var trim := Color("ae7950")
 var key_color := Color("301b21")
@@ -131,10 +131,6 @@ func _add_slot(key: String, title: String, hue: Color, icon: Control, pressed: C
 	var i := DOCK_KEYS.find(key)
 	var x := 236+i*155+(8 if i>=4 else 0)
 	var b := _button(dock,"",Rect2(x,12,146,101),hue,pressed)
-	var bg := key_color if i<4 else mouse_color
-	b.add_theme_stylebox_override("normal",_style(bg,hue.darkened(0.48),5))
-	b.add_theme_stylebox_override("disabled",_style(bg.darkened(0.35),trim.darkened(0.51),5))
-	b.add_theme_stylebox_override("hover",_style(bg.lightened(0.1),hue,5))
 	buttons[key] = b
 	b.name = key
 	var cap := _panel(b,Rect2(7,7,34,25),backdrop,hue.darkened(0.54))
@@ -152,9 +148,19 @@ func _add_slot(key: String, title: String, hue: Color, icon: Control, pressed: C
 	line.step = 0.005
 	line.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	line.add_theme_stylebox_override("background",_style(backdrop,Color("120c0e"),2))
-	line.add_theme_stylebox_override("fill",_style(hue,hue,2))
 	_place(b,line,Rect2(10,91,126,3))
 	timers[key] = line
+	_tint_slot(key,hue)
+
+func _tint_slot(slot: String, hue: Color) -> void:
+	var b: Button = buttons[slot]
+	var bg := mouse_color if slot in ["M1","M2"] else key_color
+	b.add_theme_stylebox_override("normal",_style(bg,hue.darkened(0.48),5))
+	b.add_theme_stylebox_override("disabled",_style(bg.darkened(0.35),trim.darkened(0.51),5))
+	b.add_theme_stylebox_override("hover",_style(bg.lightened(0.1),hue,5))
+	shortcut_labels[slot].add_theme_color_override("font_color",hue)
+	shortcut_labels[slot].get_parent().add_theme_stylebox_override("panel",_style(backdrop,hue.darkened(0.54),10))
+	timers[slot].add_theme_stylebox_override("fill",_style(hue,hue,2))
 
 func _meter(x: int, y: int, width: int, tint: Color, parent: Control = dock) -> void:
 	stats.append(_label(parent,"",Rect2(x,y,width,21),15,tint))
@@ -370,22 +376,14 @@ func toggle(which: String) -> void:
 			_place(overlay,tree,Rect2(0,0,1280,720))
 			tree.setup(master,close)
 			return
-		var panel := _panel(overlay,Rect2(73,58,1134,604),PANEL,Color("958768"))
-		_label(panel,school,Rect2(34,21,250,27),15,MINT)
-		_label(panel,book_title if page=="Spells" else "Talents",Rect2(33,46,440,47),33,LIGHT)
-		_button(panel,"Close   ×",Rect2(995,28,102,39),GOLD,close)
-		_book(panel)
+		_open_book()
 
-func _book_row(panel: Panel, key: String, icon: Control, hue: Color, title: String,
-		stats_text: String, description: String) -> void:
-	var i := DOCK_KEYS.find(key)
-	var row := _panel(panel,Rect2(32+540*(i%2),107+(i/2)*126,528,115),backdrop,hue.darkened(0.55))
-	_place(row,icon,Rect2(18,13,57,57))
-	_set_key(_label(row,"",Rect2(13,69,67,30),18,hue,true),Bindings.SLOTS[key],18)
-	_label(row,"Lv %d" % master.battle.level_for(key),Rect2(13,91,67,22),13,GOLD,true)
-	_label(row,title,Rect2(91,9,204,29),19,hue if master.battle.unlocked(key) else MUTED)
-	_label(row,stats_text,Rect2(289,10,224,29),15,GOLD,true)
-	_label(row,description,Rect2(91,42,427,62),16,LIGHT)
+func _open_book() -> void:
+	var panel := _panel(overlay,Rect2(73,58,1134,604),PANEL,Color("958768"))
+	_label(panel,school,Rect2(34,21,250,27),15,MINT)
+	_label(panel,book_title,Rect2(33,46,440,47),33,LIGHT)
+	_button(panel,"Close   ×",Rect2(995,28,102,39),GOLD,close)
+	_book(panel)
 
 func _book(_panel_node: Panel) -> void:
 	pass

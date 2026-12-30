@@ -68,7 +68,7 @@ static func restore(a, data: Dictionary) -> void:
 			fx.sample(maxf(0,0.23+0.45*((1 if slam else 3)-strike.hits)-strike.time))
 	elif data.hero=="Druid":
 		for moon in data.moons:
-			moon.fx = a._effect("Moon",moon.pos,moon.pos,moon.view.duration)
+			moon.fx = a._effect(moon.data.id,moon.pos,moon.pos,moon.view.duration)
 			moon.fx.sample(moon.view.age)
 			moon.erase("view")
 			a.moons.append(moon)

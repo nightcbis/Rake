@@ -31,7 +31,7 @@ func key(code: int) -> void:
 func verify_level(who: String, active) -> void:
 	var battle = active.battle
 	var hud = active.hud
-	var keys: Array = Catalog.SPELLS.keys() if who=="Mage" else ["Q","E","R","T","M1","M2"]
+	var keys: Array = Catalog.SPELLS.keys() if who=="Mage" else active.loadout.catalog.keys()
 	keys.append("Space")
 	var available := 0
 	for id in keys:
@@ -45,10 +45,12 @@ func verify_level(who: String, active) -> void:
 			check(not active.cast_spell(id,active.arena.foe.position),"Early cast "+id)
 		elif who=="Necromancer":
 			check(not active.cast(id,active.arena.foe.position),"Early Necromancer "+id)
-			check(hud.buttons[id].disabled and hud.costs[id].text=="Lv %d" % battle.level_for(id),"Early Necromancer dock "+id)
+			if hud.buttons.has(id):
+				check(hud.buttons[id].disabled and hud.costs[id].text=="Lv %d" % battle.level_for(id),"Early Necromancer dock "+id)
 		else:
 			check(not active.attack(id,active.arena.foe.position),who+" early attack "+id)
-			check(hud.buttons[id].disabled and hud.costs[id].text=="Lv %d" % battle.level_for(id),who+" locked dock "+id)
+			if hud.buttons.has(id):
+				check(hud.buttons[id].disabled and hud.costs[id].text=="Lv %d" % battle.level_for(id),who+" locked dock "+id)
 	check(available==battle.level,who+" did not unlock one ability per level")
 	check(hud.xp_label.text.begins_with("Level %d " % battle.level),who+" level HUD")
 	check(battle.unlocked("M1")==(who!="Mage"),who+" incorrect basic attack availability")
@@ -160,7 +162,7 @@ func run() -> void:
 			check(active.wolf_form and hud.titles.M1.text=="Fang","Q did not transform at level 2")
 		else:
 			check(not hud.buttons.M2.disabled,who+" M2 stayed locked")
-		var cap := 13 if who=="Mage" else 7
+		var cap: int = battle.unlocks.size()
 		for expected in range(3,cap+1):
 			var required := 100+(expected-2)*40
 			check(battle.xp_per_level==required and hud.xp_bar.max_value==required,who+" incorrect XP cost at level "+str(expected-1))

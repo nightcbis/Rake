@@ -37,6 +37,41 @@ func _draw_cast() -> void:
 	var t := clampf(age/lifetime,0,1)
 	var fade := 1.0-smoothstep(0.62,1.0,t)
 	match spell:
+		"Smoke","Venom":
+			var smoke := spell=="Smoke"
+			var hue := Color("9587df") if smoke else VENOM
+			var radius := origin.distance_to(target)*smoothstep(0.0,0.28,t)
+			_ripple(origin+UP*0.1,radius,0.15,hue,fade*1.7)
+			for i in 22:
+				var spot := origin+_radial(i*2.4+t)*radius*sqrt(rng.randf())+UP*(0.3+t*rng.randf_range(0.6,2.1))
+				_billboard(spot,2.15,1.7,hue,0.55*fade,Brush.VAPOR)
+				if not smoke:
+					_glow(spot,0.28,VENOM,1.7*fade)
+			if smoke:
+				_ripple(caster.global_position+UP*0.15,0.83,0.12,hue,fade*1.5)
+			_shine(origin+UP,hue,fade*2.2)
+		"Ricochet","Siphon":
+			var steal := spell=="Siphon"
+			var a := (target if steal else origin)+UP
+			var b := (origin if steal else target)+UP
+			var hue := BREEZE if steal else STEEL
+			var path := PackedVector3Array()
+			for i in 16:
+				var u := i/15.0
+				path.append(a.lerp(b,u)+UP*sin(u*PI)*0.41+across*(0.25*sin(u*9+t*8) if steal else 0.0))
+			_ribbon(path,0.29,hue,2.1*fade)
+			_ribbon(path,0.066,SILVER,3.0*fade)
+			_glow(path[mini(15,int(t*25))],1.3,hue,fade*2.0)
+			_sparks(target+UP,age,3.2,10,hue)
+			_shine(b,hue,fade*2.2)
+		"Detonate":
+			var center := target+UP*1.15
+			for i in 9:
+				var dir := (view.x*cos(i*2.4)+view.y*sin(i*2.4))
+				_ribbon(PackedVector3Array([center,center+dir*0.7,center+dir*(1.9*t+0.9)]),0.26,VENOM if i%2==0 else SCARLET,fade*2.4)
+			_sparks(center,age,4.2,17,VENOM)
+			_glow(center,2.5,SCARLET,fade*1.7)
+			_shine(center,SCARLET,fade*3.3)
 		"Q","R","M2":
 			var p := origin.lerp(target,t)+UP*(1.12+0.13*sin(PI*t))
 			blade.position = p

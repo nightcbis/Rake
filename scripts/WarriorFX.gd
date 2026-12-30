@@ -21,6 +21,50 @@ func _draw_cast() -> void:
 	var t := minf(1.0,age/lifetime)
 	var fade := 1.0-smoothstep(0.57,1.0,t)
 	match spell:
+		"Rally":
+			for i in 3:
+				var wave := clampf(t*1.6-i*0.25,0.0,1.0)
+				_ripple(origin+UP*(0.15+i*0.41),wave*origin.distance_to(target),0.21,SUN,2.1*sin(PI*wave))
+			_sparks(origin+UP*1.3,age,4.0,20,GOLD)
+			_shine(origin+UP,SUN,fade*3.0)
+		"Skewer":
+			var tip := origin.lerp(target,smoothstep(0,0.35,t))+UP*1.15
+			for i in [-1,0,1]:
+				var line := PackedVector3Array([origin+UP,origin.lerp(tip,0.45)+UP*0.56+across*i*0.31,tip])
+				_ribbon(line,0.22,ICE,2.4*fade)
+				_ribbon(line,0.06,IVORY,3.8*fade)
+			_glow(tip,1.3,ICE,2.2*fade)
+			_shine(tip,ICE,2.0*fade)
+		"Wind":
+			var center := caster.global_position+UP*0.12
+			for i in 3:
+				var path := PackedVector3Array()
+				for j in 17:
+					var f := j/16.0
+					path.append(center+_radial(i*TAU/3+t*6+f*3)*(1.0-f*0.36)+UP*(t+f*1.5))
+				_ribbon(path,0.18,BREEZE,2.0*fade)
+				_glow(path[-1],0.5,IVORY,fade*2.5)
+			_ripple(center,1.1,0.14,BREEZE,2.0*fade)
+			_shine(center+UP,BREEZE,2.0*fade)
+		"Whirl":
+			for i in 3:
+				var sweep := PackedVector3Array()
+				for j in 32:
+					var u := j/31.0
+					var d := _radial(t*TAU+i*TAU/3.0-u*2.55)
+					sweep.append(origin+d*origin.distance_to(target)*(1.0-0.42*u)+UP*(0.45+i*0.39))
+				_ribbon(sweep,0.63,EMBER,2.3*fade)
+				_ribbon(sweep,0.14,SUN,3.1*fade)
+				_glow(sweep[0],0.88,GOLD,fade*2.0)
+			_shine(origin+UP,EMBER,2.2*fade)
+		"Titan":
+			var p := target+UP*0.15
+			var path := PackedVector3Array([p+UP*5,p+UP*2,p])
+			_ribbon(path,1.25,GOLD,2.7*fade)
+			_ribbon(path,0.27,IVORY,3.4*fade)
+			_ripple(p,2.0*sqrt(t),0.23,SUN,fade*1.8)
+			_sparks(p,age,5.5,23,SUN)
+			_shine(p+UP,SUN,3.8*fade)
 		"Guard","Block","M2":
 			var raised := spell=="Guard"
 			var dir: Vector3 = -caster.hero_model.global_basis.z if raised else direction

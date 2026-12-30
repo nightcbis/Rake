@@ -30,6 +30,52 @@ func _draw_cast() -> void:
 	var fade := 1.0-smoothstep(0.66,1.0,t)
 	var center := caster.global_position+UP*0.09
 	match spell:
+		"Briar":
+			for i in 9:
+				var dir := direction.rotated(UP,(i-4)*PI/12)
+				var vine := PackedVector3Array()
+				for j in 16:
+					var k := j/15.0*smoothstep(0,0.46,t)
+					vine.append(origin+dir*k*origin.distance_to(target)+UP*(0.65+0.28*sin(k*9+i)))
+				_ribbon(vine,0.17,MOSS,2.2*fade)
+				_leaf(vine[-1],dir*0.57+UP*0.32,LEAF,2.7*fade)
+			_shine(origin+direction*2+UP,LEAF,2.0*fade)
+		"Storm":
+			var path := PackedVector3Array()
+			for i in 14:
+				var u := i/13.0
+				path.append(target+UP*(7.0-6.7*u)+_radial(i*2.41+t*6)*sin(PI*u)*rng.randf_range(0.1,0.84))
+			_ribbon(path,0.48,MOON,3.4*fade,false)
+			_ribbon(path,0.1,PEARL,4.0*fade,false)
+			_sparks(target+UP*0.28,age,4.6,18,FOAM)
+			_shine(target+UP,MOON,4.1*fade)
+		"Howl":
+			for i in 4:
+				var wave := fposmod(t+i*0.25,1.0)
+				_ripple(center+UP*(0.7+1.9*wave),0.45+wave*1.75,0.12,FOAM,fade*sin(PI*wave)*1.8)
+			for i in 10:
+				var d := _radial(i*2.4+age*3.0)
+				_leaf(center+d*1.1+UP*t*2.6,UP*0.43+d*0.3,PEARL,fade*1.8)
+			_shine(center+UP,FOAM,fade*2.1)
+		"Sun":
+			var line := PackedVector3Array([origin+UP,origin.lerp(target,0.5)+UP,target+UP])
+			_ribbon(line,1.25,GOLD,2.3*fade,false)
+			_ribbon(line,0.23,PEARL,3.3*fade,false)
+			for i in 16:
+				var p := origin.lerp(target,rng.randf())+UP*(0.6+t*1.2)+across*rng.randf_range(-0.75,0.75)
+				_glow(p,0.34,GOLD,fade*2.4)
+			_shine(line[1],GOLD,3.1*fade)
+		"Hail":
+			var ground := target+UP*0.1
+			var wave := fposmod(age,0.5)*2.0
+			_ripple(ground,3.25,0.13,FOAM,1.65*fade)
+			for i in 24:
+				var pos := ground+_radial(i*2.4)*3.2*sqrt(rng.randf())
+				var height := maxf(0,3.7-wave*7.4+rng.randf_range(-0.7,0.7))
+				var tip := pos+UP*height
+				_ribbon(PackedVector3Array([tip,tip+UP*0.62,tip+UP*1.25]),0.25,FOAM,fade*2.2)
+				_glow(tip,0.54,PEARL,fade*1.8)
+			_shine(ground+UP,FOAM,fade*(1.0+sin(wave*PI)*1.9))
 		"Shift","Bloom":
 			var shift := spell=="Shift"
 			var hue := MOON if shift else MOSS

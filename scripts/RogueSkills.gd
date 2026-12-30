@@ -13,7 +13,17 @@ const BOOK := {
 	"M1":{"title":"Quick Slash","mana":0,"damage":9,"reach":2.55,"cooldown":0.34,
 		"clip":"Strike","gesture":0.30,"tint":"ffdea4"},
 	"M2":{"title":"Piercing Knife","mana":0,"damage":8,"reach":11.0,"cooldown":0.52,
-		"clip":"Strike","gesture":0.36,"speed":24.0,"tint":"aee2ee"}
+		"clip":"Strike","gesture":0.36,"speed":24.0,"tint":"aee2ee"},
+	"Smoke":{"title":"Smoke Bomb","mana":12,"reach":3.5,"cooldown":10.0,"stun":1.0,"dodge":2.0,
+		"clip":"Guard","gesture":0.38,"tint":"c5bafa"},
+	"Ricochet":{"title":"Ricochet","mana":13,"damage":16,"reach":9.0,"jumps":3,"radius":4.5,"cooldown":3.2,
+		"clip":"Strike","gesture":0.43,"tint":"87dfff"},
+	"Venom":{"title":"Venom Flask","mana":15,"damage":6,"tick":4,"reach":9.0,"radius":3.2,"cooldown":5.0,
+		"clip":"Channel","gesture":0.5,"tint":"b5f06d"},
+	"Siphon":{"title":"Siphon Blade","mana":0,"damage":15,"restore":12,"reach":3.0,"cooldown":4.0,
+		"clip":"Strike","gesture":0.34,"tint":"72e4de"},
+	"Detonate":{"title":"Venom Burst","mana":9,"damage":21,"reach":10.0,"cooldown":4.0,
+		"clip":"Channel","gesture":0.45,"tint":"ff7fb8"}
 }
 const TRACKS := ["Blades","Throwing","Venom"]
 const TALENTS := [
@@ -24,7 +34,7 @@ const TALENTS := [
 	["Wide Fan","Throw seven knives instead of five."],
 	["Razor Step","Dash deals 9 damage instead of 4."],
 	["Potent Venom","+2 damage per poison tick."],
-	["Light Fingers","Abilities 3–6 cost 3 less mana."],
+	["Light Fingers","Skills cost 3 less mana."],
 	["Swift Hands","Reduce attack cooldowns by 20%."]
 ]
 
@@ -40,7 +50,7 @@ static func stats(key: String, ranks: Array[int]) -> Dictionary:
 		"M2":
 			if ranks[1]>=1: data.damage += 3
 		"Q": data.count = 7 if ranks[1]>=2 else 5
-		"R":
+		"R","Venom":
 			if ranks[2]>=1: data.tick += 2
 	if ranks[2]>=2:
 		data.mana = maxi(0,data.mana-3)
@@ -56,4 +66,9 @@ static func describe(key: String, data: Dictionary) -> String:
 		"T": return "Cross your blades for %d damage. At half\nhealth or less, the target takes %d instead." % [data.damage,data.damage*2]
 		"M1": return "Slash for %d damage in a wide arc\nin front of you. Costs no mana." % data.damage
 		"M2": return "Throw a blade through every enemy in\nits path for %d damage each. Costs no mana." % data.damage
+		"Smoke": return "Stun nearby enemies for %.1f second and\nevade incoming attacks for %.1f seconds." % [data.stun,data.dodge]
+		"Ricochet": return "Bounce a knife between up to %d enemies.\nEach takes %d damage once." % [data.jumps+1,data.damage]
+		"Venom": return "Splash a %s m area for %d damage, then deal\n%d poison damage four times to each enemy." % [data.radius,data.damage,data.tick]
+		"Siphon": return "Stab one enemy for %d damage and\nrestore %d mana on a successful hit." % [data.damage,data.restore]
+		"Detonate": return "Deal %d damage to one target and consume\nits poison to deal all remaining ticks now." % data.damage
 	return ""

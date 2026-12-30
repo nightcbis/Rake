@@ -1,7 +1,7 @@
 extends RefCounted
 
-# These tokens also identify saved attacks and Mage recipes. They never change
-# when the player changes the key that activates a slot.
+# These are fixed hotbar positions. SkillLoadout resolves them to class skills.
+# Mage recipes use the positions directly.
 const SLOTS := {
 	"M1":"ability_1", "M2":"ability_2", "Q":"ability_3",
 	"E":"ability_4", "R":"ability_5", "T":"ability_6"

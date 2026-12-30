@@ -40,6 +40,39 @@ func _draw() -> void:
 	for i in 5:
 		draw_circle(Vector2.ZERO,25-i*3.4,Color(tint,0.04))
 	match key:
+		"Cage":
+			for i in 5:
+				var x := i*8-16
+				var y := 18-absi(i-2)*3
+				draw_line(Vector2(x,-y),Vector2(x,y),tint,3,true)
+				for s in [-1,1]:
+					draw_circle(Vector2(x,s*y),3,IVORY)
+			_skull(Vector2(0,-2),8)
+		"Archer":
+			draw_arc(Vector2(-7,0),19,-1.7,1.7,32,tint,3,true)
+			draw_polyline(PackedVector2Array([Vector2(-10,-19),Vector2(-17,0),Vector2(-10,19)]),IVORY,1.5,true)
+			draw_line(Vector2(-17,0),Vector2(18,0),IVORY,2,true)
+			_shape([13,-6,24,0,13,6],tint)
+			_skull(Vector2(-7,-1),6)
+		"Tap":
+			for i in 3:
+				var ray := Vector2.UP.rotated(i*TAU/3)
+				var p := ray*16
+				draw_circle(p,5,tint)
+				draw_line(p,ray*6,tint,2,true)
+			_star(Vector2.ZERO,11,IVORY)
+		"Rot":
+			_shape([-13,14,-13,-10,-6,-18,6,-18,13,-10,13,14],tint.darkened(0.25))
+			draw_line(Vector2(-20,15),Vector2(20,15),tint,3,true)
+			_skull(Vector2(0,-4),8)
+			for p in [Vector2(-19,-8),Vector2(18,-12),Vector2(19,1)]:
+				draw_circle(p,2.5,tint)
+		"Pact":
+			for s in [-1,1]:
+				draw_line(Vector2(-16*s,16),Vector2(15*s,-14),IVORY,3.6,true)
+				draw_circle(Vector2(16*s,16),3.3,IVORY)
+				draw_circle(Vector2(15*s,-14),3.3,IVORY)
+			_skull(Vector2(0,-3),12)
 		"Clear":
 			draw_arc(Vector2.ZERO,18,-2.14,2.50,36,tint,3.2,true)
 			_shape([-20,3,-11,15,-6,2],tint)

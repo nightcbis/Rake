@@ -1,21 +1,14 @@
 extends Node3D
-const Bindings = preload("res://scripts/Bindings.gd")
+const SkillLoadout = preload("res://scripts/SkillLoadout.gd")
 const Battle = preload("res://scripts/NecroBattle.gd")
 const SPEAR_DAMAGE := 2
 const Undead = preload("res://scripts/Undead.gd")
 const FX = preload("res://scripts/NecroFX.gd")
 const HUD = preload("res://scripts/NecroHUD.gd")
-const SPEAR_COOLDOWN := 0.4
+const Skills = preload("res://scripts/NecroSkills.gd")
+const BOOK := Skills.BOOK
+const SPEAR_COOLDOWN: float = BOOK.M1.cooldown
 const UP := Vector3.UP
-# Name, mana, targeting instructions. Lich Form consumes souls instead.
-const BOOK := {
-	"Q": ["Raise Skeleton",14,"Summon a fighter near the cursor for 45 seconds.\nNo corpse needed."],
-	"E": ["Corpse Explosion",8,"Burst remains near the cursor. Each blast hits\nenemies within 4 metres."],
-	"R": ["Plague Storm",18,"Send a poisonous cloud toward the cursor.\nInfected enemies spread the plague."],
-	"T": ["Lich Form",0,"For 15 seconds, cast freely, double your army\ncapacity and raise nearby dead automatically."],
-	"M1": ["Bone Spear",0,"Fire a piercing spear through enemies in a line.\nFree to cast. 400 ms cooldown."],
-	"M2": ["Blood Drain",9,"Target an enemy to steal one life.\nAim at its head, body or feet."]
-}
 const BRANCHES := ["Lord of Bones", "Blood Ritualist", "Plaguebringer"]
 const TRAITS := [
 	["Legion", "Raise two more allies."],
@@ -34,6 +27,7 @@ var panels
 var arena
 var hero
 var hud
+var loadout: SkillLoadout
 var battle := Battle.new()
 var pointer: Vector2
 var souls := 0
@@ -42,7 +36,10 @@ var lich: Node3D
 var talents: Array[String] = []
 var raised := 0
 var harvested := 0
-var spear_cooldown := 0.0
+var cooldowns := {}
+var spear_cooldown: float:
+	get: return cooldowns.get("M1",0.0)
+	set(value): cooldowns.M1 = value
 var invulnerable_time := 0.0
 var shots: Array[Dictionary] = []
 var fields: Array[Dictionary] = []
@@ -58,6 +55,9 @@ func _ready() -> void:
 		hint.hide()
 	add_child(battle)
 	battle.start(self)
+	for skill in BOOK:
+		cooldowns[skill] = 0.0
+	loadout = SkillLoadout.new(BOOK,battle)
 	hud = HUD.new()
 	hud.master = self
 	add_child(hud)
@@ -137,7 +137,7 @@ func _input(event: InputEvent) -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if get_tree().paused or arena.won or arena.life<=0:
 		return
-	var key := Bindings.pressed_slot(event)
+	var key := loadout.pressed_skill(event)
 	if key.is_empty():
 		return
 	cast(key,_aim(pointer,key))
@@ -147,7 +147,8 @@ func _aim(cursor: Vector2, key: String) -> Vector3:
 	return battle.aim_at(cursor,34.0 if key in ["M1","M2","R"] else 0.0)
 
 # Clicking the dock casts too, with a nearby target since the pointer is over UI.
-func dock_cast(key: String) -> void:
+func dock_cast(slot: String) -> void:
+	var key := loadout.skill_for(slot)
 	var point: Vector3 = hero.position+Vector3.FORWARD*2
 	var enemy := battle.nearest(hero.position,10.0)
 	if enemy:
@@ -168,17 +169,19 @@ func drain_healing() -> int:
 	return (2 if knows("Siphon") else 1)+hero.bag.skill_bonus("Necromancer","Blood Drain")
 
 func mana_cost(key: String) -> int:
-	return 0 if lich_time>0 else hero.bag.reduced_cost(BOOK[key][1])
+	return 0 if lich_time>0 else hero.bag.reduced_cost(BOOK[key].mana)
 
 func cast(key: String, aim: Vector3) -> bool:
 	if not BOOK.has(key) or arena.life <= 0 or arena.won or get_tree().paused:
 		return false
 	if not battle.unlocked(key):
-		say("%s unlocks at level %d" % [BOOK[key][0],battle.level_for(key)])
+		say("%s unlocks at level %d" % [BOOK[key].title,battle.level_for(key)])
+		return false
+	if cooldowns[key]>0.0:
 		return false
 	if key == "T":
 		return _transform_lich()
-	var data: Array = BOOK[key]
+	var data: Dictionary = BOOK[key]
 	var mana := mana_cost(key)
 	if not ui.can_pay(mana):
 		say("Need "+ui.cost_label(mana))
@@ -187,12 +190,61 @@ func cast(key: String, aim: Vector3) -> bool:
 	var offset := battle.flat(aim-start)
 	var dir := offset.normalized() if offset.length_squared() > 0.001 else Vector3.FORWARD
 	var point := start+offset.limit_length(10.0)
+	if key in ["Cage","Rot"] and not battle.clear_path(start,point):
+		say("Aim within line of sight")
+		return false
 	var muzzle: Vector3 = hero.position+UP*1.28+dir*0.36
 	match key:
-		"M1":
-			if spear_cooldown>0:
+		"Cage":
+			effect(key,point,point+dir*data.radius,data.stun)
+			for enemy in battle.nearby(point,data.radius):
+				enemy.stun = maxf(enemy.stun,data.stun)
+				battle.hurt(enemy,data.damage)
+		"Archer":
+			if battle.allies.size()>=capacity():
+				say("Army at capacity")
 				return false
-			spear_cooldown = SPEAR_COOLDOWN
+			battle.summon("Archer",start+offset.limit_length(2.5))
+		"Tap":
+			if souls<data.souls:
+				say("Soul Tap needs %d souls" % data.souls)
+				return false
+			if arena.life>=arena.max_life and (ui.blood_magic() or ui.mana>=ui.max_mana):
+				say("Already at full resources")
+				return false
+			souls -= data.souls
+			_heal(data.heal)
+			ui.recover_resource(data.restore)
+			effect(key,start,start,0.94,hero)
+		"Rot":
+			var damage: int = data.damage
+			for corpse in battle.corpses:
+				if point.distance_to(corpse.position)<=data.radius and battle.clear_path(point,corpse.position):
+					damage *= 2
+					break
+			effect(key,point,point+dir*data.radius,0.85)
+			for enemy in battle.nearby(point,data.radius):
+				battle.infect(enemy,data.duration)
+				battle.hurt(enemy,damage)
+		"Pact":
+			var chosen: Battle.Fighter
+			var best := INF
+			for ally in battle.allies:
+				var distance := point.distance_squared_to(ally.body.position)
+				if distance<best and battle.clear_path(start,ally.body.position):
+					chosen = ally
+					best = distance
+			if not chosen:
+				say("Summon a skeleton first")
+				return false
+			var center := chosen.body.position
+			battle.lose_ally(chosen)
+			effect(key,center,center+dir*data.radius,0.72)
+			effect("Drain",center+UP,muzzle,0.65,hero)
+			for enemy in battle.nearby(center,data.radius):
+				battle.hurt(enemy,data.damage)
+			_heal(data.heal)
+		"M1":
 			var end := start+dir*12.0+UP
 			var seconds := end.distance_to(muzzle)/21.0
 			var visual := effect("Spear", muzzle, end, seconds)
@@ -232,11 +284,12 @@ func cast(key: String, aim: Vector3) -> bool:
 				say("Aim at a fallen enemy")
 				return false
 	ui.pay(mana)
+	cooldowns[key] = data.get("cooldown",0.0)
 	var clip := "Consume" if key=="M2" else ("Strike" if key=="M1" else "Channel")
 	hero.play_cast(clip, 0.62)
 	if lich_time > 0:
 		lich.swing = 0.43
-	say(data[0])
+	say(data.title)
 	return true
 
 func _projectiles(dt: float) -> void:
@@ -283,9 +336,11 @@ func _physics_process(dt: float) -> void:
 		return
 	message_time -= dt
 	invulnerable_time -= dt
-	spear_cooldown = move_toward(spear_cooldown,0.0,dt*hero.passives.rate("haste",0.05))
-	if is_zero_approx(spear_cooldown):
-		spear_cooldown = 0.0
+	var step: float = dt*hero.passives.rate("haste",0.05)
+	for key in cooldowns:
+		cooldowns[key] = maxf(0.0,cooldowns[key]-step)
+		if is_zero_approx(cooldowns[key]):
+			cooldowns[key] = 0.0
 	if lich_time > 0:
 		lich.rotation.y = hero.hero_model.rotation.y
 		lich_time -= dt

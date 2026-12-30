@@ -1,4 +1,4 @@
-extends "res://scripts/ClassHUD.gd"
+extends "res://scripts/SkillHUD.gd"
 
 var skills: GDScript
 var glyph_type: GDScript
@@ -8,12 +8,12 @@ var flask_help := ""
 var details := {}
 var notice: Label
 
-func _stats(key: String) -> Dictionary:
+func _stats(key: String, _from_book := false) -> Dictionary:
 	return master.skill_stats(key)
 
-func _make_icon(key: String) -> Control:
+func _make_icon(key: String, from_book := false) -> Control:
 	var icon: Control = glyph_type.new()
-	var data := _stats(key)
+	var data := _stats(key,from_book)
 	icon.key = data.get("id",key)
 	icon.tint = Color(data.tint)
 	return icon
@@ -26,9 +26,10 @@ func _glyph(parent: Control, key: String, rect: Rect2) -> Control:
 func _ready() -> void:
 	book_title = "Techniques"
 	_build_dock("Skills")
-	for key in skills.BOOK:
-		var data: Dictionary = skills.BOOK[key]
-		_add_slot(key,data.title,Color(data.tint),_make_icon(key),master.dock_attack.bind(key))
+	for slot in DOCK_KEYS:
+		var skill: String = master.loadout.skill_for(slot)
+		var data: Dictionary = master.loadout.catalog[skill]
+		_add_slot(slot,data.title,Color(data.tint),_make_icon(skill),master.dock_attack.bind(slot))
 	notice = _label(self,"",Rect2(301,527,678,44),19,GOLD,true)
 	notice.add_theme_constant_override("outline_size",6)
 	notice.add_theme_color_override("font_outline_color",Color("130b11"))
@@ -36,7 +37,7 @@ func _ready() -> void:
 	_refresh()
 
 func _ability_name(key: String) -> String:
-	return Bindings.slot_label(key)+"   ·   "+_stats(key).title
+	return _skill_label(key)+"   ·   "+_stats(key).title
 
 func _range_label(data: Dictionary) -> String:
 	return "Self" if data.reach==0 else str(data.reach).trim_suffix(".0")+" m"
@@ -44,13 +45,12 @@ func _range_label(data: Dictionary) -> String:
 func _update_details() -> void:
 	_update_space_help()
 	travel.tooltip_text = space_help
-	for key in buttons:
-		var data := _stats(key)
-		details[key] = data
-		titles[key].text = data.title
-		icons[key].key = data.get("id",key)
-		icons[key].queue_redraw()
-		buttons[key].tooltip_text = skills.describe(key,data)+"\n%s   ·   %s s cooldown" % [_range_label(data),data.cooldown]
+	for slot in buttons:
+		var skill: String = master.loadout.skill_for(slot)
+		var data := _stats(skill)
+		details[slot] = data
+		var tooltip: String = skills.describe(skill,data)+"\n%s   ·   %s s cooldown" % [_range_label(data),data.cooldown]
+		_set_skill(slot,data.title,data.get("id",skill),Color(data.tint),tooltip)
 
 func _update_space_help() -> void:
 	pass
@@ -71,32 +71,29 @@ func _process(_delta: float) -> void:
 func _refresh() -> void:
 	_refresh_resources()
 	notice.text = master.message if master.message_time>0 else ""
-	for key in buttons:
-		var data: Dictionary = details[key]
-		var remaining: float = master.cooldowns[key]
-		if not master.battle.unlocked(key):
-			buttons[key].disabled = true
-			buttons[key].modulate = Color("a9b0bc")
-			timers[key].value = 0
-			costs[key].text = "Lv %d" % master.battle.level_for(key)
-			costs[key].add_theme_color_override("font_color",GOLD)
+	for slot in buttons:
+		var skill: String = master.loadout.skill_for(slot)
+		var data: Dictionary = details[slot]
+		var remaining: float = master.cooldowns[skill]
+		if not master.battle.unlocked(skill):
+			buttons[slot].disabled = true
+			buttons[slot].modulate = Color("a9b0bc")
+			timers[slot].value = 0
+			costs[slot].text = "Lv %d" % master.battle.level_for(skill)
+			costs[slot].add_theme_color_override("font_color",GOLD)
 			continue
-		buttons[key].modulate = Color.WHITE
+		buttons[slot].modulate = Color.WHITE
 		var enough := _can_pay(data)
-		buttons[key].disabled = remaining>0 or not enough or _busy()
-		timers[key].value = 1.0-remaining/data.cooldown
-		costs[key].text = "%.1f s" % (ceilf(remaining*10)/10) if remaining>0 else _price(data)
-		costs[key].add_theme_color_override("font_color",GOLD if remaining>0 else (STEEL if enough else RED))
-
-func _flask_hint() -> String:
-	return flask_help % [Bindings.label("flask_1"),Bindings.label("flask_2")]
+		buttons[slot].disabled = remaining>0 or not enough or _busy()
+		timers[slot].value = 1.0-remaining/data.cooldown
+		costs[slot].text = "%.1f s" % (ceilf(remaining*10)/10) if remaining>0 else _price(data)
+		costs[slot].add_theme_color_override("font_color",GOLD if remaining>0 else (STEEL if enough else RED))
 
 func _book(panel: Panel) -> void:
-	_label(panel,book_help,Rect2(287,51,701,34),16,MUTED)
-	for key in skills.BOOK:
-		var data := _stats(key)
+	var content := _book_body(panel,book_help,space_help,flask_help)
+	for key in master.loadout.catalog:
+		var data := _stats(key,true)
 		var cost := _price(data)
 		var numbers := "%s  ·  %s  ·  %s s" % [cost,_range_label(data),String.num(data.cooldown,2).trim_suffix(".0")]
-		_book_row(panel,key,_make_icon(key),Color(data.tint),data.title,numbers,skills.describe(key,data))
-	_label(panel,"%s    ·    Lv %d     " % [Bindings.label("special_ability"),master.battle.level_for("Space")]+space_help,Rect2(34,495,1070,35),18,GOLD)
-	_label(panel,_flask_hint(),Rect2(34,538,1080,31),16,LIGHT)
+		_book_row(content,key,_make_icon(key,true),Color(data.tint),data.title,numbers,skills.describe(key,data))
+	_refresh_book_status()

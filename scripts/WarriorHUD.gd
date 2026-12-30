@@ -8,9 +8,9 @@ func _init() -> void:
 	trim = Color("d5ac60")
 	key_color = Color("1d3249")
 	mouse_color = Color("373028")
-	book_help = "Build Rage with Sword Strike. Spend it on your five other attacks."
-	space_help = "Hold to block incoming hits. Move slowly while guarding. Release to attack."
-	flask_help = "%s restores 75%% health. %s restores 25%% Rage. Rage drains by 5 per second, starting 2 seconds after your last gain."
+	book_help = "Build Rage with Sword Strike or Battle Cry. Spend it on heavy attacks and healing."
+	space_help = "Shield Block     ·     Hold to block hits and move slowly. Release to attack."
+	flask_help = "Health potions restore 75% life. Rage potions restore 25% Rage. Rage starts draining 2 seconds after your last gain."
 
 func _refresh_space() -> void:
 	var raised: bool = master.hero.holding_block()
@@ -29,6 +29,7 @@ func _busy() -> bool:
 
 func _refresh() -> void:
 	super()
-	for key in costs:
-		if master.battle.unlocked(key) and master.cooldowns[key]<=0:
-			costs[key].add_theme_color_override("font_color",MINT if key=="M1" else (Color("ffbf76") if _can_pay(details[key]) else RED))
+	for slot in costs:
+		var skill: String = master.loadout.skill_for(slot)
+		if master.battle.unlocked(skill) and master.cooldowns[skill]<=0:
+			costs[slot].add_theme_color_override("font_color",MINT if details[slot].has("gain") else (Color("ffbf76") if _can_pay(details[slot]) else RED))

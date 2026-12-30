@@ -62,7 +62,7 @@ var xp_per_level: int:
 		return FIRST_LEVEL_XP+(level-1)*LEVEL_XP_STEP
 
 func level_for(key: String) -> int:
-	# The Mage unlocks recipes. Other classes unlock a dedicated M1 attack.
+	# Unlocks belong to skills (or Mage recipes), independent of hotbar position.
 	return unlocks.find(key)+1
 
 func unlocked(key: String) -> bool:
@@ -239,6 +239,29 @@ func nearby(point: Vector3, radius: float) -> Array[Fighter]:
 	var result: Array[Fighter] = []
 	for unit in enemies:
 		if flat(point-unit.body.position).length() <= radius and clear_path(point, unit.body.position):
+			result.append(unit)
+	return result
+
+# Select the closest visible enemy to the cursor within the skill's reach.
+func aimed_enemy(aim: Vector3, reach: float, tolerance := 2.0) -> Fighter:
+	var best: Fighter
+	for unit in nearby(hero.position,reach):
+		var distance := flat(unit.body.position-aim).length()
+		if distance<=tolerance:
+			best = unit
+			tolerance = distance
+	return best
+
+func line_end(start: Vector3, end: Vector3) -> Vector3:
+	var ray := PhysicsRayQueryParameters3D.create(start+UP,end+UP,1,[hero.get_rid()])
+	var wall := get_world_3d().direct_space_state.intersect_ray(ray)
+	return end if wall.is_empty() else flat(wall.position)
+
+func along_line(start: Vector3, end: Vector3, width: float) -> Array[Fighter]:
+	var result: Array[Fighter] = []
+	for unit in nearby(start,start.distance_to(end)+width):
+		var pos := flat(unit.body.position)
+		if pos.distance_to(Geometry3D.get_closest_point_to_segment(pos,start,end))<=width:
 			result.append(unit)
 	return result
 

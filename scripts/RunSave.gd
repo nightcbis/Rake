@@ -259,6 +259,9 @@ static func capture_hero(ui) -> Dictionary:
 	if not active:
 		return data
 	var battle = active.battle
+	if ui.chosen_class!="Mage":
+		data.skill_slots = active.loadout.snapshot()
+		data.cooldowns = active.cooldowns.duplicate()
 	match ui.chosen_class:
 		"Mage":
 			data.ranks = active.levels
@@ -280,7 +283,6 @@ static func capture_hero(ui) -> Dictionary:
 				data.allies.append(_fighter(unit))
 		"Rogue","Warrior","Druid":
 			data.ranks = active.ranks
-			data.cooldowns = active.cooldowns
 			if arena.druid:
 				data.wolf_form = active.wolf_form
 				data.bark_time = active.bark_time
@@ -427,11 +429,18 @@ static func restore_hero(ui, data: Dictionary, arriving := false) -> void:
 	if active:
 		_restore_class(active,data,arriving)
 		active.hud.shown_level = data.level
+		if data.hero!="Mage":
+			active.loadout.restore(data.get("skill_slots"))
 		active.hud._refresh()
 	arena._refresh()
 
 static func _restore_class(active, data: Dictionary, arriving: bool) -> void:
 	var battle = active.battle
+	if data.hero!="Mage":
+		# Newly introduced skills start ready, including on older characters.
+		var saved: Dictionary = data.get("cooldowns",{})
+		for skill in active.cooldowns:
+			active.cooldowns[skill] = saved.get(skill,0.0)
 	match data.hero:
 		"Mage":
 			active.levels.assign(data.ranks)
@@ -461,7 +470,6 @@ static func _restore_class(active, data: Dictionary, arriving: bool) -> void:
 					_apply_fighter(ally,state)
 		"Rogue","Warrior","Druid":
 			active.ranks.assign(data.ranks)
-			active.cooldowns = data.cooldowns
 			if data.hero=="Druid":
 				active.set_form(data.wolf_form,false)
 				active.bark(data.bark_time)

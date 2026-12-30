@@ -2,6 +2,14 @@
 
 Godot 4.x 3D Action RPG Project
 
+## Level 20 test characters
+
+Run `./create-test-characters.sh` from the project directory with Godot 4.6
+on your PATH. Open **Load Game** to find Mage 20, Necromancer 20, Rogue 20,
+Warrior 20 and Druid 20 in Hearthvale Village, each with 11 unspent talent
+points. The script fills missing characters using free slots. Repeating it
+keeps existing level 20 characters with those names and preserves other saves.
+
 ## Tuning enemy loot
 
 Edit [scripts/LootTable.gd](scripts/LootTable.gd). `DROP_CHANCE` sets the chance

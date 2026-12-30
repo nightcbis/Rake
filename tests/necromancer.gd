@@ -60,7 +60,7 @@ func mouse(button: int, point: Vector2) -> void:
 
 func run() -> void:
 	await start()
-	check(necro.BOOK.keys() == ["Q","E","R","T","M1","M2"] and necro.hud.buttons.keys()==necro.BOOK.keys(), "Expected dedicated slots for all six actions")
+	check(necro.BOOK.size()==11 and necro.hud.buttons.keys()==necro.hud.DOCK_KEYS,"Expected eleven spells and six slots")
 	await key(KEY_X)
 	check(paused and necro.hud.page == "Spells", "Grimoire did not pause")
 	await key(KEY_Q)

@@ -1,5 +1,5 @@
 extends Node
-const Bindings = preload("res://scripts/Bindings.gd")
+const SkillLoadout = preload("res://scripts/SkillLoadout.gd")
 
 const Skills = preload("res://scripts/RogueSkills.gd")
 const Encounter = preload("res://scripts/Encounter.gd")
@@ -11,6 +11,7 @@ var hero
 var panels
 var ui
 var hud
+var loadout: SkillLoadout
 var battle := Encounter.new()
 var pointer: Vector2
 var ranks: Array[int] = [0,0,0]
@@ -36,6 +37,7 @@ func _ready() -> void:
 	_build_gestures()
 	add_child(battle)
 	battle.start(self,40,1)
+	loadout = SkillLoadout.new(Skills.BOOK,battle)
 	hero.dash_started.connect(_dash_start)
 	hero.dash_step.connect(_dash_step)
 	hud = HUD.new()
@@ -46,7 +48,7 @@ func _build_gestures() -> void:
 	# Adjust local animation copies so the original character rig stays untouched.
 	var animator: AnimationPlayer = hero.animator
 	var library := AnimationLibrary.new()
-	for key in ["Q","E","R","T","M1","M2","Dash"]:
+	for key in Skills.BOOK.keys()+["Dash"]:
 		var base: String = "Stride" if key=="Dash" else Skills.BOOK[key].clip
 		var clip := animator.get_animation(base).duplicate(true) as Animation
 		clip.loop_mode = Animation.LOOP_NONE
@@ -65,7 +67,7 @@ func _build_gestures() -> void:
 				if bone=="Pelvis" and key=="E":
 					turn = Quaternion(UP,TAU*2.0*u)
 				elif bone=="Chest":
-					var twist: float = {"Q":0.31,"E":0.0,"R":-0.44,"T":0.3,"M1":0.68,"M2":-0.61,"Dash":0.0}[key]
+					var twist: float = {"Q":0.31,"R":-0.44,"T":0.3,"M1":0.68,"M2":-0.61}.get(key,0.0)
 					turn = Quaternion(Vector3.RIGHT,-weight*(0.62 if key=="Dash" else 0.18))*Quaternion(UP,twist*weight)
 				elif bone.begins_with("Arm"):
 					match key:
@@ -104,7 +106,7 @@ func _input(event: InputEvent) -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if get_tree().paused or arena.won or arena.life<=0:
 		return
-	var key := Bindings.pressed_slot(event)
+	var key := loadout.pressed_skill(event)
 	if key.is_empty():
 		return
 	attack(key,battle.aim_at(pointer))
@@ -113,7 +115,8 @@ func _unhandled_input(event: InputEvent) -> void:
 func skill_stats(key: String) -> Dictionary:
 	return hero.bag.enhance("Rogue",Skills.stats(key,ranks))
 
-func dock_attack(key: String) -> void:
+func dock_attack(slot: String) -> void:
+	var key := loadout.skill_for(slot)
 	var enemy := battle.nearest(hero.position,Skills.BOOK[key].reach)
 	attack(key,enemy.body.position if enemy else hero.position-hero.hero_model.global_basis.z)
 
@@ -140,7 +143,18 @@ func attack(key: String, aim: Vector3) -> bool:
 	if heading.is_zero_approx():
 		heading = -hero.hero_model.global_basis.z
 	var victim: Encounter.Fighter
-	if key=="T":
+	var target: Vector3 = start+battle.flat(aim-start).limit_length(data.reach)
+	if key in ["Ricochet","Siphon","Detonate"]:
+		victim = battle.aimed_enemy(aim,data.reach)
+		if not victim:
+			_say("Aim at an enemy within %s m" % data.reach)
+			return false
+		target = victim.body.position
+		heading = start.direction_to(target)
+	elif key=="Venom" and not battle.clear_path(start,target):
+		_say("Aim within line of sight")
+		return false
+	elif key=="T":
 		var best := INF
 		for unit in battle.nearby(start,data.reach):
 			var score := unit.body.position.distance_squared_to(aim)
@@ -157,6 +171,50 @@ func attack(key: String, aim: Vector3) -> bool:
 	hero.play_cast("Rogue/"+key,data.gesture)
 	_say(data.title)
 	match key:
+		"Smoke":
+			invulnerable = maxf(invulnerable,data.dodge)
+			for unit in battle.nearby(start,data.reach):
+				unit.stun = maxf(unit.stun,data.stun)
+			_effect(key,start,start+heading*data.reach,data.dodge,hero)
+		"Ricochet":
+			var visited := []
+			var from := start
+			for bounce in range(data.jumps+1):
+				var point := victim.body.position
+				visited.append(victim)
+				_effect(key,from,point,0.42+bounce*0.06)
+				battle.hurt(victim,data.damage)
+				from = point
+				victim = null
+				var nearest: float = data.radius
+				for other in battle.nearby(point,nearest):
+					var distance := point.distance_to(other.body.position)
+					if other not in visited and distance<=nearest:
+						nearest = distance
+						victim = other
+				if not victim:
+					break
+		"Venom":
+			_effect(key,target,target+heading*data.radius,0.92)
+			for unit in battle.nearby(target,data.radius):
+				battle.hurt(unit,data.damage)
+				_poison(unit,data.tick)
+		"Siphon":
+			_effect(key,start,target,0.55)
+			var before := victim.hp
+			battle.hurt(victim,data.damage)
+			if victim.hp<before:
+				ui.recover_resource(data.restore)
+		"Detonate":
+			var damage: int = data.damage
+			for poison in poisons.duplicate():
+				if poison.target==victim:
+					damage += poison.remaining*poison.damage
+					if is_instance_valid(poison.fx):
+						poison.fx.queue_free()
+					poisons.erase(poison)
+			_effect(key,start,target,0.64)
+			battle.hurt(victim,damage)
 		"M1":
 			_effect(key,start,start+heading*data.reach,0.31)
 			for unit in battle.nearby(start,data.reach):
