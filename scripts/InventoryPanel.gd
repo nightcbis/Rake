@@ -33,11 +33,7 @@ var slots: Array[Slot] = []
 var equipment: Dictionary[String,Slot] = {}
 var selected := "sword"
 var selected_index := -1
-var title: Label
-var effect: Label
-var modifiers: Array[Label] = []
 var material_values: Array[Label] = []
-var action: Button
 
 func _ready() -> void:
 	color = Color("030910b8")
@@ -133,8 +129,6 @@ func _wire_slot(slot: Slot) -> void:
 
 func _build_grid() -> void:
 	Style.label(frame,"Inventory",Rect2(RIGHT,17,210,56),36,Style.IVORY,true).horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	gold_label = Style.label(frame,"",Rect2(RIGHT+212,24,219,42),21,Style.GOLD,true)
-	gold_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	Style.button(frame,"×",Rect2(RIGHT+460,25,40,40),panels._close_pause)
 	slots = build_backpack(frame,Vector2(RIGHT,84))
 	for slot in slots:
@@ -142,24 +136,16 @@ func _build_grid() -> void:
 	var details := Panel.new()
 	details.add_theme_stylebox_override("panel",Style.box(Color("111e29"),Color("374451"),7))
 	Style.place(frame,details,Rect2(RIGHT,396,WIDTH,179))
-	title = Style.label(details,"",Rect2(18,6,333,31),23,Style.IVORY,true)
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	effect = Style.label(details,"",Rect2(18,34,338,24),15,Style.SILVER)
-	effect.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	for i in 6:
-		var line := Style.label(details,"",Rect2(18,58+i*19,310,19),14,Style.IVORY)
-		line.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-		line.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-		modifiers.append(line)
-	action = Style.button(details,"",Rect2(361,12,122,41),_activate,true)
-	action.add_theme_font_size_override("font_size",18)
-	Style.label(details,"Crafting materials",Rect2(340,55,143,22),13,Style.GOLD,true).horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	var materials_title := Style.label(details,"Crafting materials",Rect2(18,16,220,28),17,Style.GOLD,true)
+	materials_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	gold_label = Style.label(details,"",Rect2(260,16,220,28),17,Style.GOLD,true)
+	gold_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	for tier in ["Common","Uncommon","Rare","Legendary","Unique"]:
 		var material: String = tier+" Material"
-		var line := Style.label(details,"",Rect2(340,78+material_values.size()*19,143,19),13,Crafting.color(material))
+		var line := Style.label(details,"",Rect2(18,54+material_values.size()*22,220,22),15,Crafting.color(material))
 		line.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 		material_values.append(line)
-	Style.label(frame,"Drag gear to its slot   ·   Click to equip, remove or use",Rect2(RIGHT,583,WIDTH,30),15,Style.SILVER)
+	Style.label(frame,"Drag gear to its slot   ·   Right-click to equip or remove",Rect2(RIGHT,583,WIDTH,30),15,Style.SILVER)
 
 func _on_visibility_changed() -> void:
 	if not visible:
@@ -255,79 +241,19 @@ func refresh() -> void:
 		selected = bag.slots[bag.slots.find_custom(func(id): return id!="")]
 	if selected_index<0 or bag.slots[selected_index]!=selected:
 		selected_index = -1 if bag.worn.has(selected) else bag.slots.find(selected)
-	_details()
+	_refresh_selection()
 
-func _details() -> void:
+func _refresh_selection() -> void:
 	for slot in slots:
 		slot.set_highlight(slot.index==selected_index)
 	for kind in equipment:
 		equipment[kind].set_highlight(Inventory.GEAR.has(selected) and Inventory.GEAR[selected].slot==kind)
-	for line in modifiers:
-		line.text = ""
-	var flask := Inventory.FLASKS.find(selected)
-	if flask>=0:
-		var stack = panels.potion_stacks[flask]
-		title.text = stack.title()+"   ×%d" % stack.charges
-		title.add_theme_color_override("font_color",slots[bag.slots.find(selected)].tint)
-		effect.text = stack.effect()
-		if selected==Inventory.RESERVE:
-			modifiers[0].text = "Transfer to another class via the shared stash."
-			modifiers[0].add_theme_color_override("font_color",Style.SILVER)
-			action.disabled = true
-			action.text = "Other class"
-			return
-		action.disabled = not stack.can_use(panels.arena,panels.ui)
-		action.text = "Empty" if stack.charges==0 else ("Full" if action.disabled else "Use")
-		return
-	if Crafting.ITEMS.has(selected):
-		title.text = Crafting.ITEMS[selected].name
-		title.add_theme_color_override("font_color",Crafting.color(selected))
-		effect.text = "Crafting relic   ·   Cannot be equipped"
-		modifiers[0].text = Crafting.ITEMS[selected].description
-		modifiers[0].add_theme_color_override("font_color",Style.IVORY)
-		action.disabled = true
-		action.text = "Relic"
-		return
-	var data: Dictionary = Inventory.GEAR[selected]
-	title.text = data.name
-	title.add_theme_color_override("font_color",Catalog.tint(selected))
-	effect.text = Catalog.gear_type(selected)+"   ·   "+Catalog.quality(selected)
-	var spare := selected_index>=0 and bag.worn.has(selected)
-	var full := selected_index<0 and not bag.slots.has("")
-	var usable := Catalog.can_wear_at_level(selected,hero,panels.arena.population.level)
-	action.disabled = spare or full or not usable
-	if spare:
-		action.text = "Equipped"
-	elif full:
-		action.text = "Bag full"
-	elif not usable:
-		action.text = "Class cannot use"
-	elif selected_index<0:
-		action.text = "Unequip"
-	else:
-		action.text = "Swap" if bag.equipped_in(data.slot) else "Equip"
-	var i := 0
-	for key in data.mods:
-		var line := modifiers[i]
-		line.text = Catalog.describe(selected,key,hero)
-		var hue := Style.IVORY
-		if Catalog.SKILLS.has(key):
-			hue = Style.GOLD if Catalog.SKILLS[key][0]==hero else Style.SILVER
-		line.add_theme_color_override("font_color",hue)
-		i += 1
 
 func _select(slot: Slot) -> void:
 	if slot.item!="" and (slot.item!=selected or slot.index!=selected_index) and not get_viewport().gui_is_dragging():
 		selected = slot.item
 		selected_index = slot.index
-		_details()
-
-func _activate() -> void:
-	var flask := Inventory.FLASKS.find(selected)
-	if flask>=0:
-		panels.use_flask(flask,true)
-	else:
-		panels.toggle_gear(selected,-1,selected_index)
+		_refresh_selection()
 
 func _click(slot: Slot) -> void:
 	if slot.item!="":

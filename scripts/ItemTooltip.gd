@@ -71,7 +71,7 @@ func _card(icon: Control, title: String, subtitle: String, hue: Color, role: Str
 func _gear_card(id: String, other: String, hero: String, keys: Array, worn: bool) -> void:
 	var data: Dictionary = Catalog.ITEMS[id]
 	var slot: String = SLOT_NAMES.get(data.slot,data.slot)
-	var subtitle := slot+"   ·   "+Catalog.gear_type(id)
+	var subtitle := slot+"   ·   "+Catalog.gear_type(id)+"   ·   Item level "+str(data.get("level",1))
 	var role := "EQUIPPED" if worn else "HOVERED"
 	var rarity: String = Catalog.TIERS[Catalog.tier(id)]
 	var content := _card(GearIcon.new(id),data.name,subtitle,Catalog.tint(id),role,rarity)
