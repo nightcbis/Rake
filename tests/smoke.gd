@@ -17,10 +17,7 @@ func run() -> void:
 	world.get_node("Court").map_seed = 57315
 	root.add_child(world)
 	current_scene = world
-	for option in current_scene.find_children("*", "Button", true, false):
-		if option.text.begins_with("Mage"):
-			option.pressed.emit()
-			break
+	current_scene.get_node("GameUI").choose("Mage")
 	var hero := world.get_node("Player") as CharacterBody3D
 	for i in 5:
 		await physics_frame

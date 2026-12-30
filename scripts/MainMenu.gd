@@ -20,6 +20,9 @@ var start_button: Button
 var load_panel: Control
 var rows: Array[SavedCharacter] = []
 var load_status: Label
+var naming: ColorRect
+var name_input: LineEdit
+var selected_card: HeroCard
 
 func _ready() -> void:
 	name = "MainMenu"
@@ -46,9 +49,60 @@ func _ready() -> void:
 	for hero in RunSave.CLASSES:
 		var card := HeroCard.new()
 		Style.place(selection,card,Rect2(56+237*cards.size(),157,220,421))
-		card.setup(hero,arena.MAX_LIFE,ui.choose)
+		card.setup(hero,arena.MAX_LIFE,_name_character)
 		cards.append(card)
 	Style.button(selection,"Back",Rect2(56,619,170,54),_back)
+
+func _name_character(hero: String) -> void:
+	if naming:
+		return
+	selected_card = cards[RunSave.CLASSES.keys().find(hero)]
+	for button in selection.find_children("*","Button",true,false):
+		button.focus_mode = Control.FOCUS_NONE
+	naming = ColorRect.new()
+	naming.color = Color("03090fc9")
+	Style.place(self,naming,Rect2(Vector2.ZERO,size))
+	var frame := Panel.new()
+	frame.add_theme_stylebox_override("panel",Style.box(Style.INK,Style.GOLD,9))
+	Style.place(naming,frame,Rect2(388,194,504,332))
+	Style.label(frame,"Create "+hero,Rect2(0,22,504,55),35,Style.IVORY,true)
+	Style.ornament(frame,Vector2(252,90),236,selected_card.hue)
+	var label := Style.label(frame,"Character name",Rect2(44,110,310,30),17,Style.GOLD)
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	var count := Style.label(frame,"",Rect2(355,110,105,30),15,Style.SILVER)
+	count.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	name_input = LineEdit.new()
+	name_input.max_length = RunSave.Inventory.NAME_LENGTH
+	name_input.placeholder_text = "Enter a name"
+	name_input.add_theme_font_size_override("font_size",22)
+	name_input.add_theme_color_override("font_color",Style.IVORY)
+	name_input.alignment = HORIZONTAL_ALIGNMENT_CENTER
+	name_input.add_theme_stylebox_override("normal",Style.box(Color("14232f"),Color("51616b")))
+	name_input.add_theme_stylebox_override("focus",Style.box(Color.TRANSPARENT,Style.GOLD))
+	Style.place(frame,name_input,Rect2(44,148,416,54))
+	Style.button(frame,"Cancel",Rect2(44,240,196,54),_cancel_name)
+	var create := Style.button(frame,"Create",Rect2(264,240,196,54),_create,true)
+	name_input.text_changed.connect(func(value: String):
+		count.text = "%d / %d" % [value.length(),name_input.max_length]
+		create.disabled = value.strip_edges().is_empty()
+	)
+	name_input.text_changed.emit("")
+	name_input.text_submitted.connect(func(_value: String): _create())
+	name_input.grab_focus()
+
+func _cancel_name() -> void:
+	naming.hide()
+	naming.queue_free()
+	naming = null
+	for button in selection.find_children("*","Button",true,false):
+		button.focus_mode = Control.FOCUS_ALL
+	selected_card.grab_focus()
+
+func _create() -> void:
+	if not naming or name_input.text.strip_edges().is_empty():
+		return
+	arena.player.bag.character_name = name_input.text.strip_edges()
+	ui.choose(selected_card.text)
 
 func _frame_portal() -> void:
 	game_view = camera.transform
@@ -86,6 +140,11 @@ func _back() -> void:
 func _input(event: InputEvent) -> void:
 	if not visible or not event is InputEventKey or not event.pressed or event.echo:
 		return
+	if naming:
+		if event.keycode==KEY_ESCAPE:
+			_cancel_name()
+			get_viewport().set_input_as_handled()
+		return
 	if event.keycode==KEY_ESCAPE and (selection.visible or load_panel):
 		_back()
 		get_viewport().set_input_as_handled()
@@ -115,7 +174,7 @@ func _show_saves() -> void:
 	load_panel.name = "SavedCharacters"
 	var width := SavedCharacter.WIDTH
 	var stride := SavedCharacter.HEIGHT+9
-	var height := 210+stride*runs.size()
+	var height := 210+stride*mini(5,runs.size())
 	Style.place(self,load_panel,Rect2((1280-width)/2.0,(720-height)/2.0,width,height))
 	Style.label(load_panel,"Load Game",Rect2(0,0,width,66),48,Style.IVORY,true,1)
 	Style.ornament(load_panel,Vector2(width/2.0,80),302)
@@ -124,23 +183,32 @@ func _show_saves() -> void:
 	Style.label(load_panel,"LEVEL",Rect2(SavedCharacter.LEVEL_X-48,90,96,40),15,Style.GOLD)
 	heading = Style.label(load_panel,"CURRENT MAP",Rect2(SavedCharacter.MAP_X,90,200,40),15,Style.GOLD)
 	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	for i in cards.size():
-		var card := cards[i]
-		if not runs.has(card.text):
-			continue
-		card.reveal(i)
+	var scroll := ScrollContainer.new()
+	scroll.follow_focus = true
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	Style.place(load_panel,scroll,Rect2(0,134,width+24,height-210))
+	var list := VBoxContainer.new()
+	list.add_theme_constant_override("separation",9)
+	scroll.add_child(list)
+	var ids := runs.keys()
+	ids.sort_custom(func(a,b): return a.naturalnocasecmp_to(b)<0)
+	for id in ids:
+		var index := RunSave.CLASSES.keys().find(runs[id].hero)
+		var card := cards[index]
+		card.reveal(index)
 		var row := SavedCharacter.new()
-		Style.place(load_panel,row,Rect2(0,134+stride*rows.size(),width,SavedCharacter.HEIGHT))
-		row.setup(card,runs[card.text],_resume)
+		row.custom_minimum_size = Vector2(width,SavedCharacter.HEIGHT)
+		list.add_child(row)
+		row.setup(card,runs[id],_resume)
 		rows.append(row)
 	Style.button(load_panel,"Back",Rect2(0,height-54,164,50),_back)
-	load_status = Style.label(load_panel,"One save per class",Rect2(185,height-54,width-185,50),16,Style.SILVER)
+	load_status = Style.label(load_panel,status.text,Rect2(185,height-54,width-185,50),16,Style.SILVER)
 	load_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 
-func _resume(hero: String) -> void:
-	var data: Dictionary = RunSave.saved_runs().get(hero,{})
+func _resume(id: String) -> void:
+	var data: Dictionary = RunSave.saved_runs().get(id,{})
 	if data.is_empty():
-		load_status.text = "Could not read the %s save." % hero
+		load_status.text = "Could not read the selected save."
 		return
 	get_tree().set_meta("rake_resume",data)
 	if get_tree().reload_current_scene()!=OK:

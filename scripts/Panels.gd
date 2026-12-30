@@ -15,6 +15,7 @@ var is_open = false
 const Flask = preload("res://scripts/Flask.gd")
 const FLASK_ACTIONS := ["flask_1","flask_2"]
 var flasks: Array[Flask] = []
+var potion_stacks: Array[Flask] = []
 var equipped: bool:
 	get:
 		return player.bag.worn.has("boots")
@@ -37,11 +38,13 @@ func _ready():
 	layer = 20
 	process_mode = Node.PROCESS_MODE_ALWAYS
 
-	# One loadout per run. Both the bag and the hotkeys consume these charges.
-	if ui.chosen_class=="Warrior":
-		flasks = [Flask.new(Flask.Kind.HEALTH,Flask.STRENGTH[Flask.Kind.HEALTH],5), Flask.new(Flask.Kind.RAGE,Flask.STRENGTH[Flask.Kind.RAGE],3)]
-	else:
-		flasks = [Flask.new(Flask.Kind.HEALTH,Flask.STRENGTH[Flask.Kind.HEALTH],5), Flask.new(Flask.Kind.MANA,Flask.STRENGTH[Flask.Kind.MANA],3)]
+	# Only the first two stacks are bound to hotkeys. The third can be sold or stashed.
+	var warrior: bool = ui.chosen_class=="Warrior"
+	var resource := Flask.Kind.RAGE if warrior else Flask.Kind.MANA
+	var reserve := Flask.Kind.MANA if warrior else Flask.Kind.RAGE
+	flasks = [Flask.new(Flask.Kind.HEALTH,Flask.STRENGTH[Flask.Kind.HEALTH],5),
+		Flask.new(resource,Flask.STRENGTH[resource],3)]
+	potion_stacks = [flasks[0],flasks[1],Flask.new(reserve,Flask.STRENGTH[reserve],0)]
 
 	_build_inventory()
 
@@ -338,8 +341,8 @@ func toggle_pause_menu():
 	save_status.add_theme_color_override("font_color",Style.SILVER)
 	if save_button.disabled:
 		save_status.text = "This run has ended"
-	elif RunSave.saved_runs().has(ui.chosen_class):
-		save_status.text = "Saving replaces your %s save" % ui.chosen_class
+	elif RunSave.saved_runs().has(RunSave.character_id(ui.chosen_class,ui.character_slot)):
+		save_status.text = "Saving updates %s" % (player.bag.character_name if player.bag.character_name else ui.chosen_class)
 	else:
 		save_status.text = "Save your %s before leaving" % ui.chosen_class
 	get_tree().paused = pause_panel.visible
@@ -410,6 +413,8 @@ func update_inventory() -> void:
 		inventory_panel.refresh()
 
 func use_flask(index: int, from_bag := false) -> void:
+	if index<0 or index>=FLASK_ACTIONS.size():
+		return
 	if get_tree().paused and not (from_bag and inventory_panel.visible):
 		return
 	if not flasks[index].drink(arena,ui):

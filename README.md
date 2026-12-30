@@ -2,6 +2,15 @@
 
 Godot 4.x 3D Action RPG Project
 
+## Tuning enemy loot
+
+Edit [scripts/LootTable.gd](scripts/LootTable.gd). `DROP_CHANCE` sets the chance
+of one equipment drop per enemy type. On success, `RARITY_ROLLS` sets how many
+times that enemy rolls for rarity. `RARITY_CHANCE` sets the percentages for
+each roll, with the remainder going to Common. The game keeps the highest
+tier and picks one item uniformly from it in [ItemCatalog.gd](scripts/ItemCatalog.gd),
+excluding starter items. Gold and Necromancer souls are separate.
+
 ## Controls
 - **Movement**: WASD (Q/E alternative bindings)
 - **Jump**: Ctrl+E

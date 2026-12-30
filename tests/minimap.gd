@@ -118,7 +118,7 @@ func run() -> void:
 				check(map.terrain[map._cell(door)]==255,"Castle side door missing")
 				check(map.terrain[map._cell(door+Vector3.BACK*5)]==0,"Castle wall marked as floor")
 				check(not hero.test_move(Transform3D(Basis.IDENTITY,entry+Vector3.UP*0.05),Vector3.RIGHT*side*24),"Castle doorway obstructed")
-		else:
+		if court.dungeon:
 			var outer: Vector3 = court.dungeon.treasures[0]
 			check(court.gates.is_empty() and map.explored[map._cell(outer)]==0,"Early discovery")
 			hero.position = outer

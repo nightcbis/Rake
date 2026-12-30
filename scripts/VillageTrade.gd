@@ -2,6 +2,7 @@ extends Control
 
 const Village = preload("res://scripts/Village.gd")
 const Style = preload("res://scripts/MenuStyle.gd")
+const Catalog = preload("res://scripts/ItemCatalog.gd")
 const MarketPanel = preload("res://scripts/MarketPanel.gd")
 const StashPanel = preload("res://scripts/StashPanel.gd")
 
@@ -9,9 +10,16 @@ const StashPanel = preload("res://scripts/StashPanel.gd")
 @onready var player = panels.player
 var hints := {}
 var dialog: ColorRect
+var stock: Array[String]
 
 func _ready() -> void:
 	name = "VillageTrade"
+	# The village lives for one visit. Reopening its dialog must never roll new offers.
+	var saved = panels.arena.resume.get("market_stock")
+	if Catalog.valid_market_stock(saved):
+		stock.assign(saved)
+	else:
+		stock = Catalog.market_stock()
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	for site in Village.TARGETS:
 		var hint := Style.label(self,"",Rect2(0,0,158,32),15,Style.GOLD)

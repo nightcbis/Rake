@@ -2,6 +2,7 @@ extends SceneTree
 
 const Court = preload("res://scripts/Court.gd")
 const Save = preload("res://scripts/RunSave.gd")
+const FixedLoot = preload("res://tests/FixedLoot.gd")
 const MOVE := ["left", "right", "forward", "back"]
 
 func _initialize() -> void:
@@ -71,6 +72,25 @@ func _basic_attack(warrior, camera: Camera3D, target: Vector3) -> void:
 	for i in 27:
 		await physics_frame
 
+func _field_routes(court) -> Array:
+	var plan = court.dungeon
+	var grid := AStarGrid2D.new()
+	grid.region = plan.bounds
+	grid.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_NEVER
+	grid.update()
+	for point in plan.floor_cells:
+		if not court.walkable(plan._world(point)):
+			grid.set_point_solid(point)
+	var routes := []
+	for site in plan.guardians+plan.treasures+plan.residents+[plan.boss_site]:
+		var goal := Vector2i(site.x,site.z)
+		var route := grid.get_id_path(Vector2i.ZERO,goal)
+		assert(not route.is_empty())
+		route.append_array(grid.get_id_path(goal,Vector2i(plan.boss_site.x,plan.boss_site.z)))
+		routes.append(route)
+	return routes
+
+
 func _open_dungeon(game, court, who: String) -> void:
 	var plan = court.dungeon
 	var hero = game.player
@@ -84,7 +104,7 @@ func _open_dungeon(game, court, who: String) -> void:
 	assert(guardians.size()==5)
 	# Sweep the actual character capsule all the way through all three routes
 	# while the guardians are still alive, including the final chamber.
-	for route in plan.routes:
+	for route in (_field_routes(court) if court.map_id==Court.OUTDOOR else plan.routes):
 		hero.position = Vector3.UP*0.05
 		for point in route:
 			var target: Vector3 = plan._world(point)+Vector3.UP*0.05
@@ -94,6 +114,7 @@ func _open_dungeon(game, court, who: String) -> void:
 		assert(not hero.move_and_collide(court.exit_position-plan.boss_site))
 		assert(not game.portal_open())
 	hero.position = Vector3.ZERO
+	battle.loot_table = FixedLoot.new([10,1,50,100,11,100])
 	for id in [4,2,1]:
 		battle.hurt(guardians[id],9999)
 		assert(not game.portal_open())
@@ -118,12 +139,17 @@ func _open_dungeon(game, court, who: String) -> void:
 	assert(not court.dungeon.chests[0].visible and court.dungeon.chests[1].visible)
 	assert(final.seal==5 and final.hp==hp and game.cleared==3 and not game.portal_open())
 	assert(battle.enemies.filter(func(e): return e.seal in [0,3]).size()==2)
+	assert(battle.gear_drops.size()==1)
+	battle.loot_table = FixedLoot.new([75,100,100,100,2])
 	battle.hurt(final,9999)
+	assert(battle.gear_drops.size()==2)
+	assert(preload("res://scripts/ItemCatalog.gd").tier(battle.gear_drops.back().item)==3)
 	assert(game.portal_open() and court.portal.visible)
 	game.player.position = court.exit_position
 	await scene_changed
 	assert(current_scene.get_node("Court").map_id==Court.VILLAGE and current_scene.maps_cleared==1)
-	print("PASS: ",Court.NAMES[saved.map_id]," • three open routes, nonsequential guardians, boss reload, portal • ",who)
+	assert(current_scene.population.gear_drops.is_empty())
+	print("PASS: ",Court.NAMES[saved.map_id]," • open traversal, nonsequential guardians, boss reload, portal • ",who)
 	var village = current_scene
 	root.remove_child(village)
 	village.free()
@@ -144,10 +170,7 @@ func run() -> void:
 		court.map_seed = seed_base+id
 		root.add_child(game)
 		current_scene = game
-		for option in game.find_children("*","Button",true,false):
-			if option.text.begins_with(who):
-				option.pressed.emit()
-				break
+		game.get_node("GameUI").choose(who)
 		var hero := game.get_node("Player") as CharacterBody3D
 		var camera := game.get_node("Camera3D") as Camera3D
 		await physics_frame
@@ -201,9 +224,9 @@ func run() -> void:
 				offset.y = 0
 				if offset.length() < 0.18:
 					break
-				var direction := offset.normalized()
+				var direction := Vector2(offset.x,offset.z).normalized().rotated(camera.rotation.y)
 				Input.action_press("left" if direction.x<0 else "right",absf(direction.x))
-				Input.action_press("forward" if direction.z<0 else "back",absf(direction.z))
+				Input.action_press("forward" if direction.y<0 else "back",absf(direction.y))
 			if checkpoints.has(i) and (game.cleared != checkpoints[i] or is_instance_valid(court.gates[checkpoints[i]-1])):
 				push_error("Map %d failed at gate %d" % [id,checkpoints[i]])
 				quit(1)
@@ -214,7 +237,9 @@ func run() -> void:
 			quit(1)
 			return
 		var level: int = game.active_controller().battle.level
-		Input.action_press("forward")
+		var forward := Vector2.UP.rotated(camera.rotation.y)
+		Input.action_press("left" if forward.x<0 else "right",absf(forward.x))
+		Input.action_press("forward" if forward.y<0 else "back",absf(forward.y))
 		for step in 60:
 			await physics_frame
 			if not is_instance_valid(game) or game.won:

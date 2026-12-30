@@ -2,6 +2,7 @@ shader_type spatial;
 render_mode cull_disabled;
 #include "res://scripts/CameraCutaway.gdshaderinc"
 uniform sampler2D grain : filter_linear_mipmap, repeat_enable;
+uniform vec3 river;
 varying vec3 world_pos;
 
 void vertex() {
@@ -28,6 +29,13 @@ void fragment() {
 		vec3 dirt = mix(vec3(0.18,0.098,0.046),vec3(0.46,0.313,0.154),meadow);
 		dirt *= 1.0-0.17*(1.0-smoothstep(0.0,0.24,abs(edge-0.65)));
 		albedo *= mix(green,dirt,trail)*(0.73+soil.r*0.37+soil.b*0.16+soil.g*0.14);
+		if (river.y > 0.0) {
+			float bank = abs(p.x - river.x - river.y*sin(p.y*0.066+river.z) - 3.0*sin(p.y*0.15+river.z)) + (soil.b-0.5)*0.45;
+			float ripple = texture(grain,p/4.0+vec2(0.0,TIME*0.06)).r;
+			vec3 water = mix(vec3(0.025,0.15,0.17),vec3(0.22,0.52,0.45),ripple);
+			albedo = mix(albedo,dirt*1.25,1.0-smoothstep(3.0,3.8,bank));
+			albedo = mix(albedo,water,1.0-smoothstep(2.35,2.85,bank));
+		}
 	} else if (UV.x<4.5) {
 		albedo *= 0.63+texture(grain,world_pos.xz/3.1+world_pos.y*0.29).r*0.68;
 		if (UV.x > 2.5 && UV.x < 3.5) { EMISSION = albedo * UV.y; }

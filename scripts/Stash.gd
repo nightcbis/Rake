@@ -22,7 +22,7 @@ func _init(panels, data: Dictionary) -> void:
 	starting_slots = panels.player.bag.slots.duplicate()
 	backpack = starting_slots.duplicate()
 	total_gold = panels.player.gold+data.gold
-	for flask in panels.flasks:
+	for flask in panels.potion_stacks:
 		carried.append(Flask.new(flask.kind,flask.amount,flask.charges,flask.percentage))
 	for i in POTIONS.size():
 		stored.append(Flask.new(i,Flask.STRENGTH[i],data.potions[i]))
@@ -59,9 +59,11 @@ func changed() -> bool:
 func gold(in_stash: bool) -> int:
 	return staged.gold if in_stash else total_gold-staged.gold
 
-func transfer_gold(from_stash: bool, all: bool) -> void:
-	var amount := gold(from_stash)
-	staged.gold += (amount if all else mini(1,amount))*(-1 if from_stash else 1)
+func transfer_gold(from_stash: bool, amount: int) -> bool:
+	if amount<=0 or amount>gold(from_stash):
+		return false
+	staged.gold += -amount if from_stash else amount
+	return true
 
 func slots(in_stash: bool) -> Array:
 	return staged.slots if in_stash else backpack
@@ -76,7 +78,7 @@ func stack(in_stash: bool, index: int) -> Flask:
 func _potion_slot(from_stash: bool, kind: int) -> int:
 	if not from_stash:
 		return staged.slots.find(POTIONS[kind])
-	for i in carried.size():
+	for i in Inventory.HOTBAR.size():
 		if carried[i].kind==kind:
 			return backpack.find(Inventory.FLASKS[i])
 	return -1
@@ -127,14 +129,15 @@ func move(from_stash: bool, source: int, to_stash: bool, target: int, all := tru
 	# Each character has two hotbar flasks, even when a stack is depleted.
 	# Stash potions use their actual type so Warriors never inherit mana as Rage.
 	var pos := _potion_slot(from_stash,flask.kind)
+	var binding: String = b[pos] if from_stash else a[source]
 	if pos>=0 and target!=pos:
 		b[pos] = ""
-	var hotkey := 0 if flask.kind==Flask.Kind.HEALTH else 1
+	var index := Inventory.FLASKS.find(binding)
 	var amount := flask.charges if all else 1
 	var change := -amount if from_stash else amount
-	carried[hotkey].charges -= change
+	carried[index].charges -= change
 	stored[flask.kind].charges += change
 	staged.potions[flask.kind] = stored[flask.kind].charges
-	b[target] = Inventory.FLASKS[hotkey] if from_stash else POTIONS[flask.kind]
-	if from_stash and flask.charges==0:
+	b[target] = binding if from_stash else POTIONS[flask.kind]
+	if flask.charges==0 and (from_stash or binding==Inventory.RESERVE):
 		a[source] = ""

@@ -87,6 +87,10 @@ var phase: float
 var width_noise := FastNoiseLite.new()
 const Dungeon = preload("res://scripts/DungeonGenerator.gd")
 var dungeon: Dungeon
+var river := Vector3.ZERO
+
+func river_x(z: float) -> float:
+	return river.x + river.y*sin(z*0.066+river.z) + 3.0*sin(z*0.15+river.z)
 var galleries: Array[Vector2i] = []
 var lanterns: Array[OmniLight3D] = []
 
@@ -128,9 +132,10 @@ func _ready() -> void:
 		return
 	if map_id==OUTDOOR:
 		_layout()
+		dungeon = Dungeon.new()
 		Fields.new().build(self)
-		_seals()
-		_patrol_sites()
+		dungeon.build_landmarks(self)
+		_build_portal()
 		return
 	_look()
 	dungeon = Dungeon.new()

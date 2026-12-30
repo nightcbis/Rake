@@ -13,22 +13,41 @@ const Catalog = preload("res://scripts/SpellCatalog.gd")
 const Inventory = preload("res://scripts/Inventory.gd")
 const Stash = preload("res://scripts/Stash.gd")
 
-static func slot_for(hero: String) -> String:
-	return legacy_slot.get_basename()+"-"+hero.to_lower()+".save"
+static func slot_for(id: String) -> String:
+	return legacy_slot.get_basename()+"-"+id.to_lower()+".save"
+
+# The first slot keeps the old class filename. Display names never become paths.
+static func character_id(hero: String, slot: int) -> String:
+	return hero if slot==1 else "%s-%d" % [hero,slot]
+
+static func run_id(data: Dictionary) -> String:
+	return character_id(data.hero,data.get("slot",1))
+
+static func next_slot(hero: String) -> int:
+	var runs := saved_runs()
+	var slot := 1
+	while runs.has(character_id(hero,slot)) or FileAccess.file_exists(slot_for(character_id(hero,slot))):
+		slot += 1
+	return slot
 
 static func saved_runs() -> Dictionary:
-	# List in character-select order. A bad file cannot hide the other classes.
-	var legacy := _read_file(legacy_slot)
+	# Match filenames to the validated payload, ignoring incomplete writes.
 	var runs := {}
-	for hero in CLASSES:
-		var path := slot_for(hero)
-		var data := _read_file(path) if FileAccess.file_exists(path) else legacy
-		if data.get("hero")==hero:
-			runs[hero] = data
+	var directory := legacy_slot.get_base_dir()
+	var prefix := legacy_slot.get_file().get_basename()+"-"
+	for filename in DirAccess.get_files_at(directory):
+		if not filename.begins_with(prefix) or not filename.ends_with(".save"):
+			continue
+		var data := _read_file(directory.path_join(filename))
+		if not data.is_empty() and slot_for(run_id(data)).get_file()==filename:
+			runs[run_id(data)] = data
+	var legacy := _read_file(legacy_slot)
+	if not legacy.is_empty() and not FileAccess.file_exists(slot_for(run_id(legacy))):
+		runs[run_id(legacy)] = legacy
 	# A transfer may have committed just before the game closed.
 	var stash := read_stash()
 	if stash.has("pending"):
-		runs[stash.pending.hero] = stash.pending
+		runs[run_id(stash.pending)] = stash.pending
 	return runs
 
 static func _read_payload(path: String) -> Dictionary:
@@ -55,6 +74,8 @@ static func _read_file(path: String) -> Dictionary:
 static func _validated_run(data: Dictionary) -> Dictionary:
 	if not CLASSES.has(data.get("hero")):
 		return {}
+	if not data.get("slot",1) is int or data.get("slot",1)<1:
+		return {}
 	if not data.has_all(["map_id","map_seed","layout_state","position","life","charges","level","cleared",
 			"velocity","travel_time","travel_start","travel_end","travel_cooldown","facing","learned","speed",
 			"jump","boots","mana","max_mana","timer","intro","guarding","enemy_life","foe"]):
@@ -71,18 +92,31 @@ static func _validated_run(data: Dictionary) -> Dictionary:
 		return {}
 	if not data.position is Vector3 or not data.position.is_finite() or data.life<=0:
 		return {}
-	if not data.charges is Array or data.charges.size()!=2:
+	if not data.charges is Array or data.charges.size() not in [2,3]:
 		return {}
+	for amount in data.charges:
+		if not amount is int or amount<0:
+			return {}
 	if data.has("bag") and (not data.bag is Dictionary or not Inventory.valid(data.bag)):
+		return {}
+	var has_reserve: bool = data.has("bag") and data.bag.slots.has(Inventory.RESERVE)
+	if has_reserve!=(data.charges.size()==3 and data.charges[2]>0):
 		return {}
 	if not data.get("gold",0) is int or data.get("gold",0)<0 or not data.get("gold_drops",[]) is Array:
 		return {}
 	if not data.get("boss_defeated",false) is bool or not data.get("open_chests",[]) is Array:
 		return {}
+	if not data.get("gear_drops",[]) is Array:
+		return {}
+	for drop in data.get("gear_drops",[]):
+		if not drop is Array or drop.size()!=2 or not drop[0] is Vector3 or not drop[0].is_finite():
+			return {}
+		if not drop[1] is String or not Inventory.GEAR.has(drop[1]):
+			return {}
 	for drop in data.get("gold_drops",[]):
 		if not drop is Array or drop.size()!=2 or not drop[0] is Vector3 or not drop[0].is_finite():
 			return {}
-		if not drop[1] is int or drop[1]<1 or drop[1]>(8 if data.map_id<Court.OUTDOOR else 3):
+		if not drop[1] is int or drop[1]<1 or drop[1]>(8 if data.map_id<=Court.OUTDOOR else 3):
 			return {}
 	match data.hero:
 		"Mage":
@@ -108,7 +142,8 @@ static func write_run(ui) -> Error:
 		return ERR_UNAVAILABLE
 	if _finish_transfer(read_stash()) != OK:
 		return ERR_FILE_CANT_WRITE
-	return _write_file(slot_for(ui.chosen_class),capture(ui))
+	var data := capture(ui)
+	return _write_file(slot_for(run_id(data)),data)
 
 static func _write_file(slot: String, data: Dictionary) -> Error:
 	var payload := var_to_bytes(data)
@@ -154,11 +189,11 @@ static func _valid_balances(data: Dictionary) -> bool:
 	return true
 
 # Commit both inventories in one atomic rename. If interrupted while updating
-# the class slot, saved_runs uses the bundled character until the next write.
+# the character slot, saved_runs uses the bundled character until the next write.
 static func _finish_transfer(stash: Dictionary) -> Error:
 	if not stash.has("pending"):
 		return OK
-	var result := _write_file(slot_for(stash.pending.hero),stash.pending)
+	var result := _write_file(slot_for(run_id(stash.pending)),stash.pending)
 	if result != OK:
 		return result
 	stash.erase("pending")
@@ -182,8 +217,10 @@ static func save_transfer(ui, before: Dictionary, after: Dictionary, backpack: A
 	if data.gold<0:
 		return ERR_INVALID_DATA
 	var potions: Array = current.potions.duplicate()
-	for i in ui.panels.flasks.size():
-		var kind: int = ui.panels.flasks[i].kind
+	for i in ui.panels.potion_stacks.size():
+		var kind: int = ui.panels.potion_stacks[i].kind
+		if i>=Inventory.HOTBAR.size() and after.potions[kind]<current.potions[kind]:
+			return ERR_INVALID_DATA
 		data.charges[i] += current.potions[kind]-after.potions[kind]
 		potions[kind] = after.potions[kind]
 		if data.charges[i]<0:
@@ -197,8 +234,8 @@ static func save_transfer(ui, before: Dictionary, after: Dictionary, backpack: A
 	_finish_transfer(transaction)
 	arena.player.gold = data.gold
 	arena.player.bag.slots.assign(data.bag.slots)
-	for i in ui.panels.flasks.size():
-		ui.panels.flasks[i].charges = data.charges[i]
+	for i in ui.panels.potion_stacks.size():
+		ui.panels.potion_stacks[i].charges = data.charges[i]
 	arena.active_controller().hud._refresh()
 	return OK
 
@@ -210,13 +247,13 @@ static func capture_hero(ui) -> Dictionary:
 	var bag = ui.panels
 	var active = arena.active_controller()
 	var data := {
-		"hero":ui.chosen_class,"maps_cleared":arena.maps_cleared,
+		"hero":ui.chosen_class,"slot":ui.character_slot,"maps_cleared":arena.maps_cleared,
 		"gold":player.gold,"passives":player.passives.chosen.duplicate(),
 		"bag":player.bag.snapshot(),
 		"level":arena.population.level,"xp":arena.population.xp,"guardians":arena.population.guardians_defeated,
 		"travel_cooldown":player.travel_cooldown,"life":arena.life,"mana":ui.mana,
 		"max_mana":ui.max_mana,"boots":bag.equipped,"learned":bag.learned,
-		"charges":[bag.flasks[0].charges,bag.flasks[1].charges],
+		"charges":bag.potion_stacks.map(func(flask): return flask.charges),
 		"speed":player.speed,"jump":player.jump_speed
 	}
 	if not active:
@@ -256,6 +293,9 @@ static func capture(ui) -> Dictionary:
 	var court = arena.get_node("Court")
 	var player = arena.player
 	var data := capture_hero(ui)
+	# Stock belongs to the current village visit, never to the hero crossing a portal.
+	if ui.panels.trade:
+		data.market_stock = ui.panels.trade.stock.duplicate()
 	data.merge({
 		"map_id":court.map_id,"last_map":arena.last_map,"map_seed":court.map_seed,"layout_state":court.layout_state,
 		"cleared":arena.cleared,"intro":arena.intro,"explored":ui.minimap.snapshot(),
@@ -273,6 +313,9 @@ static func capture(ui) -> Dictionary:
 	data.gold_drops = []
 	for drop in battle.gold_drops:
 		data.gold_drops.append([drop.position,drop.amount])
+	data.gear_drops = []
+	for drop in battle.gear_drops:
+		data.gear_drops.append([drop.position,drop.item])
 	data.patrol_state = battle.patrol_rng.state
 	data.enemy_attacks = []
 	for attack in battle.attacks:
@@ -361,6 +404,7 @@ static func restore(ui, data: Dictionary) -> void:
 	arena._refresh()
 
 static func restore_hero(ui, data: Dictionary, arriving := false) -> void:
+	ui.character_slot = data.get("slot",1)
 	var arena = ui.get_parent()
 	var player = arena.player
 	arena.maps_cleared = data.get("maps_cleared",0)
@@ -375,8 +419,8 @@ static func restore_hero(ui, data: Dictionary, arriving := false) -> void:
 	ui.mana = data.mana
 	player.bag.restore(data.get("bag",{}),data.boots)
 	ui.panels.learned.assign(data.learned)
-	for i in 2:
-		ui.panels.flasks[i].charges = data.charges[i]
+	for i in data.charges.size():
+		ui.panels.potion_stacks[i].charges = data.charges[i]
 	arena.population.level = data.level
 	arena.population.xp = data.get("xp",0)
 	arena.population.guardians_defeated = data.get("guardians",0)
@@ -448,6 +492,8 @@ static func _restore_encounter(battle, data: Dictionary) -> void:
 		battle.restore_attack(attack)
 	for drop in data.get("gold_drops",[]):
 		battle.drop_gold(drop[0],drop[1])
+	for drop in data.get("gear_drops",[]):
+		battle.drop_gear(drop[0],drop[1])
 	if data.has("patrol_state"):
 		battle.patrol_rng.state = data.patrol_state
 	elif not battle.court.dungeon:

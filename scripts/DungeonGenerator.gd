@@ -228,6 +228,9 @@ func build(court) -> void:
 	for center in rooms:
 		court._lamp(_world(center)+Vector3.UP*3,court.accent,3.6,10)
 	chunk.finish(court,court.surface)
+	build_landmarks(court)
+
+func build_landmarks(court) -> void:
 	for site in guardians:
 		var circle = court.ring(2.55,court.accent,1.2)
 		circle.position = site+Vector3.UP*0.06

@@ -38,6 +38,7 @@ void fragment() {
 		vec3 trail = vec3(0.84,0.73,0.51);
 		vec3 patch = mix(meadow,crops,smoothstep(0.25,0.46,mark));
 		path = mix(patch,trail,smoothstep(0.51,0.78,mark))*(0.78+stone*0.38);
+		if (texture(features,p).g>0.5) { path = vec3(0.14,0.47,0.54); }
 	}
 	vec3 wall = mix(vec3(0.92,0.85,0.69),tint,0.28);
 	float light = expanded ? 0.84 : 1.0-smoothstep(4.0,48.0,radius);

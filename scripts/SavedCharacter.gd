@@ -13,8 +13,9 @@ var portrait: Texture2D
 var crop: Rect2
 
 func setup(card: HeroCard, data: Dictionary, resume: Callable) -> void:
-	text = "Load "+data.hero
-	name = "Load"+data.hero
+	var id := preload("res://scripts/RunSave.gd").run_id(data)
+	text = "Load "+id
+	name = "Load"+id
 	hue = card.hue
 	mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	# Reuse the character-select viewports, cropped to the head and shoulders.
@@ -27,16 +28,19 @@ func setup(card: HeroCard, data: Dictionary, resume: Callable) -> void:
 	for state in ["font_color","font_hover_color","font_pressed_color","font_focus_color","font_hover_pressed_color"]:
 		add_theme_color_override(state,Color.TRANSPARENT)
 	var nickname: String = data.get("bag",{}).get("name","")
-	var hero := Style.label(self,nickname if nickname else data.hero,Rect2(HERO_X,0,234,HEIGHT if not nickname else 53),26,Style.IVORY,true)
+	var subtitle: String = data.hero
+	if data.get("slot",1)>1:
+		subtitle += "   ·   #%d" % data.slot
+	var hero := Style.label(self,nickname if nickname else subtitle,Rect2(HERO_X,0,234,HEIGHT if not nickname else 53),26,Style.IVORY,true)
 	hero.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	hero.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	if nickname:
-		Style.label(self,data.hero,Rect2(HERO_X,46,234,25),15,Style.SILVER).horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		Style.label(self,subtitle,Rect2(HERO_X,46,234,25),15,Style.SILVER).horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	Style.label(self,str(data.level),Rect2(LEVEL_X-48,0,96,HEIGHT),24,Style.GOLD)
 	var location := Style.label(self,Court.NAMES[data.map_id],Rect2(MAP_X,0,275,HEIGHT),21,Style.SILVER)
 	location.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	Style.label(self,"Load",Rect2(WIDTH-127,0,83,HEIGHT),21,Style.GOLD,true)
-	pressed.connect(resume.bind(data.hero))
+	pressed.connect(resume.bind(id))
 
 func _draw() -> void:
 	var active := is_hovered() or has_focus()

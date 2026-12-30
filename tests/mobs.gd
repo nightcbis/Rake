@@ -171,6 +171,77 @@ func check_arrow_wall() -> void:
 	check(world.life == 100 and battle.attacks.is_empty(), "Arrow passed a new wall")
 	archer.delay = 9999
 
+func check_mob_models() -> void:
+	for kind in ["Ironback", "Thornling", "Rune Golem", "Lantern Wisp", "Bone Reaver"]:
+		var unit = resident(kind)
+		check(unit.rig.scene_file_path.ends_with(".glb"), kind + " missing imported model")
+		for clip in unit.anim.get_animation_list():
+			var motion: Animation = unit.anim.get_animation(clip)
+			for i in motion.get_track_count():
+				var path := motion.track_get_path(i)
+				check(unit.body.has_node(path), "%s %s missing target %s" % [kind, clip, path])
+
+func check_new_mobs() -> void:
+	var origin: Vector3 = world.player.position
+	var boar = stage("Ironback",6.0)
+	await frames(24)
+	check(world.life==100 and boar.body.position.distance_to(origin)>5.9,"Ironback skipped its brace")
+	await resume()
+	await frames(44)
+	check(world.life==98.5,"Charge failed after reload")
+	boar = stage("Ironback",6.0)
+	await frames(8)
+	world.player.position.x += 3
+	await frames(66)
+	check(world.life==100 and absf(boar.body.position.x-origin.x)<0.1,"Charge followed a sidestep")
+	boar.delay = 9999
+	world.player.position = origin
+
+	var golem = stage("Rune Golem",2.5)
+	await frames(30)
+	check(golem.ring.visible and world.life==100,"Golem warning missing")
+	await resume()
+	golem = resident("Rune Golem")
+	check(golem.ring.visible,"Lost slam warning on reload")
+	await frames(39)
+	check(not golem.ring.visible and world.life==98.5,"Slam did not land")
+	await frames(15)
+	golem = stage("Rune Golem",2.5)
+	await frames(10)
+	battle.hurt(golem,1)
+	golem.delay = 9999
+	await frames(60)
+	check(not golem.ring.visible and world.life==100,"Interrupted slam still hit")
+	golem.body.position = golem.home
+
+	var reaver = stage("Bone Reaver",1.3)
+	await frames(25)
+	check(world.life==98.5,"Reaver missed first slash")
+	await resume()
+	await frames(34)
+	check(world.life==97,"Reaver missed second slash after reload")
+	resident("Bone Reaver").delay = 9999
+	await frames(12)
+
+	stage("Thornling",6.0)
+	await frames(7)
+	check(battle.attacks.size()==3,"Missing thorn spread")
+	await resume()
+	check(battle.attacks.size()==3,"Missing thorns after reload")
+	await frames(52)
+	check(world.life==98.5 and battle.attacks.is_empty(),"Thorns failed to land or expire")
+	resident("Thornling").delay = 9999
+
+	var patient = resident("Bone Reaver")
+	patient.hp = 1
+	var wisp = stage("Lantern Wisp",4.0)
+	await frames(4)
+	check(patient.hp>1 and patient.bar.value==patient.hp and wisp.delay>0,"Wisp failed to heal")
+	patient.hp = patient.maximum
+	wisp = stage("Lantern Wisp",1.0)
+	await frames(4)
+	check(world.life==98.5,"Wisp did not fight when allies were healthy")
+
 func run() -> void:
 	await start()
 	await check_archer()
@@ -179,6 +250,11 @@ func run() -> void:
 	await check_spider()
 	await check_wolf()
 	await check_arrow_wall()
+	root.remove_child(world)
+	world.free()
+	await start()
+	check_mob_models()
+	await check_new_mobs()
 	root.remove_child(world)
 	world.free()
 	if not failed:

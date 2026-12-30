@@ -2,7 +2,10 @@ extends RefCounted
 
 # A flask slot points at the same stack used by the hotbar and shared stash.
 const CAPACITY := 20
-const FLASKS := ["health","resource"]
+const HOTBAR := ["health","resource"]
+# Potions for another class occupy a backpack cell only while carried.
+const RESERVE := "reserve"
+const FLASKS := [HOTBAR[0],HOTBAR[1],RESERVE]
 const Catalog = preload("res://scripts/ItemCatalog.gd")
 const GEAR := Catalog.ITEMS
 const ORIGINAL_GEAR := ["ring","vest","boots","charm"]
@@ -14,14 +17,8 @@ var character_name := ""
 func _init() -> void:
 	slots.resize(CAPACITY)
 	slots.fill("")
-	for i in FLASKS.size():
-		slots[i] = FLASKS[i]
-	_add_starters()
-
-func _add_starters() -> void:
-	for id in Catalog.STARTERS:
-		if not slots.has(id) and not worn.has(id):
-			slots[slots.find("")] = id
+	for i in HOTBAR.size():
+		slots[i] = HOTBAR[i]
 
 func swap(first: int, second: int) -> void:
 	if first==second or slots[first].is_empty():
@@ -131,7 +128,7 @@ static func valid(data: Dictionary) -> bool:
 			return false
 		equipped[GEAR[item].slot] = true
 		seen[item] = true
-	return seen.has_all(FLASKS) and (version==3 or seen.has_all(ORIGINAL_GEAR if legacy else Catalog.STARTERS))
+	return seen.has_all(HOTBAR) and (version==3 or seen.has_all(ORIGINAL_GEAR if legacy else Catalog.STARTERS))
 
 func restore(data: Dictionary, boots: bool) -> void:
 	if data.is_empty():

@@ -119,10 +119,7 @@ func run() -> void:
 		world.get_node("Court").map_seed = 57315
 		root.add_child(world)
 		current_scene = world
-		for option in world.find_children("*","Button",true,false):
-			if option.text.begins_with(who):
-				option.pressed.emit()
-				break
+		world.get_node("GameUI").choose(who)
 		await process_frame
 		await process_frame
 		var active = world.active_controller()

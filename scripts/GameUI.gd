@@ -15,6 +15,7 @@ var mouse_sensitivity := 100
 var show_crosshair := true
 var crosshair_size := 100
 var chosen_class = ""
+var character_slot := 1
 var max_mana = 0
 var mana = 0
 var mana_regen = 0.1
@@ -72,6 +73,8 @@ func choose(choice: String) -> void:
 	if not chosen_class.is_empty() or not RunSave.CLASSES.has(choice):
 		return
 	chosen_class = choice
+	if get_parent().resume.is_empty() and not get_parent().destination.has("carry"):
+		character_slot = RunSave.next_slot(choice)
 	get_parent().player.passives.restore(choice,1,[])
 	max_mana = RunSave.CLASSES[choice][0]
 	mana = max_mana

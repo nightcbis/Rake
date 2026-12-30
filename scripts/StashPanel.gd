@@ -22,8 +22,10 @@ var bag_gold: Label
 var chest_gold: Label
 var deposit: Button
 var withdraw: Button
+var gold_amount: LineEdit
 var status: Label
 var save_button: Button
+var selected_slot: Slot
 
 func open(owner_panels, on_close: Callable) -> void:
 	panels = owner_panels
@@ -52,15 +54,31 @@ func open(owner_panels, on_close: Callable) -> void:
 	session = Stash.new(panels,original)
 	_grid(false,LEFT,5,Vector2(76,82),bag_slots)
 	_grid(true,RIGHT,10,Vector2(64,64),chest_slots)
-	bag_gold = Style.label(frame,"",Rect2(LEFT,457,226,46),22,Style.GOLD,true)
+	bag_gold = Style.label(frame,"",Rect2(LEFT,457,182,46),22,Style.GOLD,true)
 	bag_gold.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	deposit = Style.button(frame,"Deposit gold  →",Rect2(260,459,178,42),_gold.bind(false))
-	withdraw = Style.button(frame,"←  Withdraw gold",Rect2(RIGHT,459,187,42),_gold.bind(true))
+	deposit = Style.button(frame,"Deposit gold  →",Rect2(216,459,168,42),_gold.bind(false))
+	withdraw = Style.button(frame,"←  Withdraw gold",Rect2(822,459,178,42),_gold.bind(true))
 	for button in [deposit,withdraw]:
 		button.add_theme_font_size_override("font_size",17)
-	chest_gold = Style.label(frame,"",Rect2(RIGHT+205,457,STASH_WIDTH-205,46),22,Style.GOLD,true)
-	chest_gold.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	var help := Style.label(frame,"Click to transfer one   ·   Shift-click for all   ·   Drag to place a stack",Rect2(LEFT,535,743,30),16,Style.IVORY)
+	Style.label(frame,"Amount",Rect2(397,459,82,42),16,Style.SILVER)
+	gold_amount = LineEdit.new()
+	gold_amount.name = "GoldAmount"
+	gold_amount.text = "1"
+	gold_amount.select_all_on_focus = true
+	gold_amount.alignment = HORIZONTAL_ALIGNMENT_CENTER
+	gold_amount.virtual_keyboard_type = LineEdit.KEYBOARD_TYPE_NUMBER
+	gold_amount.add_theme_font_size_override("font_size",18)
+	gold_amount.add_theme_color_override("font_color",Style.IVORY)
+	gold_amount.add_theme_stylebox_override("normal",Style.box(Color("14232f"),Color("51616b")))
+	gold_amount.add_theme_stylebox_override("focus",Style.box(Color.TRANSPARENT,Style.GOLD))
+	Style.place(frame,gold_amount,Rect2(483,459,125,42))
+	for i in 3:
+		var amount: int = [10,100,1000][i]
+		var preset := Style.button(frame,str(amount),Rect2(618+i*63,459,57,42),_set_amount.bind(amount))
+		preset.add_theme_font_size_override("font_size",16)
+	chest_gold = Style.label(frame,"",Rect2(1006,457,182,46),22,Style.GOLD,true)
+	chest_gold.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	var help := Style.label(frame,"Enter a gold amount or choose a preset   ·   Shift-click to transfer all",Rect2(LEFT,535,743,30),16,Style.IVORY)
 	help.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	_refresh()
 
@@ -75,7 +93,7 @@ func _heading(x: int, width: int, title: String, subtitle: String) -> Label:
 	return count
 
 func _lines() -> void:
-	frame.draw_line(Vector2(461,29),Vector2(461,504),Color("675c45"),1)
+	frame.draw_line(Vector2(461,29),Vector2(461,440),Color("675c45"),1)
 	frame.draw_line(Vector2(LEFT,520),Vector2(1188,520),Color("675c45"),1)
 
 func _grid(stored: bool, x: int, columns: int, cell: Vector2, cells: Array[Slot]) -> void:
@@ -110,18 +128,30 @@ func _message(message: String, warning := false) -> void:
 	status.text = message
 	status.add_theme_color_override("font_color",Color("ffaa96") if warning else Style.SILVER)
 
+func _set_amount(amount: int) -> void:
+	gold_amount.text = str(amount)
+
 func _gold(from_stash: bool) -> void:
-	session.transfer_gold(from_stash,Input.is_key_pressed(KEY_SHIFT))
+	var amount := session.gold(from_stash)
+	if not Input.is_key_pressed(KEY_SHIFT):
+		var value := gold_amount.text.strip_edges()
+		if not value.is_valid_int() or value.length()>18 or value.to_int()<=0:
+			_message("Enter a positive whole number of gold pieces.",true)
+			return
+		amount = value.to_int()
+	if not session.transfer_gold(from_stash,amount):
+		_message("Only %d gold available. Shift-click to transfer all." % session.gold(from_stash),true)
+		return
 	_refresh()
 
 func _click(slot: Slot) -> void:
-	if slot.item=="":
-		return
-	var error := session.transfer(slot.in_stash,slot.index,Input.is_key_pressed(KEY_SHIFT))
-	if error:
-		_message(error,true)
-	else:
-		_refresh()
+	if selected_slot:
+		selected_slot.set_highlight(false)
+	selected_slot = null
+	if slot.item!="":
+		selected_slot = slot
+		slot.set_highlight(true)
+		_message("Selected %s. Drag it to transfer." % slot.text)
 
 func _move(source: Slot, target: Slot) -> void:
 	session.move(source.in_stash,source.index,target.in_stash,target.index)

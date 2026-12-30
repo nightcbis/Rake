@@ -27,10 +27,7 @@ func start() -> void:
 	court.map_seed = 57315
 	root.add_child(world)
 	current_scene = world
-	for button in world.find_children("*","Button",true,false):
-		if button.text.begins_with("Necromancer"):
-			button.pressed.emit()
-			break
+	world.get_node("GameUI").choose("Necromancer")
 	necro = world.necromancer
 	battle = necro.battle
 	battle.level = battle.unlocks.size()

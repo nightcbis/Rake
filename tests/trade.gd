@@ -5,6 +5,8 @@ const Court = preload("res://scripts/Court.gd")
 const Village = preload("res://scripts/Village.gd")
 const Save = preload("res://scripts/RunSave.gd")
 const Stash = preload("res://scripts/Stash.gd")
+const Catalog = preload("res://scripts/ItemCatalog.gd")
+const FixedLoot = preload("res://tests/FixedLoot.gd")
 var failed := false
 
 func _initialize() -> void:
@@ -88,15 +90,46 @@ func visit(site: String, x: float) -> void:
 func button(b: Button) -> void:
 	await click(b.get_global_rect().get_center())
 
+func check_loot_table() -> void:
+	for example in [[-1,false,5,1],[-1,true,7,2],[0,false,10,3],[4,false,10,3],[5,false,75,4]]:
+		var rolls: int = example[3]
+		var successes := 0
+		for value in range(1,101):
+			var table := FixedLoot.new([value,100,100,100,100])
+			var id := table.roll(example[0],5,example[1])
+			if not id.is_empty():
+				successes += 1
+				check(Catalog.tier(id)==0,"All enemy types must be able to drop Common items")
+			check(table.rolls.size()==(4 if id.is_empty() else 4-rolls),"Wrong number of rarity rolls")
+		check(successes==example[2],"Wrong equipment chance for "+str(example))
+		# Place the only Epic roll in every possible position.
+		for i in rolls:
+			var values := [1,100,100,100,100]
+			values[i+1] = 2
+			var winner := FixedLoot.new(values).roll(example[0],5,example[1])
+			check(Catalog.tier(winner)==3,"Best rarity lost at roll "+str(i+1))
+	var counts := [0,0,0,0,0]
+	for value in range(1,101):
+		var id := FixedLoot.new([1,value]).roll(-1,5,false)
+		check(id in Catalog.stock(),"Loot includes starter gear or an unknown item")
+		counts[Catalog.tier(id)] += 1
+	check(counts==[42,40,15,2,1],"Wrong rarity distribution "+str(counts))
+
 func drops() -> void:
+	check_loot_table()
 	for who in Save.CLASSES:
 		await start(who,0)
 		var battle = current_scene.population
+		battle.loot_table = FixedLoot.new([100,10,100,1,25])
 		var victim = battle.enemies[0]
 		battle.hurt(victim,999)
 		battle.hurt(victim,999)
 		battle.hurt(battle.boss,999)
 		check(battle.gold_drops.size()==2,who+" should get one drop per kill")
+		check(battle.gear_drops.size()==1,who+" expected one failed and one successful roll")
+		check(Catalog.tier(battle.gear_drops[0].item)==4,"Guardian did not drop Legendary gear")
+		for gear in battle.gear_drops:
+			check(gear.item in Catalog.stock(),"Drop outside equipment pool")
 		check(current_scene.player.gold==0,"Gold awarded before reaching the drop")
 		for drop in battle.gold_drops:
 			check(drop.amount in range(1,4),"Unexpected gold amount")
@@ -110,23 +143,54 @@ func drops() -> void:
 		enemy.delay = 9999
 	var victim = battle.enemies[0]
 	victim.body.position = w.player.position+Vector3.FORWARD*5
+	battle.loot_table = FixedLoot.new([1,50,50])
 	battle.hurt(victim,999)
 	for i in 35:
 		await physics_frame
 	var value: int = battle.gold_drops[0].amount
+	var gear_id: String = battle.gear_drops[0].item
+	var gear_position: Vector3 = battle.gear_drops[0].position
+	await key(KEY_G)
+	check(battle.gear_drops.size()==1,"Picked up equipment from too far away")
 	check(w.player.gold==0 and Save.write_run(ui)==OK,"Save with uncollected gold")
 	await resume("Mage")
 	w = current_scene
 	battle = w.population
 	check(battle.gold_drops.size()==1 and battle.gold_drops[0].amount==value,"Lost a drop on reload")
+	check(battle.gear_drops.size()==1 and battle.gear_drops[0].item==gear_id and battle.gear_drops[0].position==gear_position,"Equipment rerolled or moved on load")
 	w.player.position = battle.gold_drops[0].position.slide(Vector3.UP)
 	for i in 45:
 		await physics_frame
 	check(w.player.gold==value and battle.gold_drops.is_empty(),"Nearby gold was not collected exactly once")
+	var prompt = w.get_node("HUD/GearPickup")
+	check(prompt.visible and prompt.title.text==Catalog.ITEMS[gear_id].name,"Missing pickup prompt")
+	var previous_barrier: Callable = battle.barrier
+	battle.barrier = func(_from,_to): return true
+	await key(KEY_G)
+	check(not prompt.visible and battle.gear_drops.size()==1,"Picked up gear through a barrier")
+	battle.barrier = previous_barrier
+	var bag = w.player.bag
+	var before: Array = bag.slots.duplicate()
+	bag.slots.fill("vest")
+	await key(KEY_G)
+	check(prompt.disabled and battle.gear_drops.size()==1 and bag.slots.count("vest")==bag.CAPACITY,"Full bag lost equipment")
+	bag.slots.assign(before)
+	await key(KEY_ESCAPE)
+	await key(KEY_G)
+	check(battle.gear_drops.size()==1,"Looted while paused")
+	await key(KEY_ESCAPE)
+	await key(KEY_G)
+	check(bag.slots.count(gear_id)==1 and battle.gear_drops.is_empty(),"Equipment pickup failed")
+	battle.drop_gear(w.player.position,gear_id)
+	await physics_frame
+	await physics_frame
+	await button(prompt)
+	check(bag.slots.count(gear_id)==2 and battle.gear_drops.is_empty(),"Click pickup failed for duplicate gear")
 	check(Save.write_run(w.get_node("GameUI"))==OK,"Save after collecting gold")
 	await resume("Mage")
 	w = current_scene
 	check(w.player.gold==value and w.population.gold_drops.is_empty(),"Reload duplicated or lost gold")
+	check(w.player.bag.slots.count(gear_id)==2 and w.population.gear_drops.is_empty(),"Reload duplicated or lost equipment")
 	w.cleared = Court.SEALS
 	if w.get_node("Court").dungeon:
 		w.get_node("Court").dungeon.boss_defeated = true
@@ -155,11 +219,15 @@ func trade() -> void:
 	await visit("Market",3.3)
 	check(paused and shop.dialog!=null and w.mage.chain=="QQ","Nearby market click")
 	var market = shop.dialog
-	check(market.stock_slots.size()==50 and market.bag_slots.size()==20,"Market grid sizes")
+	check(market.stock_slots.size() in range(5,8) and market.bag_slots.size()==20,"Market stock and backpack sizes")
+	var stock: Array = market.stock_slots.map(func(slot): return slot.item)
+	check(stock==shop.stock and Catalog.valid_market_stock(stock),"Market gear outside the allowed tiers")
 	for slot in market.bag_slots:
 		check(slot.item==w.player.bag.slots[slot.index],"Backpack order")
-	await button(market.stock_slots[49])
+	w.player.gold = 4
+	await button(market.stock_slots.back())
 	check(market.buy.disabled,"Unaffordable item")
+	w.player.gold = 9
 	await button(market.stock_slots[0])
 	var free_slot: int = w.player.bag.slots.find("")
 	await button(market.buy)
@@ -167,7 +235,7 @@ func trade() -> void:
 	await button(market.bag_slots[free_slot])
 	await button(market.sell)
 	check(w.player.gold==8 and w.player.bag.slots[free_slot]=="" and not market.sell.visible,"Sell gear once")
-	check(market.potion_slots.size()==2,"Missing potion stock")
+	check(market.potion_slots.size()==3,"Missing potion stock")
 	for i in 2:
 		var count: int = panels.flasks[i].charges
 		var balance: int = w.player.gold
@@ -180,6 +248,9 @@ func trade() -> void:
 	w.player.gold = 9
 	await key(KEY_I)
 	check(not panels.inventory_panel.visible,"Inventory opened behind the shop")
+	await key(KEY_ESCAPE)
+	await visit("Market",3.3)
+	check(shop.dialog.stock_slots.map(func(slot): return slot.item)==stock,"Reopening the shop rerolled gear")
 	await key(KEY_ESCAPE)
 	await key(KEY_I)
 	check(paused and panels.inventory_gold.is_visible_in_tree() and panels.inventory_gold.text.ends_with("9"),"Gold missing in inventory")
@@ -237,7 +308,9 @@ func trade() -> void:
 	await button(chest.save_button)
 	check(current_scene.player.gold==1 and Save.read_stash().gold==1,"Warrior withdrawal")
 	check(current_scene.player.bag.slots.count("sword")==2 and Save.read_stash().slots[49]=="","Shared gear transfer")
-	await resume("Mage")
+	await resume("Mage-2")
+	check(current_scene.get_node("GameUI").panels.trade.stock==stock,"Saving the stash or loading rerolled gear")
+	check(Save.saved_runs().Mage.map_id==0 and Save.saved_runs().get("Mage-2",{}).get("map_id")==Court.VILLAGE,"A second Mage overwrote the first")
 	check(current_scene.player.gold==7 and Save.read_stash().potions==[0,1,0],"Loading Mage rewound the shared inventory")
 	check(not current_scene.player.bag.slots.has("sword") and current_scene.player.bag.slots[17]=="ring","Reload recreated deposited gear")
 	await resume("Warrior")
@@ -313,16 +386,99 @@ func recovery() -> void:
 	var shop = current_scene.get_node("GameUI").panels.trade
 	check(shop.dialog.save_button.disabled and Save.read_stash().is_empty(),"Damaged stash could be overwritten")
 	await key(KEY_ESCAPE)
-	check(Save.saved_runs().size()==2,"Damaged stash hid character slots")
+	check(Save.saved_runs().size()==3,"Damaged stash hid character slots")
+
+func market_cycle() -> void:
+	Save.legacy_slot = "user://test-market-%s.save" % Time.get_ticks_usec()
+	await start("Mage")
+	var ui = current_scene.get_node("GameUI")
+	var offers: Array = ui.panels.trade.stock.duplicate()
+	check(Catalog.valid_market_stock(offers),"No gear on character creation")
+	current_scene.player.gold = 2506
+	await visit("Market",3.3)
+	var market = ui.panels.trade.dialog
+	await button(market.potion_slots[2])
+	check(market.title.text=="Rage Potion","Rage missing for Mage")
+	var bag = current_scene.player.bag
+	var original: Array = bag.slots.duplicate()
+	for i in bag.slots.size():
+		if bag.slots[i]=="":
+			bag.slots[i] = "vest"
+	await button(market.potion_slots[2])
+	check(market.buy.disabled,"No space for the first off-class potion")
+	bag.slots.assign(original)
+	await button(market.potion_slots[2])
+	await button(market.buy)
+	await button(market.buy)
+	check(bag.slots.count("reserve")==1 and ui.panels.potion_stacks[2].charges==2,"Rage purchases did not stack")
+	check(ui.panels.flasks[1].charges==3 and current_scene.player.gold==2502,"Purchase affected Mana")
+	await key(KEY_ESCAPE)
+	check(Save.write_run(ui)==OK,"Save market and potion stock")
+	await resume("Mage")
+	ui = current_scene.get_node("GameUI")
+	check(ui.panels.trade.stock==offers and ui.panels.potion_stacks[2].charges==2,"Market or potions changed on load")
+	await key(KEY_I)
+	var view = ui.panels.inventory_panel
+	await button(view.slots[current_scene.player.bag.slots.find("reserve")])
+	check(view.action.disabled and ui.panels.potion_stacks[2].charges==2,"Mage consumed a Rage Potion")
+	await key(KEY_ESCAPE)
+	await visit("Stash",-1.7)
+	var chest = ui.panels.trade.dialog
+	for value in ["-3","0","2.5","bad","2503"]:
+		chest.gold_amount.text = value
+		await button(chest.deposit)
+		check(chest.session.gold(true)==0 and chest.save_button.disabled,"Invalid deposit accepted")
+	chest.gold_amount.text = "1234"
+	await button(chest.deposit)
+	chest.gold_amount.text = "234"
+	await button(chest.withdraw)
+	check(chest.session.gold(true)==1000 and chest.session.gold(false)==1502,"Bulk gold transfer")
+	for control in chest.frame.get_children():
+		if control is Button and control.text=="100":
+			await button(control)
+	check(chest.gold_amount.text=="100","Gold preset did not fill the amount")
+	var reserve = chest.bag_slots[chest.session.backpack.find("reserve")]
+	await button(reserve)
+	await button(reserve)
+	check(reserve.item=="" and chest.session.staged.potions==[0,0,2],"Stashed reserve should release the backpack slot")
+	await button(chest.save_button)
+	check(Save.read_stash().gold==1000 and Save.saved_runs().Mage.gold==1502,"Bulk transfer not committed")
+	check(ui.panels.potion_stacks[2].charges==0 and ui.panels.flasks[1].charges==3,"Deposit changed Mana")
+	check(not Save.capture_hero(ui).has("market_stock"),"Village offers added to portal luggage")
+	current_scene.enter_portal(Court.CASTLE)
+	await scene_changed
+	check(not Save.capture(current_scene.get_node("GameUI")).has("market_stock"),"Old stock followed the hero out of town")
+	current_scene.cleared = Court.SEALS
+	current_scene.enter_portal()
+	await scene_changed
+	var restock: Array = current_scene.get_node("GameUI").panels.trade.stock
+	check(current_scene.maps_cleared==1 and Catalog.valid_market_stock(restock),"No fresh market after combat")
+	await start("Warrior")
+	ui = current_scene.get_node("GameUI")
+	current_scene.player.gold = 2
+	await visit("Market",3.3)
+	market = ui.panels.trade.dialog
+	await button(market.potion_slots[2])
+	await button(market.buy)
+	check(ui.panels.flasks[1].charges==4 and current_scene.player.gold==0,"Warrior Rage purchase missed the hotbar")
+	await key(KEY_ESCAPE)
+	await visit("Stash",-1.7)
+	chest = ui.panels.trade.dialog
+	await button(chest.chest_slots[0])
+	await button(chest.save_button)
+	check(ui.panels.flasks[1].charges==5 and Save.read_stash().potions[2]==1,"Shared Rage was not usable by Warrior")
+	for path in [Save.slot_for("Mage"),Save.slot_for("Warrior"),Save.stash_path()]:
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
 
 func run() -> void:
+	await market_cycle()
 	Save.legacy_slot = "user://test-trade-%s.save" % Time.get_ticks_usec()
 	await drops()
 	await trade()
 	limits()
 	await recovery()
-	for path in [Save.slot_for("Mage"),Save.slot_for("Warrior"),Save.stash_path()]:
+	for path in [Save.slot_for("Mage"),Save.slot_for("Mage-2"),Save.slot_for("Warrior"),Save.stash_path()]:
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
 	if not failed:
-		print("PASS: gold, shop, 20/50 slots, gear and flask transfers, full grids, cancel, migration, recovery and cross-class reload")
+		print("PASS: gear drops, pickup, gold, shop, 20/50 slots, gear and flask transfers, full grids, cancel, migration, recovery and cross-class reload")
 	quit(1 if failed else 0)

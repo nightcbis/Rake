@@ -1,53 +1,10 @@
-extends "res://scripts/mobs/Enemy.gd"
+extends "res://scripts/mobs/RiggedEnemy.gd"
 
-const Parts = preload("res://scripts/Undead.gd")
-# Keep the combat footprint on the ground for aiming and collision. The
-# articulated model moves above it, including on the way back from a dive.
-var rig: Node3D
-var altitude: float
 var duration := 0.55
 var recovery := 0.0
 var launch_point: Vector3
 var landing: Vector3
 var age := -1.0
-
-func _init(role: String, health: int, height: float):
-	super(Node3D.new(), role, health)
-	body.name = role
-	altitude = height
-	rig = Parts.joint(body, Vector3.UP * altitude)
-	rig.name = "Rig"
-
-func place(at: Vector3, rng: RandomNumberGenerator) -> void:
-	var player := AnimationPlayer.new()
-	player.name = "AnimationPlayer"
-	body.add_child(player)
-	var library := AnimationLibrary.new()
-	for clip in ["Idle", "Stride", "Strike", "Stagger", "Fall"]:
-		var motion := Animation.new()
-		motion.length = 0.46
-		if clip == "Fall":
-			track(motion, "Rig:rotation:x", [0.0, -PI * 0.5])
-			track(motion, "Rig:position:y", [altitude, 0.16])
-		elif clip == "Stagger":
-			track(motion, "Rig:rotation:x", [0.0, 0.45, 0.0])
-		else:
-			animate(motion, clip)
-		library.add_animation(clip, motion)
-	player.add_animation_library("", library)
-	super.place(at, rng)
-
-func track(motion: Animation, path: NodePath, keys: Array) -> void:
-	var index := motion.add_track(Animation.TYPE_VALUE)
-	motion.track_set_path(index, path)
-	for i in keys.size():
-		motion.track_insert_key(index, motion.length * i / (keys.size() - 1), keys[i])
-
-func animate(_motion: Animation, _clip: String) -> void:
-	pass
-
-func bar_height() -> float:
-	return rig.position.y + 0.8
 
 func attack(battle, goal: Vector3, _victim) -> void:
 	launch_point = body.position

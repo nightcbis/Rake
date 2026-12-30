@@ -101,7 +101,7 @@ func _bake_floor() -> void:
 
 func _bake_outdoors() -> void:
 	# A second ink layer distinguishes crops and the road. It never grants sight.
-	var features := Image.create_empty(dimensions.x,dimensions.y,false,Image.FORMAT_R8)
+	var features := Image.create_empty(dimensions.x,dimensions.y,false,Image.FORMAT_RG8)
 	for plot: Rect2 in court.crop_plots:
 		var corner := Vector2i(((plot.position-origin)*SCALE).round())
 		features.fill_rect(Rect2i(corner,Vector2i((plot.size*SCALE).round())),Color(0.5,0,0))
@@ -111,11 +111,13 @@ func _bake_outdoors() -> void:
 			for x in range(SCALE, dimensions.x-SCALE):
 				var tile := Vector3(origin.x+(x+0.5)/SCALE,0,-depth)
 				if court.Village.is_paved(tile):
-					features.set_pixel(x,y,Color.WHITE)
+					features.set_pixel(x,y,Color(1,0,0))
 			continue
 		var road: float = court._at(depth).x
 		var left := roundi((road-origin.x-1.25)*SCALE)
-		features.fill_rect(Rect2i(left,y,roundi(2.5*SCALE),1),Color.WHITE)
+		features.fill_rect(Rect2i(left,y,roundi(2.5*SCALE),1),Color(1,0,0))
+		var stream := roundi((court.river_x(-depth)-origin.x-2.5)*SCALE)
+		features.fill_rect(Rect2i(stream,y,5*SCALE,1),Color(0,1,0))
 	chart.set_shader_parameter("outdoors",true)
 	chart.set_shader_parameter("features",ImageTexture.create_from_image(features))
 

@@ -42,10 +42,7 @@ func start(who: String) -> void:
 	world.get_node("Court").map_seed = 57315
 	root.add_child(world)
 	current_scene = world
-	for button in world.find_children("*","Button",true,false):
-		if button.text.begins_with(who):
-			button.pressed.emit()
-			break
+	world.get_node("GameUI").choose(who)
 	await frames(4)
 	hero = world.player
 	caster = world.mage if world.mage else world.necromancer
@@ -110,6 +107,7 @@ func test_flasks() -> void:
 
 func test_space() -> void:
 	var start_pos: Vector3 = hero.position
+	var forward := -root.get_camera_3d().basis.z.slide(Vector3.UP).normalized()
 	Input.action_press("forward")
 	await key(KEY_SPACE)
 	Input.action_release("forward")
@@ -128,7 +126,7 @@ func test_space() -> void:
 	check(hero.travel_time==remaining,"Travel advanced during pause")
 	paused = false
 	await frames(24)
-	check(hero.visible and hero.is_on_floor() and hero.position.z<start_pos.z-3.9,"Travel failed to finish on the ground")
+	check(hero.visible and hero.is_on_floor() and (hero.position-start_pos).dot(forward)>3.9,"Travel failed to finish on the ground")
 	var end_pos: Vector3 = hero.position
 	await key(KEY_SPACE)
 	await frames(10)

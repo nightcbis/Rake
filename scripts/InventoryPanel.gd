@@ -233,9 +233,9 @@ func refresh() -> void:
 	var resource := "Rage" if arena.warrior else ("HP" if panels.ui.blood_magic() else "MP")
 	values[5].text = "%d %s" % [bag.resource_reduction(),resource]
 	for i in slots.size():
-		slots[i].display(bag.slots[i],panels.flasks)
+		slots[i].display(bag.slots[i],panels.potion_stacks)
 	for kind in equipment:
-		equipment[kind].display(bag.equipped_in(kind),panels.flasks)
+		equipment[kind].display(bag.equipped_in(kind),panels.potion_stacks)
 	if not bag.slots.has(selected) and not bag.worn.has(selected):
 		selected = bag.slots[bag.slots.find_custom(func(id): return id!="")]
 	if selected_index<0 or bag.slots[selected_index]!=selected:
@@ -251,10 +251,16 @@ func _details() -> void:
 		line.text = ""
 	var flask := Inventory.FLASKS.find(selected)
 	if flask>=0:
-		var stack = panels.flasks[flask]
+		var stack = panels.potion_stacks[flask]
 		title.text = stack.title()+"   ×%d" % stack.charges
 		title.add_theme_color_override("font_color",slots[bag.slots.find(selected)].tint)
 		effect.text = stack.effect()
+		if selected==Inventory.RESERVE:
+			modifiers[0].text = "Transfer to another class via the shared stash."
+			modifiers[0].add_theme_color_override("font_color",Style.SILVER)
+			action.disabled = true
+			action.text = "Other class"
+			return
 		action.disabled = not stack.can_use(panels.arena,panels.ui)
 		action.text = "Empty" if stack.charges==0 else ("Full" if action.disabled else "Use")
 		return
@@ -299,7 +305,6 @@ func _activate() -> void:
 func _click(slot: Slot) -> void:
 	if slot.item!="":
 		_select(slot)
-		_activate()
 
 func _move(source: Slot, destination: Slot) -> void:
 	selected = source.item

@@ -5,6 +5,8 @@ const MOB_DAMAGE := 1.5
 const WALK_SPEED := 1.48
 const Fighter = preload("res://scripts/mobs/Fighter.gd")
 const GoldDrop = preload("res://scripts/GoldDrop.gd")
+const GearDrop = preload("res://scripts/GearDrop.gd")
+const GearPickup = preload("res://scripts/GearPickup.gd")
 const Enemy = preload("res://scripts/mobs/Enemy.gd")
 const Guardian = preload("res://scripts/mobs/Guardian.gd")
 const Archer = preload("res://scripts/mobs/Archer.gd")
@@ -16,14 +18,19 @@ const SENTRIES = {
 	"Bat": preload("res://scripts/mobs/Bat.gd"),
 	"Spider": preload("res://scripts/mobs/Spider.gd"),
 	"Wolf": preload("res://scripts/mobs/Wolf.gd"),
+	"Ironback": preload("res://scripts/mobs/Ironback.gd"),
+	"Rune Golem": preload("res://scripts/mobs/RuneGolem.gd"),
+	"Thornling": preload("res://scripts/mobs/Thornling.gd"),
+	"Lantern Wisp": preload("res://scripts/mobs/LanternWisp.gd"),
+	"Bone Reaver": preload("res://scripts/mobs/BoneReaver.gd"),
 }
 # Three residents in each stretch between seals, in Court.patrol_sites order.
 const PATROL = [
 	"Thrall", "Archer", "Bat",
 	"Spider", "Mage", "Wolf",
-	"Archer", "Thrall", "Spider",
-	"Bat", "Wolf", "Mage",
-	"Wolf", "Archer", "Thrall",
+	"Ironback", "Thornling", "Spider",
+	"Rune Golem", "Wolf", "Lantern Wisp",
+	"Bone Reaver", "Archer", "Thrall",
 ]
 
 var master
@@ -36,6 +43,8 @@ var enemies: Array[Enemy] = []
 var allies: Array[Fighter] = []
 var attacks: Array[Node3D] = []
 var gold_drops: Array[GoldDrop] = []
+var gear_drops: Array[GearDrop] = []
+var loot_table := preload("res://scripts/LootTable.gd").new()
 var hp_scale := 10
 var barrier: Callable
 var guardians_defeated := 0
@@ -81,6 +90,8 @@ func start(controller, health := 10, damage_scale := 10) -> void:
 	arena.enemy_bar.max_value = arena.guardian_max_life
 	arena.enemy_bar.size.y = 8
 	arena._refresh()
+	if court.map_id!=court.VILLAGE:
+		arena.get_node("HUD").add_child(GearPickup.new(self))
 	if court.map_id == court.VILLAGE or not arena.resume.is_empty():
 		return # RunSave restores survivors in the original combat order.
 	for i in court.patrol_sites.size():
@@ -277,6 +288,12 @@ func hurt(unit: Fighter, amount: int, ally := false) -> void:
 	var landing := p+Vector3(0.72,0,0.18)
 	var elite: bool = court.dungeon!=null and unit.home in court.dungeon.elites
 	drop_gold(landing if clear_path(p,landing) else p,randi_range(5,8) if elite else randi_range(1,3))
+	var item := loot_table.roll(unit.seal,court.SEALS,elite)
+	if not item.is_empty():
+		var gear_site := p+Vector3(-0.75,0,0.2)
+		if not court.walkable(gear_site) or not can_cross(p,gear_site):
+			gear_site = p
+		drop_gear(gear_site,item)
 	if unit.seal>=0:
 		guardians_defeated += 1
 		if court.dungeon:
@@ -301,6 +318,12 @@ func drop_gold(at: Vector3, amount: int) -> void:
 	add_child(drop)
 	drop.position = flat(at)+UP
 	gold_drops.append(drop)
+
+func drop_gear(at: Vector3, id: String) -> void:
+	var drop := GearDrop.new(id)
+	add_child(drop)
+	drop.position = flat(at)
+	gear_drops.append(drop)
 
 func _on_kill(_unit: Fighter, _point: Vector3) -> void:
 	pass

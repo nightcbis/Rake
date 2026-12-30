@@ -60,7 +60,7 @@ func _icon() -> Control:
 
 func display(id: String, flasks: Array) -> void:
 	var flask := Inventory.FLASKS.find(id)
-	display_item(id,flasks[flask] if flask>=0 else null,str(flask+1))
+	display_item(id,flasks[flask] if flask>=0 else null,str(flask+1) if id in Inventory.HOTBAR else "")
 
 func display_item(id: String, stack: Flask, hotkey := "") -> void:
 	var occupied := not id.is_empty()

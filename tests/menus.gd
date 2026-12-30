@@ -121,13 +121,32 @@ func run() -> void:
 	await click("New Game")
 	for card in w.get_node("GameUI").menu.cards:
 		check(is_instance_valid(card.model) and card.model.is_inside_tree() and card.model.find_child("AnimationPlayer",true,false).is_playing(),card.text+" model unavailable")
+	await click("Mage")
+	check(button("Create").disabled,"Blank name accepted")
+	await click("Cancel")
+	await click("Rogue")
+	await escape()
+	check(paused and w.get_node("GameUI").menu.selection.visible and Save.saved_runs().is_empty(),"Cancel created a character")
 	await escape()
 	check(button("New Game")!=null,"Escape did not go back")
 	var expected := {}
 	for who in Save.CLASSES:
 		await click("New Game")
 		await click(who)
+		var editor: LineEdit = current_scene.get_node("GameUI").menu.name_input
+		for letter in "  "+who+"  ":
+			var key := InputEventKey.new()
+			key.pressed = true
+			key.unicode = letter.unicode_at(0)
+			root.push_input(key,true)
+		await process_frame
+		if button("Create").disabled:
+			push_error("Cannot confirm entered name "+editor.text)
+			quit(1)
+			return
+		await click("Create")
 		w = current_scene
+		check(w.player.bag.character_name==who,"Name was not stored")
 		var ui = w.get_node("GameUI")
 		check(w.get_node("Court").map_id == Court.VILLAGE and w.population.enemies.is_empty(), who+" did not start in the village")
 		check(w.player.is_on_floor() and ui.minimap.portal_known and w.get_node("Court").portal.visible, "Missing village floor or portal")
@@ -137,12 +156,15 @@ func run() -> void:
 			return
 		check(not paused and w.get_node("HUD").visible,"Opening a run did not restore gameplay")
 		check(ui.minimap.visible and ui.minimap.mouse_filter==Control.MOUSE_FILTER_IGNORE,who+" inactive or blocking minimap")
-		Input.action_press("forward")
+		var forward := Vector2.UP.rotated(w.get_node("Camera3D").rotation.y)
+		Input.action_press("forward",-forward.y)
+		Input.action_press("right",forward.x)
 		for i in 150:
 			await physics_frame
 			if not is_instance_valid(w) or w.won:
 				break
 		Input.action_release("forward")
+		Input.action_release("right")
 		for i in 4:
 			await process_frame
 		w = current_scene
@@ -234,7 +256,7 @@ func run() -> void:
 				check(a.wolf_form and a.wolf.visible and not a.human.visible and a.hud.titles.M1.text=="Fang","Druid form")
 				check(a.shots.size()==1 and a.ranks[0]==1 and a.bark_time>7 and a.cooldowns.Q>0,"Druid combat state")
 		await escape()
-		check(ui.panels.save_status.text.contains("replaces your "+who),"Missing class overwrite notice")
+		check(ui.panels.save_status.text.contains("updates "+who),"Missing character save notice")
 		await click("Esc   ·   Close")
 		check(not paused,who+" cannot resume after loading")
 		for i in 45:
@@ -251,6 +273,35 @@ func run() -> void:
 		check(button("Save Game").disabled,who+" defeat overwrites save")
 		await click("Main Menu")
 		print("Checked ",who)
+	await click("New Game")
+	await click("Mage")
+	var name_field: LineEdit = current_scene.get_node("GameUI").menu.name_input
+	name_field.text = "Mira"
+	name_field.text_submitted.emit(name_field.text)
+	await process_frame
+	var second = current_scene.get_node("GameUI")
+	check(second.character_slot==2 and Save.write_run(second)==OK,"Second Mage slot")
+	current_scene.enter_portal(Court.OUTDOOR)
+	await scene_changed
+	second = current_scene.get_node("GameUI")
+	check(second.character_slot==2 and current_scene.player.bag.character_name=="Mira","Portal lost identity")
+	current_scene.player.bag.character_name = "Sol"
+	await escape()
+	await click("Main Menu")
+	await click("Save")
+	await click("Load Game")
+	var list = current_scene.get_node("GameUI").menu
+	check(list.rows.size()==6 and Save.saved_runs().Mage==expected.Mage,"First Mage overwritten")
+	list.rows.back().grab_focus()
+	await process_frame
+	await process_frame
+	check(list.rows.back().get_parent().get_parent().scroll_vertical>0,"Sixth save not scrollable")
+	await click("Load Mage-2")
+	check(current_scene.player.bag.character_name=="Sol" and current_scene.get_node("GameUI").character_slot==2,"Loaded wrong Mage")
+	await escape()
+	await click("Main Menu")
+	await click("Don't Save")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(Save.slot_for("Mage-2")))
 	# Continue an earlier class after all the others have been saved. Simulate
 	# an original single-slot Mage save and check precedence after saving again.
 	var old := ProjectSettings.globalize_path(Save.legacy_slot)

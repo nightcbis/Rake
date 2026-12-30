@@ -75,10 +75,7 @@ func run() -> void:
 	world.get_node("Court").map_seed = 57315
 	root.add_child(world)
 	current_scene = world
-	for button in world.find_children("*","Button",true,false):
-		if button.text.begins_with("Warrior"):
-			button.pressed.emit()
-			break
+	world.get_node("GameUI").choose("Warrior")
 	await frames(4)
 	hero = world.player
 	origin = hero.position

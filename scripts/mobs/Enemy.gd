@@ -45,7 +45,7 @@ func strike(battle, goal: Vector3) -> void:
 
 # Recheck range and line of sight at impact. Windups can be dodged, and
 # the original target may have disappeared while the attack was in progress.
-func hit_nearest(battle, radius: float, forward_only := false) -> void:
+func hit_nearest(battle, radius: float, forward_only := false) -> bool:
 	var target = null
 	var found := false
 	var forward := -body.basis.z.normalized()
@@ -61,6 +61,7 @@ func hit_nearest(battle, radius: float, forward_only := false) -> void:
 		found = true
 	if found:
 		battle.hit_target(target)
+	return found
 
 func advance_attack(_battle, _dt: float) -> bool:
 	return false

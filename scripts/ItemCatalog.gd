@@ -1,6 +1,6 @@
 extends RefCounted
 
-# IDs are permanent save keys. Each row of the market contains ten items.
+# IDs are permanent save keys. Loot uses all tiers, the market only the first two.
 const TIERS := ["Common","Uncommon","Rare","Epic","Legendary"]
 const COLORS := ["c1cbd2","7ce39c","75bfff","d09bff","ffc365"]
 const PRICES := [2,5,10,20,35]
@@ -85,6 +85,26 @@ const ITEMS := {
 
 static func stock() -> Array:
 	return ITEMS.keys().filter(func(id): return id not in STARTERS)
+
+# Three permanent potion offers bring the total to 8–10 items.
+static func market_stock() -> Array[String]:
+	var offers: Array[String] = []
+	var counts := [randi_range(3,4),randi_range(2,3)]
+	for rarity in counts.size():
+		var pool := stock().filter(func(id): return tier(id)==rarity)
+		pool.shuffle()
+		offers.append_array(pool.slice(0,counts[rarity]))
+	return offers
+
+static func valid_market_stock(offers: Variant) -> bool:
+	if not offers is Array or offers.size()<5 or offers.size()>7:
+		return false
+	var seen := {}
+	for id in offers:
+		if not id is String or not ITEMS.has(id) or id in STARTERS or tier(id)>1 or seen.has(id):
+			return false
+		seen[id] = true
+	return true
 
 static func tier(id: String) -> int:
 	return ITEMS[id].get("tier",mini(ITEMS[id].mods.size(),TIERS.size())-1)
