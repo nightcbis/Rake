@@ -6,6 +6,7 @@ const Catalog = preload("res://scripts/ItemCatalog.gd")
 var accent: Color
 var rarity_color: Color
 var gear_kind := ""
+var gear_slot := ""
 var custom := false
 
 func _init(id: String) -> void:
@@ -13,6 +14,7 @@ func _init(id: String) -> void:
 	custom = id not in Catalog.STARTERS
 	rarity_color = Catalog.tint(id)
 	gear_kind = Catalog.gear_type(id)
+	gear_slot = Catalog.ITEMS[id].slot
 	# A dyed body and a rarity-colored rim distinguish pieces of the same type.
 	accent = Color.from_hsv(float(Catalog.ITEMS.keys().find(id)*7%31)/31.0,0.65,0.94)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -128,3 +130,36 @@ func _draw() -> void:
 	if type_color.a>0:
 		draw_circle(Vector2(56,56),5,type_color)
 		draw_circle(Vector2(56,56),5,Color("17202b"),false,1.2,true)
+	_draw_material_detail()
+
+func _draw_material_detail() -> void:
+	if gear_kind not in ["Plate","Chain","Leather","Cloth"]:
+		return
+	var dark := Color("1b2430")
+	var light := Color("f4d18a")
+	match gear_kind:
+		"Plate":
+			if gear_slot=="Helmet":
+				draw_line(Vector2(15,31),Vector2(49,31),light,2.2,true)
+				draw_line(Vector2(21,19),Vector2(19,49),dark,2,true)
+				draw_line(Vector2(43,18),Vector2(46,49),dark,2,true)
+			elif gear_slot=="Armor":
+				draw_line(Vector2(32,20),Vector2(32,53),light,2.3,true)
+				draw_line(Vector2(18,34),Vector2(46,34),dark,2,true)
+			else:
+				draw_line(Vector2(21,16),Vector2(18,52),light,2,true)
+				draw_line(Vector2(43,16),Vector2(46,52),light,2,true)
+		"Chain":
+			for y in [25,33,41,49]:
+				for x in [22,30,38,46]:
+					draw_arc(Vector2(x,y),3,0,TAU,10,Color("d4e5ef"),1.2,true)
+		"Leather":
+			if gear_slot=="Helmet":
+				draw_line(Vector2(19,23),Vector2(46,48),Color("e3a165"),2.4,true)
+				draw_line(Vector2(45,23),Vector2(19,48),Color("6e3828"),2.4,true)
+			else:
+				draw_line(Vector2(18,18),Vector2(46,53),Color("e3a165"),2.5,true)
+				draw_line(Vector2(46,18),Vector2(18,53),Color("6e3828"),2.5,true)
+		"Cloth":
+			for x in [21,28,35,42]:
+				draw_line(Vector2(x,17),Vector2(x-3,53),Color("e0b8ec"),1.8,true)
