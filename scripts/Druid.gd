@@ -1,4 +1,5 @@
 extends Node
+const Bindings = preload("res://scripts/Bindings.gd")
 
 const Skills = preload("res://scripts/DruidSkills.gd")
 const Encounter = preload("res://scripts/Encounter.gd")
@@ -69,20 +70,19 @@ func take_hit(amount := Encounter.MOB_DAMAGE) -> void:
 func _input(event: InputEvent) -> void:
 	if event is InputEventMouse:
 		pointer = event.position
-	if event.is_action_released("druid_primary"):
+	if event.is_action_released("ability_1"):
 		repeating = false
 
 func _unhandled_input(event: InputEvent) -> void:
-	if not (event is InputEventMouseButton or event is InputEventKey) or not event.is_pressed() or event.is_echo():
+	if get_tree().paused or arena.won or arena.life<=0:
 		return
-	for action in Skills.ACTIONS:
-		if event.is_action_pressed(action):
-			var key: String = Skills.ACTIONS[action]
-			if key=="M1":
-				repeating = true
-			attack(key,battle.aim_at(pointer))
-			get_viewport().set_input_as_handled()
-			return
+	var key := Bindings.pressed_slot(event)
+	if key.is_empty():
+		return
+	if key=="M1":
+		repeating = true
+	attack(key,battle.aim_at(pointer))
+	get_viewport().set_input_as_handled()
 
 func skill_stats(key: String, wolf: bool) -> Dictionary:
 	return hero.bag.enhance("Druid",Skills.stats(key,ranks,wolf))
@@ -251,7 +251,7 @@ func _physics_process(delta: float) -> void:
 	for key in cooldowns:
 		cooldowns[key] = maxf(0.0,cooldowns[key]-delta*hero.passives.rate("haste",0.05))
 	if repeating:
-		repeating = Input.is_action_pressed("druid_primary")
+		repeating = Input.is_action_pressed("ability_1")
 		if repeating and cooldowns.M1<=0:
 			attack("M1",battle.aim_at(pointer))
 	for shot in shots.duplicate():

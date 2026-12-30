@@ -25,7 +25,7 @@ func _glyph(parent: Control, key: String, rect: Rect2) -> Control:
 
 func _ready() -> void:
 	book_title = "Techniques"
-	_build_dock("X   Skills")
+	_build_dock("Skills")
 	for key in skills.BOOK:
 		var data: Dictionary = skills.BOOK[key]
 		_add_slot(key,data.title,Color(data.tint),_make_icon(key),master.dock_attack.bind(key))
@@ -36,7 +36,7 @@ func _ready() -> void:
 	_refresh()
 
 func _ability_name(key: String) -> String:
-	return key+"   ·   "+_stats(key).title
+	return Bindings.slot_label(key)+"   ·   "+_stats(key).title
 
 func _range_label(data: Dictionary) -> String:
 	return "Self" if data.reach==0 else str(data.reach).trim_suffix(".0")+" m"
@@ -88,21 +88,15 @@ func _refresh() -> void:
 		costs[key].text = "%.1f s" % (ceilf(remaining*10)/10) if remaining>0 else _price(data)
 		costs[key].add_theme_color_override("font_color",GOLD if remaining>0 else (STEEL if enough else RED))
 
+func _flask_hint() -> String:
+	return flask_help % [Bindings.label("flask_1"),Bindings.label("flask_2")]
+
 func _book(panel: Panel) -> void:
 	_label(panel,book_help,Rect2(287,51,701,34),16,MUTED)
-	var i := 0
 	for key in skills.BOOK:
 		var data := _stats(key)
-		var hue := Color(data.tint)
-		var row := _panel(panel,Rect2(32+540*(i%2),107+(i/2)*126,528,115),backdrop,hue.darkened(0.55))
-		_glyph(row,key,Rect2(18,13,57,57))
-		_label(row,key,Rect2(13,69,67,30),18,hue,true)
-		_label(row,data.title,Rect2(91,9,204,29),19,hue if master.battle.unlocked(key) else MUTED)
-		_label(row,"Lv %d" % master.battle.level_for(key),Rect2(13,91,67,22),13,GOLD,true)
 		var cost := _price(data)
 		var numbers := "%s  ·  %s  ·  %s s" % [cost,_range_label(data),String.num(data.cooldown,2).trim_suffix(".0")]
-		_label(row,numbers,Rect2(289,10,224,29),15,GOLD,true)
-		_label(row,skills.describe(key,data),Rect2(91,42,427,62),16,LIGHT)
-		i += 1
-	_label(panel,"SPACE    ·    Lv %d     " % master.battle.level_for("Space")+space_help,Rect2(34,495,1070,35),18,GOLD)
-	_label(panel,flask_help,Rect2(34,538,1080,31),16,LIGHT)
+		_book_row(panel,key,_make_icon(key),Color(data.tint),data.title,numbers,skills.describe(key,data))
+	_label(panel,"%s    ·    Lv %d     " % [Bindings.label("special_ability"),master.battle.level_for("Space")]+space_help,Rect2(34,495,1070,35),18,GOLD)
+	_label(panel,_flask_hint(),Rect2(34,538,1080,31),16,LIGHT)

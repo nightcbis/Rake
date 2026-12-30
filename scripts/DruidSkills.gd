@@ -1,9 +1,7 @@
 extends RefCounted
 
-const ACTIONS := {
-	"druid_shift":"Q","druid_heal":"E","druid_bark":"R","druid_moon":"T",
-	"druid_primary":"M1","druid_secondary":"M2"
-}
+const Bindings = preload("res://scripts/Bindings.gd")
+
 const BOOK := {
 	"Q":{"id":"Wolf","title":"Wolf Form","mana":0,"cooldown":0.85,"reach":0,"tint":"aee0ff"},
 	"E":{"id":"Bloom","title":"Regrowth","mana":20,"cooldown":10.0,"reach":0,"heal":20,"tint":"90ef98"},
@@ -65,10 +63,10 @@ static func stats(key: String, ranks: Array[int], wolf := false) -> Dictionary:
 
 static func describe(_key: String, data: Dictionary) -> String:
 	match data.id:
-		"Wolf": return "Move 25% faster and fight with Fang and Rend.\nPress Q again to return to human form."
+		"Wolf": return "Move 25%% faster and fight with Fang and Rend.\nPress %s again to return to human form." % Bindings.slot_label("Q")
 		"Human": return "Return to ranged combat with Thorn Dart\nand Entangle. Keep your health and mana."
-		"Thorn": return "Shoot a thorn for %d damage to the first enemy\nin its path. Hold M1 to fire repeatedly." % data.damage
-		"Fang": return "Bite one enemy in front of you for %d damage.\nHold M1 to keep biting." % data.damage
+		"Thorn": return "Shoot a thorn for %d damage to the first enemy\nin its path. Hold %s to fire repeatedly." % [data.damage,Bindings.slot_label("M1")]
+		"Fang": return "Bite one enemy in front of you for %d damage.\nHold %s to keep biting." % [data.damage,Bindings.slot_label("M1")]
 		"Roots": return "Deal %d damage in a 3 m circle. Vines stop\nenemies from moving or attacking for %s s." % [data.damage,data.stun]
 		"Rend": return "Claw all enemies in front of you for %d damage.\nRestore %d HP once if the attack hits." % [data.damage,data.heal]
 		"Bloom": return "Heal yourself for %d HP in either form.\nCannot be used at full health." % data.heal

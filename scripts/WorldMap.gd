@@ -1,5 +1,7 @@
 extends Control
 
+const Bindings = preload("res://scripts/Bindings.gd")
+
 const Style = preload("res://scripts/MenuStyle.gd")
 const Minimap = preload("res://scripts/Minimap.gd")
 const AREA := Rect2(26,94,1228,548)
@@ -73,7 +75,7 @@ func open(map: Minimap, close: Callable) -> void:
 	elif court.map_id != court.VILLAGE:
 		progress += "     ·     %d / %d seals" % [map.arena.cleared, court.SEALS]
 	Style.label(self,progress,Rect2(660,25,389,45),18,Style.SILVER)
-	Style.button(self,"M   Close",Rect2(1072,23,164,47),close)
+	Style.button(self,Bindings.label("world_map")+"   Close",Rect2(1072,23,164,47),close)
 	Style.label(self,"You",Rect2(65,664,53,33),17,Style.IVORY)
 	Style.label(self,"Drag to pan      ·      Scroll to zoom",Rect2(134,664,333,33),16,Style.SILVER)
 	if show_portal:

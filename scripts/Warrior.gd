@@ -1,4 +1,5 @@
 extends Node
+const Bindings = preload("res://scripts/Bindings.gd")
 
 const Skills = preload("res://scripts/WarriorSkills.gd")
 const FX = preload("res://scripts/WarriorFX.gd")
@@ -139,20 +140,19 @@ func take_hit(amount := Encounter.MOB_DAMAGE) -> void:
 func _input(event: InputEvent) -> void:
 	if event is InputEventMouse:
 		pointer = event.position
-	if event.is_action_released("warrior_slash") or (event.is_action_pressed("warrior_block") and battle.unlocked("Space")):
+	if event.is_action_released("ability_1") or (event.is_action_pressed("special_ability") and battle.unlocked("Space")):
 		repeating = false
 
 func _unhandled_input(event: InputEvent) -> void:
-	if get_tree().paused or arena.won or arena.life<=0 or not event.is_pressed() or event.is_echo():
+	if get_tree().paused or arena.won or arena.life<=0:
 		return
-	for action in Skills.ACTIONS:
-		if event.is_action_pressed(action):
-			var key: String = Skills.ACTIONS[action]
-			if battle.unlocked(key):
-				repeating = key=="M1" and not hero.holding_block()
-			attack(key,battle.aim_at(pointer))
-			get_viewport().set_input_as_handled()
-			return
+	var key := Bindings.pressed_slot(event)
+	if key.is_empty():
+		return
+	if battle.unlocked(key):
+		repeating = key=="M1" and not hero.holding_block()
+	attack(key,battle.aim_at(pointer))
+	get_viewport().set_input_as_handled()
 
 func skill_stats(key: String) -> Dictionary:
 	return hero.bag.enhance("Warrior",Skills.stats(key,ranks))
@@ -281,7 +281,7 @@ func _physics_process(delta: float) -> void:
 		guard.queue_free()
 		guard = null
 	if repeating:
-		if not Input.is_action_pressed("warrior_slash") or get_viewport().gui_get_hovered_control()!=null:
+		if not Input.is_action_pressed("ability_1") or get_viewport().gui_get_hovered_control()!=null:
 			repeating = false
 		elif cooldowns.M1<=0:
 			attack("M1",battle.aim_at(pointer))

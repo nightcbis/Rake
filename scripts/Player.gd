@@ -4,7 +4,6 @@ signal strike
 signal dash_started(from: Vector3, to: Vector3)
 signal dash_step(from: Vector3, to: Vector3)
 @export var speed := 6.0
-@export var jump_speed := 7.5
 @onready var animator := $Hero.find_child("AnimationPlayer", true, false) as AnimationPlayer
 var cooldown := 0.0
 var passives := preload("res://scripts/Passives.gd").new()
@@ -144,7 +143,7 @@ func _face_cursor() -> void:
 				hero_model.rotation.y = angle
 
 func holding_block() -> bool:
-	return has_shield and Input.is_action_pressed("warrior_block") and _space_unlocked()
+	return has_shield and Input.is_action_pressed("special_ability") and _space_unlocked()
 
 func movement_speed() -> float:
 	var wolf: bool = travel_name=="Bound" and get_parent().druid.wolf_form
@@ -158,7 +157,7 @@ func _physics_process(delta: float) -> void:
 		_advance_travel(delta)
 		return
 	_face_cursor()
-	if not travel_name.is_empty() and travel_cooldown <= 0 and is_on_floor() and Input.is_action_just_pressed("caster_move"):
+	if not travel_name.is_empty() and travel_cooldown <= 0 and is_on_floor() and Input.is_action_just_pressed("special_ability"):
 		_start_travel(direction)
 		if travel_time > 0.0:
 			return
@@ -169,8 +168,8 @@ func _physics_process(delta: float) -> void:
 			hero_model.rotation.y = atan2(-direction.x,-direction.y)
 	velocity.x = direction.x*pace
 	velocity.z = direction.y*pace
-	if not has_shield and travel_name.is_empty() and is_on_floor() and Input.is_action_just_pressed("jump"):
-		velocity.y = jump_speed
+	if is_on_floor():
+		velocity.y = 0.0
 	else:
 		velocity.y -= 20.0 * delta
 	move_and_slide()

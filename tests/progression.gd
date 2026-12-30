@@ -67,7 +67,7 @@ func check_opening(who: String, active) -> void:
 	elif who=="Necromancer":
 		active.souls = 100
 	# Holding Space at level 1 must neither start movement nor raise a shield.
-	var action := "warrior_block" if who=="Warrior" else "caster_move"
+	var action := "special_ability"
 	Input.action_press(action)
 	await physics_frame
 	await physics_frame

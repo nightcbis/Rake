@@ -8,6 +8,7 @@ const CasterGlyph = preload("res://scripts/CasterGlyph.gd")
 var prepared_icon := Glyph.new()
 var recipe: Label
 var help: Label
+var fireball_hint: String
 var status: Label
 var notice: Label
 var last_chain := "!"
@@ -23,12 +24,11 @@ func _glyph(parent: Control, element: int, x: int, y: int, diameter: int) -> voi
 
 func _ready() -> void:
 	school = "MAGE"
-	book_action = "mage_book"
 	backdrop = Color("101b2cfa")
 	trim = Color("a99b78")
 	key_color = Color("1c3041")
 	mouse_color = Color("282541")
-	_build_dock("X   Spells")
+	_build_dock("Spells")
 	for i in 4:
 		var key := Catalog.KEYS.substr(i,1)
 		var icon := Glyph.new()
@@ -52,12 +52,17 @@ func _ready() -> void:
 		label.add_theme_color_override("font_outline_color",Color("08151a"))
 	_refresh()
 
+func refresh_controls() -> void:
+	super()
+	last_chain = "!"
+	_refresh()
+
 func _process(_delta: float) -> void:
 	if not get_tree().paused:
 		_refresh()
 
 func _ability_name(key: String) -> String:
-	return Catalog.SPELLS[key]["keys"][0]+"   ·   "+key
+	return Bindings.recipe(Catalog.SPELLS[key]["keys"][0])+"   ·   "+key
 
 func _usable_rune(key: String, chain: String) -> bool:
 	if chain.length()==1:
@@ -99,6 +104,8 @@ func _show_pair(chain: String) -> void:
 		costs[key].text = ("1·2" if chain==key+key else str(chain.find(key)+1)) if active else ""
 		timers[key].value = 1 if usable else 0
 	var empty := chain.is_empty()
+	if empty:
+		fireball_hint = "%s   Fireball     ·     %s   All spell recipes" % [Bindings.recipe(Catalog.SPELLS.Fireball["keys"][0]),Bindings.label("spellbook")]
 	var ready: bool = not master.prepared_spell.is_empty()
 	buttons.M2.disabled = empty
 	buttons.M2.modulate = Color("a9b0bc") if empty else Color.WHITE
@@ -111,13 +118,13 @@ func _show_pair(chain: String) -> void:
 		prepared_icon.queue_redraw()
 		titles.M1.text = spell
 		buttons.M1.tooltip_text = Catalog.SPELLS[spell].summary
-		recipe.text = chain+"   →   ?" if chain.length()==1 else "   →   ".join(chain.split(""))
+		recipe.text = Bindings.recipe(chain)+(" → ?" if chain.length()==1 else "")
 	else:
 		icons.M1.key = "Empty" if empty else "Pair"
 		icons.M1.queue_redraw()
 		titles.M1.text = "No spell" if empty else "Spell pending"
 		buttons.M1.tooltip_text = "Select two elements to prepare a spell." if empty else "Choose a second element before casting."
-		recipe.text = "Elements" if empty else chain+"   →   ?"
+		recipe.text = "Elements" if empty else Bindings.recipe(chain)+" → ?"
 
 func _refresh_primary(chain: String) -> void:
 	var spell: String = master.prepared_spell
@@ -126,7 +133,7 @@ func _refresh_primary(chain: String) -> void:
 		buttons.M1.disabled = true
 		costs.M1.text = ""
 		timers.M1.value = 0
-		help.text = "Q → Q   Fireball       ·       X   All spell recipes" if chain.is_empty() else "Choose a second element or press M2 to clear."
+		help.text = fireball_hint if chain.is_empty() else "Choose a second element or press %s to clear." % shortcut_labels.M2.text
 	else:
 		var mana: int = master.spell_stats(spell).mana
 		var learned: bool = master.unlocked(spell)
@@ -139,16 +146,16 @@ func _refresh_primary(chain: String) -> void:
 		if not learned:
 			help.text = "%s unlocks at level %d" % [spell,master.battle.level_for(spell)]
 		elif full:
-			help.text = "Already at full health       ·       M2   Clear"
+			help.text = "Already at full health       ·       %s   Clear" % shortcut_labels.M2.text
 		elif not enough:
 			help.text = spell+" requires "+master.ui.cost_label(mana)
 		else:
-			help.text = "M1   Cast %s       ·       M2   Clear" % spell
+			help.text = "%s   Cast %s       ·       %s   Clear" % [shortcut_labels.M1.text,spell,shortcut_labels.M2.text]
 	costs.M1.add_theme_color_override("font_color",hue)
 	buttons.M1.modulate = Color("a9b0bc") if buttons.M1.disabled else Color.WHITE
 
 func _book(panel: Panel) -> void:
-	_label(panel,"Choose two elements   ·   M1   Cast     M2   Clear     Space   Blink · Lv %d" % master.battle.level_for("Space"),Rect2(308,52,674,32),16,MUTED)
+	_label(panel,"Choose two elements   ·   %s   Cast     %s   Clear     %s   Blink · Lv %d" % [Bindings.slot_label("M1"),Bindings.slot_label("M2"),Bindings.label("special_ability"),master.battle.level_for("Space")],Rect2(308,52,674,32),16,MUTED)
 	rows.clear()
 	if not master.prepared_spell.is_empty():
 		selected = master.prepared_spell
@@ -178,7 +185,7 @@ func _book(panel: Panel) -> void:
 			rows[spell] = b
 			_glyph(b,data.element,8,3,30)
 			_label(b,spell,Rect2(52,0,181,37),16,LIGHT if master.unlocked(spell) else MUTED)
-			_label(b,data["keys"][0] if master.unlocked(spell) else "Lv %d" % master.battle.level_for(spell),Rect2(240,0,83,37),14,hue,true)
+			_label(b,Bindings.recipe(data["keys"][0],"·") if master.unlocked(spell) else "Lv %d" % master.battle.level_for(spell),Rect2(240,0,83,37),14,hue,true)
 			i += 1
 	_select(panel,selected)
 
@@ -204,7 +211,7 @@ func _select(panel: Panel, spell: String) -> void:
 	_label(detail,master.ui.cost_label(info.mana),Rect2(596,14,106,38),19,GOLD,true)
 	var recipes := PackedStringArray()
 	for keys in info["keys"]:
-		recipes.append(" → ".join(keys.split("")))
+		recipes.append(Bindings.recipe(keys))
 	_label(detail,"     /     ".join(recipes),Rect2(24,55,383,30),18,LIGHT)
 	var unlock := "Available"
 	if not master.unlocked(spell):

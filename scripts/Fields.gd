@@ -46,9 +46,10 @@ func _sunlight() -> void:
 	env.fog_light_color = Color("eadfba")
 	env.fog_density = 0.0016
 	env.glow_intensity = 0.35
-	env.ssao_enabled = true
-	env.ssao_radius = 1.1
-	env.ssao_intensity = 2.4
+	if RenderingServer.get_current_rendering_method() != "mobile":
+		env.ssao_enabled = true
+		env.ssao_radius = 1.1
+		env.ssao_intensity = 2.4
 	var sun := world.get_node("Moon") as DirectionalLight3D
 	sun.rotation_degrees = Vector3(-47,-38,0)
 	sun.light_energy = 1.16

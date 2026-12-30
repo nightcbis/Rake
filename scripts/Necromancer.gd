@@ -1,4 +1,5 @@
 extends Node3D
+const Bindings = preload("res://scripts/Bindings.gd")
 const Battle = preload("res://scripts/NecroBattle.gd")
 const SPEAR_DAMAGE := 2
 const Undead = preload("res://scripts/Undead.gd")
@@ -6,11 +7,6 @@ const FX = preload("res://scripts/NecroFX.gd")
 const HUD = preload("res://scripts/NecroHUD.gd")
 const SPEAR_COOLDOWN := 0.4
 const UP := Vector3.UP
-# These are direct actions. Only the Mage owns an element chain.
-const ACTIONS := {
-	"necro_raise":"Q", "necro_explode":"E", "necro_storm":"R", "necro_lich":"T",
-	"necro_spear":"M1", "necro_drain":"M2"
-}
 # Name, mana, targeting instructions. Lich Form consumes souls instead.
 const BOOK := {
 	"Q": ["Raise Skeleton",14,"Summon a fighter near the cursor for 45 seconds.\nNo corpse needed."],
@@ -139,18 +135,13 @@ func _input(event: InputEvent) -> void:
 		pointer = event.position
 
 func _unhandled_input(event: InputEvent) -> void:
-	if get_tree().paused or arena.life <= 0 or arena.won:
+	if get_tree().paused or arena.won or arena.life<=0:
 		return
-	if event is InputEventKey and event.echo:
+	var key := Bindings.pressed_slot(event)
+	if key.is_empty():
 		return
-	if not (event is InputEventKey or event is InputEventMouseButton):
-		return
-	for action in ACTIONS:
-		if event.is_action_pressed(action):
-			var key: String = ACTIONS[action]
-			cast(key, _aim(pointer, key))
-			get_viewport().set_input_as_handled()
-			return
+	cast(key,_aim(pointer,key))
+	get_viewport().set_input_as_handled()
 
 func _aim(cursor: Vector2, key: String) -> Vector3:
 	return battle.aim_at(cursor,34.0 if key in ["M1","M2","R"] else 0.0)

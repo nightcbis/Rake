@@ -2,7 +2,6 @@ extends "res://scripts/WeaponHUD.gd"
 
 func _init() -> void:
 	school = "WARRIOR"
-	book_action = "warrior_skills"
 	skills = preload("res://scripts/WarriorSkills.gd")
 	glyph_type = preload("res://scripts/WarriorGlyph.gd")
 	backdrop = Color("101b2af9")
@@ -11,7 +10,7 @@ func _init() -> void:
 	mouse_color = Color("373028")
 	book_help = "Build Rage with Sword Strike. Spend it on your five other attacks."
 	space_help = "Hold to block incoming hits. Move slowly while guarding. Release to attack."
-	flask_help = "1 restores 75% health. 2 restores 25% Rage. Rage drains by 5 per second, starting 2 seconds after your last gain."
+	flask_help = "%s restores 75%% health. %s restores 25%% Rage. Rage drains by 5 per second, starting 2 seconds after your last gain."
 
 func _refresh_space() -> void:
 	var raised: bool = master.hero.holding_block()

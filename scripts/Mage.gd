@@ -1,16 +1,17 @@
 extends Node
+const Bindings = preload("res://scripts/Bindings.gd")
 
 const SpellEffects = preload("res://scripts/SpellEffects.gd")
 const Catalog = preload("res://scripts/SpellCatalog.gd")
 const Encounter = preload("res://scripts/Encounter.gd")
 const MageHUD = preload("res://scripts/MageHUD.gd")
 const UP := Vector3.UP
-const ACTIONS := ["mage_fire","mage_earth","mage_water","mage_wind"]
 @onready var ui = get_parent()
 @onready var arena = ui.get_parent()
 @onready var hero = arena.player
 var panels
 var hud
+var pointer: Vector2
 var battle := Encounter.new()
 var levels: Array[int] = [0,0,0,0]
 var chain := ""
@@ -28,6 +29,7 @@ var message_time := 0.0
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_PAUSABLE
 	arena.mage = self
+	pointer = get_viewport().get_mouse_position()
 	for hint in arena.hints:
 		hint.hide()
 	_build_gestures()
@@ -91,24 +93,22 @@ func prepare(key: String) -> void:
 	if chain.length()==2:
 		prepared_spell = Catalog.for_chain(chain)
 
+func _input(event: InputEvent) -> void:
+	if event is InputEventMouse:
+		pointer = event.position
+
 func _unhandled_input(event: InputEvent) -> void:
-	if arena.won or arena.life <= 0 or get_tree().paused:
+	if get_tree().paused or arena.won or arena.life <= 0:
 		return
-	if event is InputEventKey and event.pressed and not event.echo:
-		for i in ACTIONS.size():
-			if event.is_action_pressed(ACTIONS[i]):
-				prepare(Catalog.KEYS.substr(i,1))
-				get_viewport().set_input_as_handled()
-				return
-	if event is InputEventMouseButton and event.pressed:
-		if event.is_action_pressed("mage_clear"):
-			clear()
-		elif event.is_action_pressed("mage_cast"):
+	var key := Bindings.pressed_slot(event)
+	match key:
+		"": return
+		"M2": clear()
+		"M1":
 			if not prepared_spell.is_empty():
-				cast_primary(battle.aim_at(event.position,32.0))
-		else:
-			return
-		get_viewport().set_input_as_handled()
+				cast_primary(battle.aim_at(pointer,32.0))
+		_: prepare(key)
+	get_viewport().set_input_as_handled()
 
 func dock_cast() -> void:
 	# The pointer is over the HUD. Use a visible nearby enemy for targeted spells.

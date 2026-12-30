@@ -1,10 +1,6 @@
 extends RefCounted
 
 const MAX_RAGE := 100
-const ACTIONS := {
-	"warrior_cleave":"Q", "warrior_slam":"E", "warrior_throw":"R",
-	"warrior_wrath":"T", "warrior_slash":"M1", "warrior_bash":"M2"
-}
 const BOOK := {
 	"Q":{"title":"Cleave","cost":20,"damage":21,"reach":3.8,"cooldown":1.8,"clip":"Strike","gesture":0.47,"tint":"ffd27b"},
 	"E":{"title":"Ground Slam","cost":30,"damage":18,"reach":4.1,"cooldown":3.5,"stun":1.0,"clip":"Channel","gesture":0.63,"tint":"ff9f64"},

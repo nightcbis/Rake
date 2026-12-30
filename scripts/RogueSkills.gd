@@ -1,10 +1,6 @@
 extends RefCounted
 
 # The controller, dock and skill guide all use the same numbers.
-const ACTIONS := {
-	"rogue_fan":"Q", "rogue_dance":"E", "rogue_venom":"R",
-	"rogue_execute":"T", "rogue_slash":"M1", "rogue_knife":"M2"
-}
 const BOOK := {
 	"Q":{"title":"Fan of Knives","mana":10,"damage":13,"reach":9.0,"cooldown":2.6,
 		"clip":"Channel","gesture":0.44,"speed":19.0,"tint":"ffce80"},
@@ -28,7 +24,7 @@ const TALENTS := [
 	["Wide Fan","Throw seven knives instead of five."],
 	["Razor Step","Dash deals 9 damage instead of 4."],
 	["Potent Venom","+2 damage per poison tick."],
-	["Light Fingers","Q, E, R and T cost 3 less mana."],
+	["Light Fingers","Abilities 3–6 cost 3 less mana."],
 	["Swift Hands","Reduce attack cooldowns by 20%."]
 ]
 

@@ -1,5 +1,6 @@
 extends CanvasLayer
 
+const Bindings = preload("res://scripts/Bindings.gd")
 const Flask = preload("res://scripts/Flask.gd")
 const FlaskIcon = preload("res://scripts/FlaskIcon.gd")
 const RESOURCE_COLORS := FlaskIcon.TINTS
@@ -21,6 +22,11 @@ var costs := {}
 var timers := {}
 var titles := {}
 var icons := {}
+var shortcut_labels := {}
+var menu_buttons: Array[Button] = []
+var book_caption: String
+var travel_key: Label
+var flask_keys: Array[Label] = []
 var master
 var dock: Control
 var overlay: Control
@@ -39,7 +45,6 @@ var hint_level := 0
 var travel_status: Label
 var travel_bar: ProgressBar
 var school := ""
-var book_action := ""
 var book_title := "Grimoire"
 
 func _style(bg: Color, edge: Color, radius := 6) -> StyleBoxFlat:
@@ -90,7 +95,19 @@ func _button(parent: Node, text: String, rect: Rect2, color: Color, pressed: Cal
 	_place(parent,b,rect)
 	return b
 
+func _set_key(label: Label, action: String, pixels: int) -> void:
+	var text := Bindings.label(action)
+	label.clip_text = true
+	label.text = text
+	label.tooltip_text = text
+	var font := label.get_theme_font("font")
+	while pixels>9 and font.get_string_size(text,HORIZONTAL_ALIGNMENT_LEFT,-1,pixels).x > label.size.x:
+		pixels -= 1
+	label.add_theme_font_size_override("font_size",pixels)
+
 func _build_dock(shortcut: String) -> void:
+	book_caption = shortcut
+	master.ui.bindings_changed.connect(refresh_controls)
 	layer = 15
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	dock = _panel(self,Rect2(48,579,1184,125),backdrop,trim)
@@ -103,9 +120,11 @@ func _build_dock(shortcut: String) -> void:
 		b.add_theme_stylebox_override("normal",_style(key_color,trim,5))
 		b.add_theme_stylebox_override("disabled",_style(key_color.darkened(0.25),trim.darkened(0.45),5))
 	for j in 3:
-		var menu := _button(self,[shortcut,"K   Talents","I   Bag"][j],_shortcut_rect(j),
-			LIGHT,toggle.bind(["Spells","Talents","Bag"][j]),15)
+		var menu := _button(self,"",_shortcut_rect(j),LIGHT,toggle.bind(["Spells","Talents","Bag"][j]),15)
+		menu.clip_text = true
+		menu_buttons.append(menu)
 		menu.add_theme_stylebox_override("normal",_style(backdrop,trim,6))
+	_refresh_shortcuts()
 
 # All classes share the same six positions, regardless of skill unlocks or form.
 func _add_slot(key: String, title: String, hue: Color, icon: Control, pressed: Callable) -> void:
@@ -118,11 +137,10 @@ func _add_slot(key: String, title: String, hue: Color, icon: Control, pressed: C
 	b.add_theme_stylebox_override("hover",_style(bg.lightened(0.1),hue,5))
 	buttons[key] = b
 	b.name = key
-	if key=="M2":
-		b.button_mask |= MOUSE_BUTTON_MASK_RIGHT
 	var cap := _panel(b,Rect2(7,7,34,25),backdrop,hue.darkened(0.54))
 	cap.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_label(cap,key,Rect2(0,0,34,24),15,hue,true)
+	shortcut_labels[key] = _label(cap,"",Rect2(0,0,34,24),14,hue,true)
+	_refresh_slot(key)
 	var rect := Rect2(50,16,46,46) if school=="WARRIOR" else Rect2(46,8,54,54)
 	icons[key] = icon
 	_place(b,icon,rect)
@@ -149,8 +167,7 @@ func _meter(x: int, y: int, width: int, tint: Color, parent: Control = dock) -> 
 
 func _build_space() -> void:
 	travel = _panel(self,Rect2(48,526,232,46))
-	travel.tooltip_text = "Press Space to travel up to %d m. Use WASD or aim with the mouse. Recharges in %d seconds." % [master.hero.TRAVEL_RANGE,master.hero.TRAVEL_COOLDOWN]
-	_label(travel,"SPACE",Rect2(12,2,63,38),14,GOLD)
+	travel_key = _label(travel,"",Rect2(12,2,63,38),14,GOLD)
 	_label(travel,"Shield" if master.arena.warrior else master.hero.travel_name,Rect2(78,2,91,38),16,LIGHT)
 	travel_status = _label(travel,"",Rect2(167,2,57,38),14,MINT,true)
 	travel_bar = ProgressBar.new()
@@ -160,6 +177,42 @@ func _build_space() -> void:
 	travel_bar.add_theme_stylebox_override("background",_style(Color("0b121a"),Color("0b121a"),2))
 	travel_bar.add_theme_stylebox_override("fill",_style(MINT,MINT,2))
 	_place(travel,travel_bar,Rect2(12,37,208,3))
+
+func _refresh_slot(key: String) -> void:
+	var action: String = Bindings.SLOTS[key]
+	_set_key(shortcut_labels[key],action,14)
+	var event := InputMap.action_get_events(action)[0]
+	buttons[key].button_mask = MOUSE_BUTTON_MASK_LEFT
+	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_RIGHT:
+		buttons[key].button_mask |= MOUSE_BUTTON_MASK_RIGHT
+
+func _refresh_shortcuts() -> void:
+	for i in menu_buttons.size():
+		var action: String = ["spellbook","talents","inventory"][i]
+		var menu := menu_buttons[i]
+		var text: String = Bindings.label(action)+"   "+[book_caption,"Talents","Bag"][i]
+		menu.text = text
+		menu.tooltip_text = text
+		var pixels := 15
+		while pixels>10 and menu.get_theme_font("font").get_string_size(text,HORIZONTAL_ALIGNMENT_LEFT,-1,pixels).x>100:
+			pixels -= 1
+		menu.add_theme_font_size_override("font_size",pixels)
+	_set_key(travel_key,"special_ability",14)
+	travel.tooltip_text = "Press %s to travel up to %d m. Move or aim with the mouse. Recharges in %d seconds." % [travel_key.text,master.hero.TRAVEL_RANGE,master.hero.TRAVEL_COOLDOWN]
+	for i in flask_keys.size():
+		_set_key(flask_keys[i],"flask_%d" % (i+1),15)
+
+func refresh_controls() -> void:
+	for key in shortcut_labels:
+		_refresh_slot(key)
+	_refresh_shortcuts()
+	_update_details()
+	hint_level = 0
+	unlock_time = 0
+	_refresh_progress()
+
+func _update_details() -> void:
+	pass
 
 func _build_xp() -> void:
 	var fill := Color("327f79")
@@ -189,7 +242,7 @@ func _ability_name(key: String) -> String:
 
 func _unlock_text(key: String) -> String:
 	if key == "Space":
-		return "Space   ·   "+("Shield Block" if master.arena.warrior else master.hero.travel_name)
+		return Bindings.label("special_ability")+"   ·   "+("Shield Block" if master.arena.warrior else master.hero.travel_name)
 	return _ability_name(key)
 
 static func xp_tooltip(battle) -> String:
@@ -217,7 +270,7 @@ func _refresh_progress() -> void:
 		var ability := _unlock_text(battle.unlocks[shown_level]) if shown_level<battle.unlocks.size() else ""
 		shown_level += 1
 		if shown_level>=10:
-			ability += ("   ·   " if ability else "")+"+1 talent point   [K]"
+			ability += ("   ·   " if ability else "")+"+1 talent point   [%s]" % Bindings.label("talents")
 		unlock_hint.text = ("Unlocked   ·   "+ability) if ability else "Level %d" % shown_level
 		unlock_hint.add_theme_color_override("font_color",MINT)
 		unlock_time = 2.4
@@ -236,10 +289,10 @@ func _resources() -> void:
 		var b := _button(dock,"",Rect2(14,13+53*i,74,45),hue,master.panels.use_flask.bind(i))
 		b.tooltip_text = flask.description()
 		flask_buttons.append(b)
-		_label(b,str(i+1),Rect2(4,0,17,45),16,GOLD,true)
+		flask_keys.append(_label(b,"",Rect2(2,0,26,45),15,GOLD,true))
 		var bottle := FlaskIcon.new()
 		bottle.tint = hue
-		_place(b,bottle,Rect2(19,5,34,34))
+		_place(b,bottle,Rect2(26,9,26,26))
 		flask_counts.append(_label(b,"",Rect2(48,0,25,45),15,LIGHT,true))
 		_meter(99,17+53*i,119,hue)
 		bars[i].step = 0.01
@@ -271,14 +324,14 @@ func _refresh_resources() -> void:
 		flask_buttons[i].disabled = not flask.can_use(arena,ui)
 		flask_buttons[i].modulate = Color("80878e") if flask.charges==0 else Color.WHITE
 
-func handle_menu(event: InputEventKey) -> void:
-	if event.is_action_pressed(book_action):
+func handle_menu(event: InputEvent) -> void:
+	if event.is_action_pressed("spellbook"):
 		toggle("Spells")
-	elif event.keycode == KEY_K:
+	elif event.is_action_pressed("talents"):
 		toggle("Talents")
-	elif event.keycode == KEY_I:
+	elif event.is_action_pressed("inventory"):
 		toggle("Bag")
-	elif event.keycode == KEY_ESCAPE:
+	elif event.is_action_pressed("ui_cancel"):
 		if get_tree().paused:
 			close()
 		else:
@@ -322,6 +375,17 @@ func toggle(which: String) -> void:
 		_label(panel,book_title if page=="Spells" else "Talents",Rect2(33,46,440,47),33,LIGHT)
 		_button(panel,"Close   ×",Rect2(995,28,102,39),GOLD,close)
 		_book(panel)
+
+func _book_row(panel: Panel, key: String, icon: Control, hue: Color, title: String,
+		stats_text: String, description: String) -> void:
+	var i := DOCK_KEYS.find(key)
+	var row := _panel(panel,Rect2(32+540*(i%2),107+(i/2)*126,528,115),backdrop,hue.darkened(0.55))
+	_place(row,icon,Rect2(18,13,57,57))
+	_set_key(_label(row,"",Rect2(13,69,67,30),18,hue,true),Bindings.SLOTS[key],18)
+	_label(row,"Lv %d" % master.battle.level_for(key),Rect2(13,91,67,22),13,GOLD,true)
+	_label(row,title,Rect2(91,9,204,29),19,hue if master.battle.unlocked(key) else MUTED)
+	_label(row,stats_text,Rect2(289,10,224,29),15,GOLD,true)
+	_label(row,description,Rect2(91,42,427,62),16,LIGHT)
 
 func _book(_panel_node: Panel) -> void:
 	pass

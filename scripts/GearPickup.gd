@@ -1,5 +1,7 @@
 extends Button
 
+const Bindings = preload("res://scripts/Bindings.gd")
+
 const Drop = preload("res://scripts/GearDrop.gd")
 const Catalog = preload("res://scripts/ItemCatalog.gd")
 const Icon = preload("res://scripts/GearIcon.gd")
@@ -50,7 +52,7 @@ func _physics_process(_dt: float) -> void:
 		current = nearest
 		_display(current.item)
 	disabled = not battle.hero.bag.slots.has("")
-	action.text = "Bag full" if disabled else "G  ·  Pick up"
+	action.text = "Bag full" if disabled else Bindings.label("pick_up_gear")+"  ·  Pick up"
 	mouse_default_cursor_shape = Control.CURSOR_ARROW if disabled else Control.CURSOR_POINTING_HAND
 
 func _display(id: String) -> void:

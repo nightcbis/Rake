@@ -78,7 +78,7 @@ static func _validated_run(data: Dictionary) -> Dictionary:
 		return {}
 	if not data.has_all(["map_id","map_seed","layout_state","position","life","charges","level","cleared",
 			"velocity","travel_time","travel_start","travel_end","travel_cooldown","facing","learned","speed",
-			"jump","boots","mana","max_mana","timer","intro","guarding","enemy_life","foe"]):
+			"boots","mana","max_mana","timer","intro","guarding","enemy_life","foe"]):
 		return {}
 	if not data.has_all(["enemies","actions","xp","invulnerable","guardians"]):
 		return {}
@@ -254,7 +254,7 @@ static func capture_hero(ui) -> Dictionary:
 		"travel_cooldown":player.travel_cooldown,"life":arena.life,"mana":ui.mana,
 		"max_mana":ui.max_mana,"boots":bag.equipped,"learned":bag.learned,
 		"charges":bag.potion_stacks.map(func(flask): return flask.charges),
-		"speed":player.speed,"jump":player.jump_speed
+		"speed":player.speed
 	}
 	if not active:
 		return data
@@ -412,7 +412,6 @@ static func restore_hero(ui, data: Dictionary, arriving := false) -> void:
 	player.passives.restore(data.hero,data.level,data.get("passives",[]))
 	player.travel_cooldown = data.travel_cooldown
 	player.speed = data.speed
-	player.jump_speed = data.jump
 	ui.get_node("Crosshair")._follow()
 	arena.life = data.life
 	ui.max_mana = data.max_mana

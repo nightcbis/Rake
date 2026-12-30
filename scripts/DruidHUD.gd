@@ -8,14 +8,13 @@ var preview_wolf := false
 
 func _init() -> void:
 	school = "DRUID"
-	book_action = "druid_skills"
 	skills = preload("res://scripts/DruidSkills.gd")
 	glyph_type = preload("res://scripts/DruidGlyph.gd")
 	backdrop = Color("0d211ffa")
 	trim = Color("b69e68")
 	key_color = Color("17352f")
 	mouse_color = Color("203c2c")
-	flask_help = "Aim with the cursor. Hold M1 to repeat. Use 1 for 75% health and 2 for 75% mana."
+	flask_help = "Aim with the cursor. Hold %s to repeat. Use %s for 75%% health and %s for 75%% mana."
 
 func _ready() -> void:
 	super()
@@ -29,6 +28,9 @@ func _ready() -> void:
 
 func _stats(key: String) -> Dictionary:
 	return master.skill_stats(key,preview_wolf if page=="Spells" else master.wolf_form)
+
+func _flask_hint() -> String:
+	return flask_help % [Bindings.slot_label("M1"),Bindings.label("flask_1"),Bindings.label("flask_2")]
 
 func _update_space_help() -> void:
 	space_help = "Bound     ·     4 m     ·     2 s cooldown     ·     Deal %d damage within 2.4 m when you land." % master.bound_damage()

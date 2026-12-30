@@ -1,4 +1,5 @@
 extends Node
+const Bindings = preload("res://scripts/Bindings.gd")
 
 const Skills = preload("res://scripts/RogueSkills.gd")
 const Encounter = preload("res://scripts/Encounter.gd")
@@ -103,13 +104,11 @@ func _input(event: InputEvent) -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if get_tree().paused or arena.won or arena.life<=0:
 		return
-	if not (event is InputEventMouseButton or event is InputEventKey) or not event.is_pressed() or event.is_echo():
+	var key := Bindings.pressed_slot(event)
+	if key.is_empty():
 		return
-	for action in Skills.ACTIONS:
-		if event.is_action_pressed(action):
-			attack(Skills.ACTIONS[action],battle.aim_at(pointer))
-			get_viewport().set_input_as_handled()
-			return
+	attack(key,battle.aim_at(pointer))
+	get_viewport().set_input_as_handled()
 
 func skill_stats(key: String) -> Dictionary:
 	return hero.bag.enhance("Rogue",Skills.stats(key,ranks))

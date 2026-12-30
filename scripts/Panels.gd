@@ -27,6 +27,10 @@ var portal_menu: ColorRect
 var pause_panel: Control
 var pause_frame: Panel
 var settings_panel: Panel
+var graphics_panel: Panel
+var camera_panel: Panel
+const ControlsPanel = preload("res://scripts/ControlsPanel.gd")
+var controls_panel: ControlsPanel
 var settings_status: Label
 var leave_prompt: Panel
 var leave_message: Label
@@ -130,6 +134,35 @@ func _close_settings() -> void:
 	settings_panel.hide()
 	pause_frame.show()
 
+func _open_graphics() -> void:
+	settings_panel.hide()
+	graphics_panel.show()
+
+func _close_graphics() -> void:
+	graphics_panel.hide()
+	settings_panel.show()
+
+func _open_camera() -> void:
+	settings_panel.hide()
+	camera_panel.show()
+
+func _close_camera() -> void:
+	camera_panel.hide()
+	settings_panel.show()
+
+func _open_controls() -> void:
+	settings_panel.hide()
+	controls_panel.open()
+
+func _graphics_toggle(title: String, y: int, current: bool, changed: Callable) -> void:
+	var toggle := CheckBox.new()
+	toggle.text = title
+	toggle.button_pressed = current
+	toggle.add_theme_font_size_override("font_size",18)
+	toggle.add_theme_color_override("font_color",Style.IVORY)
+	Style.place(graphics_panel,toggle,Rect2(46,y,376,42))
+	toggle.toggled.connect(changed)
+
 func _save_controls() -> void:
 	settings_status.text = "" if ui.save_controls()==OK else "Could not save settings."
 
@@ -141,58 +174,79 @@ func _build_settings() -> void:
 	settings_panel.hide()
 	Style.label(settings_panel,"Settings",Rect2(0,20,476,60),37,Style.IVORY,true)
 	Style.ornament(settings_panel,Vector2(238,90),250)
-	var sensitivity := _slider("Mouse sensitivity",110,10,ui.mouse_sensitivity)
-	sensitivity.value_changed.connect(func(percent: float):
-		ui.mouse_sensitivity = int(percent)
-		_save_controls()
-	)
-	var toggle := CheckBox.new()
-	toggle.name = "ShowCrosshair"
-	toggle.text = "Show crosshair"
-	toggle.button_pressed = ui.show_crosshair
-	toggle.add_theme_font_size_override("font_size",18)
-	toggle.add_theme_color_override("font_color",Style.IVORY)
-	Style.place(settings_panel,toggle,Rect2(46,195,245,44))
-	var preview := Panel.new()
-	preview.add_theme_stylebox_override("panel",Style.box(Color("1d3040"),Color("475459"),6))
-	Style.place(settings_panel,preview,Rect2(50,335,376,80))
-	var reticle := preload("res://scripts/Crosshair.gd").new()
-	reticle.position = preview.size*0.5
-	reticle.scale = Vector2.ONE*(ui.crosshair_size/100.0)
-	reticle.visible = ui.show_crosshair
-	preview.add_child(reticle)
-	var off := Style.label(preview,"Crosshair hidden",Rect2(0,0,376,80),16,Style.SILVER)
-	off.visible = not ui.show_crosshair
-	toggle.toggled.connect(func(enabled: bool):
-		ui.show_crosshair = enabled
-		reticle.visible = enabled
-		off.visible = not enabled
-		_save_controls()
-	)
-	var size_slider := _slider("Crosshair size",247,50,ui.crosshair_size)
-	size_slider.value_changed.connect(func(percent: float):
-		ui.crosshair_size = int(percent)
-		reticle.scale = Vector2.ONE*(percent/100.0)
-		_save_controls()
-	)
+	Style.button(settings_panel,"Graphics",Rect2(50,101,376,42),_open_graphics)
+	Style.button(settings_panel,"Camera",Rect2(50,155,376,42),_open_camera)
+	Style.button(settings_panel,"Controls",Rect2(50,209,376,42),_open_controls)
+	settings_status = Style.label(settings_panel,"",Rect2(0,477,476,26),15,Color("ffaa96"))
+	Style.button(settings_panel,"Esc   ·   Back",Rect2(143,509,190,48),_close_settings)
+	camera_panel = Panel.new()
+	camera_panel.name = "Camera"
+	camera_panel.add_theme_stylebox_override("panel",Style.box(Style.INK,Color("947c50"),10))
+	Style.place(pause_panel,camera_panel,Rect2(402,69,476,582))
+	camera_panel.hide()
+	Style.label(camera_panel,"Camera",Rect2(0,20,476,60),37,Style.IVORY,true)
+	Style.ornament(camera_panel,Vector2(238,90),250)
 	var overhead := CheckBox.new()
-	overhead.name = "OverheadCamera"
 	overhead.text = "Overhead camera"
 	overhead.button_pressed = ui.overhead
 	overhead.add_theme_font_size_override("font_size",18)
 	overhead.add_theme_color_override("font_color",Style.IVORY)
-	Style.place(settings_panel,overhead,Rect2(46,428,376,44))
-	overhead.toggled.connect(func(enabled: bool):
-		ui.overhead = enabled
-		ui.get_node("Crosshair").set_overhead(enabled)
-		_save_controls()
-	)
-	settings_status = Style.label(settings_panel,"",Rect2(0,477,476,26),15,Color("ffaa96"))
-	Style.button(settings_panel,"Esc   ·   Back",Rect2(143,509,190,48),_close_settings)
+	Style.place(camera_panel,overhead,Rect2(46,185,376,42))
+	overhead.toggled.connect(func(enabled: bool): ui.overhead=enabled; ui.get_node("Crosshair").set_overhead(enabled); _save_controls())
+	var crosshair := CheckBox.new()
+	crosshair.text = "Show crosshair"
+	crosshair.button_pressed = ui.show_crosshair
+	crosshair.add_theme_font_size_override("font_size",18)
+	crosshair.add_theme_color_override("font_color",Style.IVORY)
+	Style.place(camera_panel,crosshair,Rect2(46,240,376,42))
+	crosshair.toggled.connect(func(enabled: bool): ui.show_crosshair=enabled; ui.get_node("Crosshair")._follow(); _save_controls())
+	var size_slider := _slider_on(camera_panel,"Crosshair size",300,50,ui.crosshair_size)
+	size_slider.value_changed.connect(func(percent: float): ui.crosshair_size=int(percent); ui.get_node("Crosshair")._follow(); _save_controls())
+	Style.button(camera_panel,"Esc   ·   Back",Rect2(143,509,190,48),_close_camera)
+	controls_panel = ControlsPanel.new(ui)
+	Style.place(pause_panel,controls_panel,Rect2(210,38,860,644))
+	controls_panel.closed.connect(settings_panel.show)
+	graphics_panel = Panel.new()
+	graphics_panel.name = "Graphics"
+	graphics_panel.add_theme_stylebox_override("panel",Style.box(Style.INK,Color("947c50"),10))
+	Style.place(pause_panel,graphics_panel,Rect2(402,69,476,582))
+	graphics_panel.hide()
+	Style.label(graphics_panel,"Graphics",Rect2(0,20,476,60),37,Style.IVORY,true)
+	Style.ornament(graphics_panel,Vector2(238,90),250)
+	_graphics_toggle("Ambient occlusion",115,ui.graphics_ssao,func(value): ui.graphics_ssao=value; ui.apply_graphics(); _save_controls())
+	_graphics_toggle("Glow and bloom",160,ui.graphics_glow,func(value): ui.graphics_glow=value; ui.apply_graphics(); _save_controls())
+	_graphics_toggle("Dynamic shadows",205,ui.graphics_shadows,func(value): ui.graphics_shadows=value; ui.apply_graphics(); _save_controls())
+	_graphics_toggle("Fog",250,ui.graphics_fog,func(value): ui.graphics_fog=value; ui.apply_graphics(); _save_controls())
+	var cap_label := Style.label(graphics_panel,"Frame cap",Rect2(50,300,150,32),18,Style.IVORY)
+	cap_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	var cap := OptionButton.new()
+	cap.name = "FrameCap"
+	for option in ["30 FPS","60 FPS","120 FPS","Unlimited","Manual"]:
+		cap.add_item(option)
+	cap.select([30,60,120,0].find(ui.frame_cap) if ui.frame_cap!=-1 else 4)
+	Style.place(graphics_panel,cap,Rect2(250,298,176,38))
+	var manual: HSlider
+	cap.item_selected.connect(func(index: int):
+		ui.frame_cap = [30,60,120,0,-1][index]
+		manual.visible = index==4
+		ui.apply_graphics()
+		_save_controls())
+	manual = _slider_on(graphics_panel,"Manual cap",342,30,ui.manual_frame_cap)
+	manual.max_value = 240
+	manual.visible = ui.frame_cap==-1
+	manual.value_changed.connect(func(value: float): ui.manual_frame_cap=int(value); ui.apply_graphics(); _save_controls())
+	var scale := _slider_on(graphics_panel,"3D render scale",397,70,ui.graphics_scale)
+	scale.value_changed.connect(func(value: float): ui.graphics_scale=int(value); ui.apply_graphics(); _save_controls())
+	_graphics_toggle("VSync",452,ui.graphics_vsync,func(value): ui.graphics_vsync=value; ui.apply_graphics(); _save_controls())
+	_graphics_toggle("Show FPS",487,ui.show_fps,func(value): ui.show_fps=value; _save_controls())
+	Style.button(graphics_panel,"Esc   ·   Back",Rect2(143,525,190,42),_close_graphics)
 
 func _slider(title: String, y: int, minimum: int, initial: int) -> HSlider:
-	Style.label(settings_panel,title,Rect2(50,y,270,32),18,Style.IVORY).horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	var value := Style.label(settings_panel,"%d%%" % initial,Rect2(342,y,84,32),18,Style.GOLD)
+	return _slider_on(settings_panel,title,y,minimum,initial)
+
+func _slider_on(parent: Control, title: String, y: int, minimum: int, initial: int) -> HSlider:
+	Style.label(parent,title,Rect2(50,y,270,32),18,Style.IVORY).horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	var value := Style.label(parent,"%d%%" % initial,Rect2(342,y,84,32),18,Style.GOLD)
 	value.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	var slider := HSlider.new()
 	slider.name = title.to_pascal_case()
@@ -205,7 +259,7 @@ func _slider(title: String, y: int, minimum: int, initial: int) -> HSlider:
 		fill.content_margin_top = 3
 		fill.content_margin_bottom = 3
 		slider.add_theme_stylebox_override(state,fill)
-	Style.place(settings_panel,slider,Rect2(50,y+35,376,36))
+	Style.place(parent,slider,Rect2(50,y+35,376,36))
 	slider.value_changed.connect(func(percent: float): value.text = "%d%%" % percent)
 	return slider
 
@@ -261,10 +315,18 @@ func _choose_map(id: int) -> void:
 	_close_portal_menu()
 	arena.enter_portal(id)
 
-func _input(event):
-	if settings_panel.visible:
+func _input(event: InputEvent) -> void:
+	if controls_panel.visible:
+		controls_panel.handle_input(event)
+		return
+	if settings_panel.visible or graphics_panel.visible or camera_panel.visible:
 		if event.is_action_pressed("ui_cancel"):
-			_close_settings()
+			if graphics_panel.visible:
+				_close_graphics()
+			elif camera_panel.visible:
+				_close_camera()
+			else:
+				_close_settings()
 			get_viewport().set_input_as_handled()
 		return
 	if leave_prompt.visible:
@@ -287,53 +349,40 @@ func _input(event):
 			_close_portal_menu()
 			get_viewport().set_input_as_handled()
 		return
-	if event is InputEventMouseButton and event.pressed:
-		if get_tree().paused or arena.won or arena.life <= 0 or get_viewport().gui_get_hovered_control():
-			return
-		if event.button_index == MOUSE_BUTTON_LEFT and trade and trade.interact(arena.aim_pointer(event.position)):
-			get_viewport().set_input_as_handled()
-		elif event.button_index == MOUSE_BUTTON_RIGHT and court.village_portal_at(arena.aim_pointer(event.position)):
-			_open_portal_menu()
+	if not (event is InputEventKey or event is InputEventMouseButton) or not event.is_pressed() or event.is_echo():
+		return
+	if world_map:
+		if event.is_action_pressed("world_map") or event.is_action_pressed("ui_cancel"):
+			_close_map()
 			get_viewport().set_input_as_handled()
 		return
-	if event is InputEventKey and event.pressed and not event.echo:
-		if world_map:
-			if event.is_action_pressed("world_map") or event.keycode==KEY_ESCAPE:
-				_close_map()
-			get_viewport().set_input_as_handled()
+	var active = arena.active_controller()
+	if event is InputEventMouseButton:
+		if not get_tree().paused and not arena.won and arena.life > 0 and not get_viewport().gui_get_hovered_control():
+			if event.button_index == MOUSE_BUTTON_LEFT and trade and trade.interact(arena.aim_pointer(event.position)):
+				get_viewport().set_input_as_handled()
+				return
+			if event.button_index == MOUSE_BUTTON_RIGHT and court.village_portal_at(arena.aim_pointer(event.position)):
+				_open_portal_menu()
+				get_viewport().set_input_as_handled()
+				return
+		elif get_viewport().gui_get_hovered_control() and event.button_index in [MOUSE_BUTTON_LEFT,MOUSE_BUTTON_RIGHT]:
 			return
-		if event.is_action_pressed("world_map") and not get_tree().paused and not arena.won and arena.life>0:
+	if not get_tree().paused and not arena.won and arena.life>0:
+		if event.is_action_pressed("world_map"):
 			world_map = preload("res://scripts/WorldMap.gd").new()
 			get_tree().paused = true
 			add_child(world_map)
 			world_map.open(ui.minimap,_close_map)
 			get_viewport().set_input_as_handled()
 			return
-	var active = arena.active_controller()
+		for i in FLASK_ACTIONS.size():
+			if event.is_action_pressed(FLASK_ACTIONS[i]):
+				use_flask(i)
+				get_viewport().set_input_as_handled()
+				return
 	if active:
-		if event is InputEventKey and event.pressed and not event.echo:
-			for i in FLASK_ACTIONS.size():
-				if event.is_action_pressed(FLASK_ACTIONS[i]):
-					use_flask(i)
-					get_viewport().set_input_as_handled()
-					return
-			active.hud.handle_menu(event)
-		return
-	if event is InputEventKey and event.pressed and not event.echo:
-		if event.keycode==KEY_ESCAPE:
-			if get_tree().paused:
-				close_all_panels()
-			else:
-				toggle_pause_menu()
-			get_viewport().set_input_as_handled()
-			return
-		if arena.won or arena.life <= 0 or pause_panel.visible:
-			return
-		match event.keycode:
-			KEY_I:
-				toggle_inventory()
-			KEY_K:
-				toggle_skill_tree()
+		active.hud.handle_menu(event)
 
 func toggle_pause_menu():
 	pause_panel.visible = not pause_panel.visible
@@ -487,10 +536,4 @@ func learn_agility():
 	if "Agility" not in learned and 1 <= (1 + arena.total_seals() - learned.size()) and learned.size() >= 1:
 		player.speed += 1
 		learned.append("Agility")
-		update_skill_tree()
-
-func learn_leap():
-	if "Leap" not in learned and 1 <= (1 + arena.total_seals() - learned.size()) and learned.size() >= 1:
-		player.jump_speed += 2
-		learned.append("Leap")
 		update_skill_tree()

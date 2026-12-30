@@ -7,12 +7,11 @@ var army: Label
 
 func _ready() -> void:
 	school = "NECROMANCER"
-	book_action = "necro_grimoire"
 	backdrop = Color("101e23fa")
 	trim = Color("79b69c")
 	key_color = Color("1b3338")
 	mouse_color = Color("302736")
-	_build_dock("X   Spells")
+	_build_dock("Spells")
 	for i in DOCK_KEYS.size():
 		var key: String = DOCK_KEYS[i]
 		var spell: Array = master.BOOK[key]
@@ -33,7 +32,7 @@ func _process(_delta: float) -> void:
 		_refresh()
 
 func _ability_name(key: String) -> String:
-	return key+"   ·   "+master.BOOK[key][0]
+	return Bindings.slot_label(key)+"   ·   "+master.BOOK[key][0]
 
 func _description(key: String) -> String:
 	if key=="M1":
@@ -82,20 +81,14 @@ func _refresh() -> void:
 		cost.add_theme_color_override("font_color",hue)
 
 func _book(panel: Panel) -> void:
-	_label(panel,"Aim with the cursor. Each key or mouse button casts immediately.",Rect2(307,55,760,28),16,MUTED)
-	var i := 0
+	_label(panel,"Aim with the cursor. Each key or mouse button casts immediately.",Rect2(287,51,701,34),16,MUTED)
 	for key in master.BOOK:
 		var info: Array = master.BOOK[key]
 		var mana: int = master.mana_cost(key)
 		var cost: String = "100 souls" if key=="T" else (master.ui.cost_label(mana) if mana else "Free")
-		var row := _panel(panel,Rect2(32+540*(i%2),109+(i/2)*126,528,115),Color("19262e"),Color("2d3e42"))
-		var hue: Color = HUES[i] if i<4 else HUES[i-4]
-		var badge := _panel(row,Rect2(17,26,62,62),hue.darkened(0.82),hue.darkened(0.4))
-		_label(badge,key,Rect2(0,0,62,62),22,hue,true)
-		_label(row,info[0],Rect2(98,12,270,33),20,LIGHT if master.battle.unlocked(key) else MUTED)
-		_label(row,"Lv %d" % master.battle.level_for(key),Rect2(17,89,62,20),13,GOLD,true)
-		_label(row,cost,Rect2(391,13,129,30),16,GOLD,true)
-		_label(row,_description(key),Rect2(98,47,425,55),15,MUTED)
-		i += 1
-	_label(panel,"M1    Left click          M2    Right click          Space    Mist Form   ·   Lv %d" % master.battle.level_for("Space"),Rect2(34,499,880,33),18,MINT)
-	_label(panel,"Pick up green souls and wound guardians to charge Lich Form. Press K to spend talent points.",Rect2(34,541,1090,28),16,LIGHT)
+		var hue: Color = icons[key].tint
+		_book_row(panel,key,Glyph.new(key,hue),hue,info[0],cost,_description(key))
+	var mist := "%s    ·    Lv %d     Mist Form     ·     %d m     ·     %d s cooldown" % [
+		Bindings.label("special_ability"),master.battle.level_for("Space"),master.hero.TRAVEL_RANGE,master.hero.TRAVEL_COOLDOWN]
+	_label(panel,mist,Rect2(34,495,1070,35),18,GOLD)
+	_label(panel,"Pick up green souls and wound guardians to charge Lich Form. Press %s to spend talent points." % Bindings.label("talents"),Rect2(34,538,1080,31),16,LIGHT)

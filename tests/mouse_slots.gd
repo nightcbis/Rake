@@ -86,6 +86,8 @@ func run() -> void:
 			_:
 				check(a.cooldowns.M1>0,who+" primary click")
 		a.battle.level = a.battle.unlocks.size()
+		if who=="Warrior":
+			a.gain_rage(a.skill_stats("M2").cost)
 		await process_frame
 		await process_frame
 		if who=="Mage":
@@ -96,7 +98,7 @@ func run() -> void:
 			await process_frame
 			await process_frame
 			await click(hud.buttons.M1)
-			check(w.life==53 and a.ui.mana==45 and a.prepared_spell=="Healing Waters","Healing Waters mouse slot")
+			check(w.life==50+w.max_life*0.25 and a.ui.mana==45 and a.prepared_spell=="Healing Waters","Healing Waters mouse slot")
 		else:
 			check(not hud.buttons.M2.disabled,who+" secondary still locked")
 			await click(hud.buttons.M2,MOUSE_BUTTON_RIGHT)

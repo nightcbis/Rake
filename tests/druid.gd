@@ -41,9 +41,9 @@ func mouse(button: MouseButton, point: Vector3, hold := 0) -> void:
 		# Use game viewport coordinates even with the tiny headless display.
 		root.push_input(event,true)
 		if down and hold:
-			Input.action_press("druid_primary")
+			Input.action_press("ability_1")
 			await frames(hold)
-			Input.action_release("druid_primary")
+			Input.action_release("ability_1")
 		await process_frame
 
 func effect(id: String) -> void:
@@ -168,13 +168,14 @@ func test_skills() -> void:
 func test_bound() -> void:
 	reset()
 	var target = a.battle.enemies[0]
-	target.body.position = origin+Vector3.FORWARD*4
+	var forward := -root.get_camera_3d().global_basis.z.slide(Vector3.UP).normalized()
+	target.body.position = origin+forward*4
 	hero.travel_cooldown = 0
 	await frames(2)
 	Input.action_press("forward")
-	Input.action_press("caster_move")
+	Input.action_press("special_ability")
 	await frames(7)
-	Input.action_release("caster_move")
+	Input.action_release("special_ability")
 	Input.action_release("forward")
 	check(hero.travel_time>0 and hero.hero_model.position.y>0.38 and hero.visible,"Bound did not leave the ground")
 	a.take_hit(20)

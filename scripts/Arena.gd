@@ -22,6 +22,7 @@ var status: Label
 var result: Label
 var pulse: MeshInstance3D
 var enemy_bar: ProgressBar
+var fps_label: Label
 var floating_labels: Array[Dictionary] = []
 var population
 var resume: Dictionary = {}
@@ -85,6 +86,7 @@ func _ready() -> void:
 	pulse.hide()
 	heading = label_at(Vector2(32,22), 24, Color("ffd093"))
 	status = label_at(Vector2(32,58), 18, Color("cafff6"))
+	fps_label = label_at(Vector2(32,86), 15, Color("d5e7ee"))
 	enemy_bar = ProgressBar.new()
 	enemy_bar.size = Vector2(90, 8)
 	enemy_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -100,10 +102,10 @@ func _ready() -> void:
 	enemy_bar.value = enemy_life
 	$HUD.add_child(enemy_bar)
 	var movement := label_at(Vector2(50,690), 14, Color.WHITE)
-	movement.text = "WASD  Move    Space  Jump"
+	movement.text = "Move to explore"
 	var shortcuts := label_at(Vector2(890,663), 15, Color.WHITE)
 	hints.assign([movement, shortcuts])
-	shortcuts.text = "I  Inventory     K  Skill tree     XP  •  Seals"
+	shortcuts.text = "XP  •  Seals"
 	result = label_at(Vector2(0,280), 38, Color("ffe6aa"))
 	result.size.x = 1280
 	result.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -275,6 +277,10 @@ func _next_map(next: int) -> void:
 		status.text = "The next map could not load. Step into the portal to retry."
 
 func _process(delta: float) -> void:
+	var ui := get_node_or_null("GameUI")
+	if fps_label and ui:
+		fps_label.visible = ui.show_fps
+		fps_label.text = "%d FPS" % Engine.get_frames_per_second()
 	var camera := get_viewport().get_camera_3d()
 	if not camera:
 		return

@@ -30,20 +30,20 @@ func run() -> void:
 		await physics_frame
 	Input.action_release("forward")
 	check(hero.position.z < 1.5, "Movement failed")
-	Input.action_press("caster_move")
+	Input.action_press("special_ability")
 	await physics_frame
 	await physics_frame
-	Input.action_release("caster_move")
+	Input.action_release("special_ability")
 	check(hero.visible and hero.travel_cooldown==0, "Level 1 Mage used Blink")
 	world.mage.battle.level = world.mage.battle.level_for("Space")
 	await physics_frame
 	var before := hero.position
 	Input.action_press("forward")
-	Input.action_press("caster_move")
+	Input.action_press("special_ability")
 	await physics_frame
 	await physics_frame
 	Input.action_release("forward")
-	Input.action_release("caster_move")
+	Input.action_release("special_ability")
 	check(not hero.visible and hero.position.y<0.1, "Mage did not vanish on the ground")
 	for i in 10:
 		await physics_frame

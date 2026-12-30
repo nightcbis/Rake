@@ -1,5 +1,8 @@
 extends CanvasLayer
 
+signal bindings_changed
+
+const Bindings = preload("res://scripts/Bindings.gd")
 const RunSave = preload("res://scripts/RunSave.gd")
 const Minimap = preload("res://scripts/Minimap.gd")
 var minimap: Minimap
@@ -10,10 +13,19 @@ const MouseLook = preload("res://scripts/MouseLook.gd")
 var overhead := true
 var overhead_distance := 29.0
 var camera_distance := 4.72
-const SETTINGS_PATH := "user://rake-controls.cfg"
+static var settings_path := "user://rake-controls.cfg"
 var mouse_sensitivity := 100
 var show_crosshair := true
 var crosshair_size := 100
+var graphics_ssao := true
+var graphics_glow := true
+var graphics_shadows := true
+var graphics_fog := true
+var graphics_scale := 100
+var frame_cap := 60
+var manual_frame_cap := 60
+var graphics_vsync := true
+var show_fps := true
 var chosen_class = ""
 var character_slot := 1
 var max_mana = 0
@@ -22,7 +34,7 @@ var mana_regen = 0.1
 var reserve_elapsed := 0.0
 var regen_elapsed := 0.0
 
-func save_controls() -> Error:
+func save_controls(draft: Dictionary = {}) -> Error:
 	var settings := ConfigFile.new()
 	settings.set_value("mouse","sensitivity",mouse_sensitivity)
 	settings.set_value("camera","overhead",overhead)
@@ -30,11 +42,44 @@ func save_controls() -> Error:
 	settings.set_value("camera","distance",camera_distance)
 	settings.set_value("crosshair","visible",show_crosshair)
 	settings.set_value("crosshair","size",crosshair_size)
-	return settings.save(SETTINGS_PATH)
+	settings.set_value("graphics","ssao",graphics_ssao)
+	settings.set_value("graphics","glow",graphics_glow)
+	settings.set_value("graphics","shadows",graphics_shadows)
+	settings.set_value("graphics","fog",graphics_fog)
+	settings.set_value("graphics","scale",graphics_scale)
+	settings.set_value("graphics","frame_cap",frame_cap)
+	settings.set_value("graphics","manual_frame_cap",manual_frame_cap)
+	settings.set_value("graphics","vsync",graphics_vsync)
+	settings.set_value("graphics","show_fps",show_fps)
+	Bindings.store(settings,Bindings.current() if draft.is_empty() else draft)
+	var temp := settings_path+".tmp"
+	var result := settings.save(temp)
+	if result != OK:
+		return result
+	result = DirAccess.rename_absolute(ProjectSettings.globalize_path(temp),ProjectSettings.globalize_path(settings_path))
+	if result == OK and not draft.is_empty():
+		Bindings.apply(draft)
+		bindings_changed.emit()
+	return result
+
+func apply_graphics() -> void:
+	var arena := get_parent()
+	var environment := arena.get_node("WorldEnvironment").environment as Environment
+	if environment:
+		if RenderingServer.get_current_rendering_method() != "mobile":
+			environment.ssao_enabled = graphics_ssao
+		environment.glow_enabled = graphics_glow
+		environment.fog_enabled = graphics_fog
+	var moon := arena.get_node("Moon") as DirectionalLight3D
+	moon.shadow_enabled = graphics_shadows
+	moon.directional_shadow_max_distance = 42.0 * graphics_scale / 100.0
+	get_viewport().scaling_3d_scale = graphics_scale / 100.0
+	Engine.max_fps = manual_frame_cap if frame_cap == -1 else frame_cap
+	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if graphics_vsync else DisplayServer.VSYNC_DISABLED)
 
 func _ready():
 	var settings := ConfigFile.new()
-	if settings.load(SETTINGS_PATH)==OK:
+	if settings.load(settings_path)==OK:
 		var mode = settings.get_value("camera","overhead",true)
 		if mode is bool:
 			overhead = mode
@@ -53,8 +98,19 @@ func _ready():
 		var size_percent = settings.get_value("crosshair","size",100)
 		if size_percent is int:
 			crosshair_size = clampi(size_percent,50,200)
+		graphics_ssao = settings.get_value("graphics","ssao",true)
+		graphics_glow = settings.get_value("graphics","glow",true)
+		graphics_shadows = settings.get_value("graphics","shadows",true)
+		graphics_fog = settings.get_value("graphics","fog",true)
+		graphics_scale = clampi(settings.get_value("graphics","scale",100),70,100)
+		frame_cap = settings.get_value("graphics","frame_cap",60)
+		manual_frame_cap = clampi(settings.get_value("graphics","manual_frame_cap",60),30,240)
+		graphics_vsync = settings.get_value("graphics","vsync",true)
+		show_fps = settings.get_value("graphics","show_fps",true)
+	Bindings.restore(settings)
 	layer = 10
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	apply_graphics()
 	get_tree().paused = true
 
 	var arena = get_parent()
@@ -104,6 +160,7 @@ func choose(choice: String) -> void:
 	minimap = Minimap.new()
 	add_child(minimap)
 	add_child(MouseLook.new())
+	apply_graphics()
 
 func _process(delta):
 	if get_tree().paused:

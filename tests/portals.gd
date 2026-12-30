@@ -24,7 +24,9 @@ func run() -> void:
 		ui.choose(who)
 		await physics_frame
 		await physics_frame
+		w.player.bag.slots[2] = "boots"
 		ui.panels.equip_boots()
+		check(ui.panels.equipped and w.player.speed==7,who+" test boots failed to equip")
 		ui.panels.flasks[0].charges = 2
 		ui.panels.flasks[1].charges = 1
 		var a = w.active_controller()

@@ -1,5 +1,7 @@
 extends Control
 
+const Bindings = preload("res://scripts/Bindings.gd")
+
 const Style = preload("res://scripts/MenuStyle.gd")
 const TreeData = preload("res://scripts/Passives.gd")
 const CENTER := Vector2(446,356)
@@ -43,7 +45,7 @@ func setup(controller,close: Callable) -> void:
 	Style.ornament(panel,Vector2(182,464),284)
 	purse = Style.label(panel,"",Rect2(12,479,340,38),15,Style.SILVER)
 	refund = Style.button(panel,"",Rect2(32,523,300,44),_refund)
-	Style.button(panel,"Close   ·   K",Rect2(32,598,300,46),close)
+	Style.button(panel,"Close   ·   "+Bindings.label("talents"),Rect2(32,598,300,46),close)
 	Style.label(self,"Drag to pan     ·     Scroll to zoom     ·     Select a node to inspect",Rect2(64,659,708,40),16,Style.SILVER)
 	Style.button(self,"Center",Rect2(739,659,116,40),_center)
 	_refresh()

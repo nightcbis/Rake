@@ -58,8 +58,10 @@ func _sync_mouse() -> void:
 func _input(event: InputEvent) -> void:
 	if get_tree().paused or arena.won or arena.life<=0 or (not overhead and not visible):
 		return
-	if event is InputEventMouseButton and event.pressed:
-		var step: float = event.factor if event.factor > 0 else 1.0
+	if (event is InputEventMouseButton or event is InputEventKey) and event.is_pressed() and not event.is_echo():
+		if event is InputEventMouseButton and get_viewport().gui_get_hovered_control():
+			return
+		var step: float = event.factor if event is InputEventMouseButton and event.factor > 0 else 1.0
 		if event.is_action_pressed("camera_zoom_in"):
 			step = -step
 		elif not event.is_action_pressed("camera_zoom_out"):

@@ -231,10 +231,11 @@ func _look() -> void:
 	env.fog_light_energy = 0.82
 	env.fog_density = 0.009
 	env.fog_sky_affect = 0.0
-	env.ssao_enabled = true
-	env.ssao_radius = 1.5
-	env.ssao_intensity = 3.5
-	env.ssao_detail = 0.82
+	if RenderingServer.get_current_rendering_method() != "mobile":
+		env.ssao_enabled = true
+		env.ssao_radius = 1.5
+		env.ssao_intensity = 3.5
+		env.ssao_detail = 0.82
 	env.glow_intensity = 0.63
 	env.glow_bloom = 0.045
 	var sun: DirectionalLight3D = get_parent().get_node("Moon")

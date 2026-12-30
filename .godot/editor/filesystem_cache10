@@ -1,103 +1,245 @@
 63f7b34db8d8cdea90c76aacccf841ec
-::res://::1798392665
-AGENTS.md::TextFile::-1::1798361459::0::1::::<><><>0<>0<><>::
-README.md::TextFile::-1::1798318595::0::1::::<><><>0<>0<><>::
-::res://assets/::1798318589
-::res://assets/animations/::1798318589
-::res://assets/audio/::1798318589
-::res://assets/materials/::1798318589
-::res://assets/models/::1798321451
-archer-game.glb::PackedScene::5717020771181252645::1798319041::1798321074::1::::<><><>0<>0<>9ad7b979a9bd16f496478ad6faa0df39<>res://.godot/imported/archer-game.glb-9b8005be21f153d47ab4d2edb6c52bbf.scn::
-archer-game_0.png::CompressedTexture2D::1182727045958389945::1798319246::1798321073::1::::<><><>0<>0<>5146dc9ab0a6278cf5c321f192a13726<>res://.godot/imported/archer-game_0.png-a7d40821b368865f778f78139cd0371e.s3tc.ctex::
-archer-rare-game.glb::PackedScene::4985217440260277051::1798319041::1798321074::1::::<><><>0<>0<>03ac98cc5fbc66bf784c79d49aaa9238<>res://.godot/imported/archer-rare-game.glb-ee0050f247eaea060f99769f4e0324f6.scn::
-archer-rare-game_0.png::CompressedTexture2D::2134844797361960372::1798319246::1798321073::1::::<><><>0<>0<>1b6a6f24de8e62604f389f63a8c4ddd9<>res://.godot/imported/archer-rare-game_0.png-fb96d8d488fab4f2d5b66f0ae9111c61.s3tc.ctex::
-archer.glb::PackedScene::2588941531922216424::1798319041::1798321074::1::::<><><>0<>0<>7682d20a5e89c4a1b47ec0d84df52a2f<>res://.godot/imported/archer.glb-dbab4a51311d29de323b09518a1f3acf.scn::
-archer_archer _ ink palette.png::CompressedTexture2D::10793508599048751::1798319246::1798321073::1::::<><><>0<>0<>9ff4d1fb69b5351651d3d854fa063480<>res://.godot/imported/archer_archer _ ink palette.png-7f3dec5f8ef4a3412568668bd7ce9cee.s3tc.ctex::
-druid-game.glb::PackedScene::5471145778150554205::1798319041::1798321074::1::::<><><>0<>0<>42868af32b41d75575c3167b38844dff<>res://.godot/imported/druid-game.glb-04ce7ec99a467d43ffd6dd9cd880e8ef.scn::
-druid-game_0.png::CompressedTexture2D::7530349493494989328::1798319246::1798321073::1::::<><><>0<>0<>47a6abaceac5ef8d6215d034dfbd9a19<>res://.godot/imported/druid-game_0.png-97db07f7bac01033710f825469188f33.s3tc.ctex::
-druid.glb::PackedScene::733525903318174991::1798319041::1798321075::1::::<><><>0<>0<>da6337663ee393d30e11fedccc9eb770<>res://.godot/imported/druid.glb-feab015cc07ebc2e35c3e5dd21e14b3d.scn::
-druid_druid _ ink palette.png::CompressedTexture2D::5279664029343153127::1798319246::1798321073::1::::<><><>0<>0<>f36099851896b8054a17d991d4bb29db<>res://.godot/imported/druid_druid _ ink palette.png-087b8be1d7966c146ed45ffdb3bce5f5.s3tc.ctex::
+::res://::1798629075
+AGENTS.md::TextFile::-1::1798459704::0::1::::<><><>0<>0<><>::
+README.md::TextFile::-1::1798614091::0::1::::<><><>0<>0<><>::
+::res://assets/::1798556396
+::res://assets/animations/::1798556396
+::res://assets/audio/::1798556396
+::res://assets/materials/::1798556396
+::res://assets/models/::1798614700
+archer-game.glb::PackedScene::5717020771181252645::1798319041::1798535991::1::::<><><>0<>0<>9ad7b979a9bd16f496478ad6faa0df39<>res://.godot/imported/archer-game.glb-9b8005be21f153d47ab4d2edb6c52bbf.scn::
+archer-game_0.png::CompressedTexture2D::1182727045958389945::1798319246::1798535990::1::::<><><>0<>0<>5146dc9ab0a6278cf5c321f192a13726<>res://.godot/imported/archer-game_0.png-a7d40821b368865f778f78139cd0371e.s3tc.ctex::
+archer-rare-game.glb::PackedScene::4985217440260277051::1798319041::1798535991::1::::<><><>0<>0<>03ac98cc5fbc66bf784c79d49aaa9238<>res://.godot/imported/archer-rare-game.glb-ee0050f247eaea060f99769f4e0324f6.scn::
+archer-rare-game_0.png::CompressedTexture2D::2134844797361960372::1798319246::1798535990::1::::<><><>0<>0<>1b6a6f24de8e62604f389f63a8c4ddd9<>res://.godot/imported/archer-rare-game_0.png-fb96d8d488fab4f2d5b66f0ae9111c61.s3tc.ctex::
+archer.glb::PackedScene::2588941531922216424::1798319041::1798535991::1::::<><><>0<>0<>7682d20a5e89c4a1b47ec0d84df52a2f<>res://.godot/imported/archer.glb-dbab4a51311d29de323b09518a1f3acf.scn::
+archer_archer _ ink palette.png::CompressedTexture2D::10793508599048751::1798319246::1798535990::1::::<><><>0<>0<>9ff4d1fb69b5351651d3d854fa063480<>res://.godot/imported/archer_archer _ ink palette.png-7f3dec5f8ef4a3412568668bd7ce9cee.s3tc.ctex::
+bone-reaver-game.glb::PackedScene::7245061733181612339::1798614700::1798614700::1::::<><><>0<>0<>478ee0a7264b2eaa0937d87dfd26909b<>res://.godot/imported/bone-reaver-game.glb-aab1e0f400af21138f0b65d04c96f905.scn::
+druid-game.glb::PackedScene::5471145778150554205::1798319041::1798535991::1::::<><><>0<>0<>42868af32b41d75575c3167b38844dff<>res://.godot/imported/druid-game.glb-04ce7ec99a467d43ffd6dd9cd880e8ef.scn::
+druid-game_0.png::CompressedTexture2D::7530349493494989328::1798319246::1798535990::1::::<><><>0<>0<>47a6abaceac5ef8d6215d034dfbd9a19<>res://.godot/imported/druid-game_0.png-97db07f7bac01033710f825469188f33.s3tc.ctex::
+druid.glb::PackedScene::733525903318174991::1798319041::1798535991::1::::<><><>0<>0<>da6337663ee393d30e11fedccc9eb770<>res://.godot/imported/druid.glb-feab015cc07ebc2e35c3e5dd21e14b3d.scn::
+druid_druid _ ink palette.png::CompressedTexture2D::5279664029343153127::1798319246::1798535990::1::::<><><>0<>0<>f36099851896b8054a17d991d4bb29db<>res://.godot/imported/druid_druid _ ink palette.png-087b8be1d7966c146ed45ffdb3bce5f5.s3tc.ctex::
 floor_mesh.tres::PackedScene::-1::1798321451::0::1::::<><><>0<>0<><>::
 floor_scene.tscn::PackedScene::-1::1798321337::0::1::::<><><>0<>0<><>::
-mage-game.glb::PackedScene::2214048137136710641::1798319041::1798321075::1::::<><><>0<>0<>539ce03e2454083e65fbe8c322732417<>res://.godot/imported/mage-game.glb-76584aa5d7806400bbca5eec0a1b43f3.scn::
-mage-game_0.png::CompressedTexture2D::164113930949997731::1798319245::1798321073::1::::<><><>0<>0<>ece49ecd3a64420dbf17310b5f341492<>res://.godot/imported/mage-game_0.png-5355dd246bf39dd0b9aafa140bd143cc.s3tc.ctex::
-mage.glb::PackedScene::6776875063635651885::1798319041::1798321075::1::::<><><>0<>0<>08fa6ef186cbb29801d3e468c295f1e3<>res://.godot/imported/mage.glb-b23223d80c473bff6e0924614e8c8ed2.scn::
-mage_mage _ ink palette.png::CompressedTexture2D::2791914440298978128::1798319245::1798321073::1::::<><><>0<>0<>85e20a3dfd3a8e30af0af328a5d1b664<>res://.godot/imported/mage_mage _ ink palette.png-3fb3cfbe1eb8de5a262fb6d2ca76fcb8.s3tc.ctex::
-necromancer-game.glb::PackedScene::469201119960772251::1798319041::1798321076::1::::<><><>0<>0<>6e3c68d997c07f3fc62a893aa534926a<>res://.godot/imported/necromancer-game.glb-6028af8dc661425b77307ddbf6efbeed.scn::
-necromancer-game_0.png::CompressedTexture2D::4057794806500264949::1798319245::1798321073::1::::<><><>0<>0<>253e945d313a0ad62ff24ea9414fdb72<>res://.godot/imported/necromancer-game_0.png-54a64ac385c2b0415821f21b9e640e1c.s3tc.ctex::
-necromancer.glb::PackedScene::5517811315078669579::1798319041::1798321076::1::::<><><>0<>0<>b4796adb9b480b8a188082d143262cc4<>res://.godot/imported/necromancer.glb-6a6b2fd6b9c9fc0fd2be1c3e2dac1d4b.scn::
+ironback-game.glb::PackedScene::4091099357511059823::1798614700::1798614700::1::::<><><>0<>0<>105bd6df436e48578ecef60dee4294f3<>res://.godot/imported/ironback-game.glb-5d57e62ef62e64fa60139d02852339e1.scn::
+lantern-wisp-game.glb::PackedScene::6265083945584811454::1798614700::1798614700::1::::<><><>0<>0<>1cd977ae926b37b76e6ef04bb896cde9<>res://.godot/imported/lantern-wisp-game.glb-3dbf0a8e04cf610f594ed73731f1ca24.scn::
+mage-game.glb::PackedScene::2214048137136710641::1798319041::1798535991::1::::<><><>0<>0<>539ce03e2454083e65fbe8c322732417<>res://.godot/imported/mage-game.glb-76584aa5d7806400bbca5eec0a1b43f3.scn::
+mage-game_0.png::CompressedTexture2D::164113930949997731::1798319245::1798535990::1::::<><><>0<>0<>ece49ecd3a64420dbf17310b5f341492<>res://.godot/imported/mage-game_0.png-5355dd246bf39dd0b9aafa140bd143cc.s3tc.ctex::
+mage.glb::PackedScene::6776875063635651885::1798319041::1798535992::1::::<><><>0<>0<>08fa6ef186cbb29801d3e468c295f1e3<>res://.godot/imported/mage.glb-b23223d80c473bff6e0924614e8c8ed2.scn::
+mage_mage _ ink palette.png::CompressedTexture2D::2791914440298978128::1798319245::1798535990::1::::<><><>0<>0<>85e20a3dfd3a8e30af0af328a5d1b664<>res://.godot/imported/mage_mage _ ink palette.png-3fb3cfbe1eb8de5a262fb6d2ca76fcb8.s3tc.ctex::
+necromancer-game.glb::PackedScene::469201119960772251::1798319041::1798535992::1::::<><><>0<>0<>6e3c68d997c07f3fc62a893aa534926a<>res://.godot/imported/necromancer-game.glb-6028af8dc661425b77307ddbf6efbeed.scn::
+necromancer-game_0.png::CompressedTexture2D::4057794806500264949::1798319245::1798535990::1::::<><><>0<>0<>253e945d313a0ad62ff24ea9414fdb72<>res://.godot/imported/necromancer-game_0.png-54a64ac385c2b0415821f21b9e640e1c.s3tc.ctex::
+necromancer.glb::PackedScene::5517811315078669579::1798319041::1798535992::1::::<><><>0<>0<>b4796adb9b480b8a188082d143262cc4<>res://.godot/imported/necromancer.glb-6a6b2fd6b9c9fc0fd2be1c3e2dac1d4b.scn::
 necromancer.tres::PackedScene::-1::1798321344::0::1::::<><><>0<>0<><>::
-necromancer_necromancer _ ink palette.png::CompressedTexture2D::5974349987199576497::1798319245::1798321073::1::::<><><>0<>0<>8ef2c3d8f25feef446555dfe98f3bcde<>res://.godot/imported/necromancer_necromancer _ ink palette.png-9538f07789f6777d90e396f24b98fe31.s3tc.ctex::
-revenant-game.glb::PackedScene::5794248119220541579::1798319041::1798321075::1::::<><><>0<>0<>9960d791d7feeb7672f14a4cc0f27680<>res://.godot/imported/revenant-game.glb-030859d061b7d293664137968afdec46.scn::
-revenant-game_0.png::CompressedTexture2D::1603112188052354191::1798319245::1798321073::1::::<><><>0<>0<>71958dc39dce95962d059c9d59aa773f<>res://.godot/imported/revenant-game_0.png-1220d89d998e66773e1e781d6d58ba82.s3tc.ctex::
-revenant-rare-game.glb::PackedScene::4866586188190243161::1798319041::1798321075::1::::<><><>0<>0<>124372f0019ff9c4ba1a4c1c4ec733d8<>res://.godot/imported/revenant-rare-game.glb-0f78b0d8223d2aa0fa97167b7414cfcb.scn::
-revenant-rare-game_0.png::CompressedTexture2D::6095488105407756695::1798319245::1798321073::1::::<><><>0<>0<>8b9cde70760ccc8da508272f76e85f90<>res://.godot/imported/revenant-rare-game_0.png-da9e6fb4ff68e106a56f9371f563bb2d.s3tc.ctex::
-revenant.glb::PackedScene::2665984843442748325::1798319041::1798321075::1::::<><><>0<>0<>ad5c296505dba1021b95bb96a5eb6ab8<>res://.godot/imported/revenant.glb-55bc273af4c218ffaea1c6e221621c70.scn::
-revenant_revenant _ ink palette.png::CompressedTexture2D::7457380447678959953::1798319245::1798321073::1::::<><><>0<>0<>0cfe030cdbe70f88feaabfa6886626dd<>res://.godot/imported/revenant_revenant _ ink palette.png-cda660ed2575e568693f424471a0538b.s3tc.ctex::
-rogue-game.glb::PackedScene::8223131209555575869::1798319041::1798321075::1::::<><><>0<>0<>db147e1cb71df6f89ea80f7e5b2fe851<>res://.godot/imported/rogue-game.glb-6393157434bdf72cb5574586e3402837.scn::
-rogue-game_0.png::CompressedTexture2D::5916795571081208083::1798319245::1798321073::1::::<><><>0<>0<>02331cf5c412712ea6622415e11b0eb2<>res://.godot/imported/rogue-game_0.png-07c2427d0f46bdb1934a97c9cb7888cc.s3tc.ctex::
-rogue.glb::PackedScene::3359860536893734821::1798319041::1798321075::1::::<><><>0<>0<>4560bacf09d39614cae93c83448c6f6f<>res://.godot/imported/rogue.glb-d25de376b90db6c6b2e422b005982dcd.scn::
-rogue_rogue _ ink palette.png::CompressedTexture2D::8381885642567833476::1798319244::1798321073::1::::<><><>0<>0<>bd8ecfaa562d788baf35e5e430b76e5f<>res://.godot/imported/rogue_rogue _ ink palette.png-e692422fe971b49c001a518be1cc3fc6.s3tc.ctex::
+necromancer_necromancer _ ink palette.png::CompressedTexture2D::5974349987199576497::1798319245::1798535990::1::::<><><>0<>0<>8ef2c3d8f25feef446555dfe98f3bcde<>res://.godot/imported/necromancer_necromancer _ ink palette.png-9538f07789f6777d90e396f24b98fe31.s3tc.ctex::
+revenant-game.glb::PackedScene::5794248119220541579::1798319041::1798535992::1::::<><><>0<>0<>9960d791d7feeb7672f14a4cc0f27680<>res://.godot/imported/revenant-game.glb-030859d061b7d293664137968afdec46.scn::
+revenant-game_0.png::CompressedTexture2D::1603112188052354191::1798319245::1798535990::1::::<><><>0<>0<>71958dc39dce95962d059c9d59aa773f<>res://.godot/imported/revenant-game_0.png-1220d89d998e66773e1e781d6d58ba82.s3tc.ctex::
+revenant-rare-game.glb::PackedScene::4866586188190243161::1798319041::1798535992::1::::<><><>0<>0<>124372f0019ff9c4ba1a4c1c4ec733d8<>res://.godot/imported/revenant-rare-game.glb-0f78b0d8223d2aa0fa97167b7414cfcb.scn::
+revenant-rare-game_0.png::CompressedTexture2D::6095488105407756695::1798319245::1798535990::1::::<><><>0<>0<>8b9cde70760ccc8da508272f76e85f90<>res://.godot/imported/revenant-rare-game_0.png-da9e6fb4ff68e106a56f9371f563bb2d.s3tc.ctex::
+revenant.glb::PackedScene::2665984843442748325::1798319041::1798535992::1::::<><><>0<>0<>ad5c296505dba1021b95bb96a5eb6ab8<>res://.godot/imported/revenant.glb-55bc273af4c218ffaea1c6e221621c70.scn::
+revenant_revenant _ ink palette.png::CompressedTexture2D::7457380447678959953::1798319245::1798535990::1::::<><><>0<>0<>0cfe030cdbe70f88feaabfa6886626dd<>res://.godot/imported/revenant_revenant _ ink palette.png-cda660ed2575e568693f424471a0538b.s3tc.ctex::
+rogue-game.glb::PackedScene::8223131209555575869::1798319041::1798535991::1::::<><><>0<>0<>db147e1cb71df6f89ea80f7e5b2fe851<>res://.godot/imported/rogue-game.glb-6393157434bdf72cb5574586e3402837.scn::
+rogue-game_0.png::CompressedTexture2D::5916795571081208083::1798319245::1798535990::1::::<><><>0<>0<>02331cf5c412712ea6622415e11b0eb2<>res://.godot/imported/rogue-game_0.png-07c2427d0f46bdb1934a97c9cb7888cc.s3tc.ctex::
+rogue.glb::PackedScene::3359860536893734821::1798319041::1798535991::1::::<><><>0<>0<>4560bacf09d39614cae93c83448c6f6f<>res://.godot/imported/rogue.glb-d25de376b90db6c6b2e422b005982dcd.scn::
+rogue_rogue _ ink palette.png::CompressedTexture2D::8381885642567833476::1798319244::1798535990::1::::<><><>0<>0<>bd8ecfaa562d788baf35e5e430b76e5f<>res://.godot/imported/rogue_rogue _ ink palette.png-e692422fe971b49c001a518be1cc3fc6.s3tc.ctex::
 room_floor.tres::PackedScene::-1::1798321448::0::1::::<><><>0<>0<><>::
-warden-game.glb::PackedScene::7602859773937949998::1798319041::1798321075::1::::<><><>0<>0<>d03301472806bd128fbe85f653234737<>res://.godot/imported/warden-game.glb-65fdfd6c6e4e2199f81859ad65694849.scn::
-warden-game_0.png::CompressedTexture2D::2275716409703141179::1798319244::1798321073::1::::<><><>0<>0<>a2fc3d356330d1934c076adbaf169c85<>res://.godot/imported/warden-game_0.png-9addf5584b270c56ff0b94ca224caab2.s3tc.ctex::
-warden.glb::PackedScene::5085170487287474502::1798319041::1798321074::1::::<><><>0<>0<>ded8959bedac7f7c287ceebf03778b55<>res://.godot/imported/warden.glb-f0c8258eef356677cb546467468083cb.scn::
-warden_warden _ ink palette.png::CompressedTexture2D::5620975982806375674::1798319244::1798321073::1::::<><><>0<>0<>2b23ffe411502f8c6234f588672eef84<>res://.godot/imported/warden_warden _ ink palette.png-ff0f29243c56ba500366f650f685a1f5.s3tc.ctex::
-warrior-game.glb::PackedScene::6690279311488392882::1798319041::1798321074::1::::<><><>0<>0<>36007d148d3f6e566329a07213d7bc82<>res://.godot/imported/warrior-game.glb-cfde34a98a39d6f7e126bc7dbef6c534.scn::
-warrior-game_0.png::CompressedTexture2D::857715742261776156::1798319244::1798321073::1::::<><><>0<>0<>92d043b99e65452812e3c3ec9fef84ef<>res://.godot/imported/warrior-game_0.png-27ccd36a432cea9f7844dfd26df9209d.s3tc.ctex::
-warrior.glb::PackedScene::7461357572889250348::1798319041::1798321074::1::::<><><>0<>0<>636034a7e91e943043ccbc85b1f949a5<>res://.godot/imported/warrior.glb-344923d5c146ea11c7d439fe88689179.scn::
-warrior_warrior _ ink palette.png::CompressedTexture2D::6783065209694646171::1798319244::1798321073::1::::<><><>0<>0<>91fea59d7903941c17fe45d8fb4b81a9<>res://.godot/imported/warrior_warrior _ ink palette.png-3a8e52b987ced449b4bf0465a745767f.s3tc.ctex::
-wolf-game.glb::PackedScene::602722541306431702::1798319041::1798321074::1::::<><><>0<>0<>bf90ccc741d6724b2c18e25c3ea73df3<>res://.godot/imported/wolf-game.glb-560a20ad3435f57232f09b0433b99085.scn::
-wolf-game_0.png::CompressedTexture2D::6406520729777067443::1798319244::1798321073::1::::<><><>0<>0<>e31b5b87d9b135c162100511efc6d4aa<>res://.godot/imported/wolf-game_0.png-ccb79a04690f37df3155d0b1b67c6761.s3tc.ctex::
-wolf.glb::PackedScene::1416353210097682612::1798319041::1798321074::1::::<><><>0<>0<>03efde4e3ae047f28815a0bad7ea33c3<>res://.godot/imported/wolf.glb-c43bc751da80c15588a82522b2be25d1.scn::
-wolf_wolf _ ink palette.png::CompressedTexture2D::3889765786166967676::1798319244::1798321073::1::::<><><>0<>0<>11c3256d88696687a57379b5c5faf024<>res://.godot/imported/wolf_wolf _ ink palette.png-76429332c1b16d1c776cce715beebd50.s3tc.ctex::
-::res://assets/textures/::1798321073
-cast.png::CompressedTexture2D::2534755313853131687::1798319041::1798321073::1::::<><><>0<>0<>ba56b7fc08d8a7f8e2bf0f19d3fd0dad<>res://.godot/imported/cast.png-fe69db504154101b4203dea1278b6f8d.ctex::
-vale.png::CompressedTexture2D::81673994389430466::1798319041::1798321073::1::::<><><>0<>0<>b001900acaeb3324bcbcfa3186013a92<>res://.godot/imported/vale.png-51f53d5217b64e197310532386d45f13.ctex::
-::res://scenes/::1798336448
-Main.tscn::PackedScene::-1::1798361459::0::1::::<><><>0<>0<><>::res://scripts/Arena.gd<>res://scripts/Player.gd<>res://assets/models/necromancer-game.glb<>res://assets/models/revenant-game.glb<>res://scripts/Court.gd
-StartMenu.gd::GDScript::1905040729309608553::1798361173::0::1::::<>Node3D<><>0<>0<><>::
+rune-golem-game.glb::PackedScene::8649731687170086230::1798614700::1798614700::1::::<><><>0<>0<>bf50370ae8c5a8e81d316600d263b16d<>res://.godot/imported/rune-golem-game.glb-737901704de1d632fce4e8ed7cfb3356.scn::
+thornling-game.glb::PackedScene::6933161085961467443::1798614700::1798614700::1::::<><><>0<>0<>e9fe81962a5237aae4ff44e862fc9904<>res://.godot/imported/thornling-game.glb-ed4879910af701055a7351a9667b8a67.scn::
+warden-game.glb::PackedScene::7602859773937949998::1798319041::1798535991::1::::<><><>0<>0<>d03301472806bd128fbe85f653234737<>res://.godot/imported/warden-game.glb-65fdfd6c6e4e2199f81859ad65694849.scn::
+warden-game_0.png::CompressedTexture2D::2275716409703141179::1798319244::1798535990::1::::<><><>0<>0<>a2fc3d356330d1934c076adbaf169c85<>res://.godot/imported/warden-game_0.png-9addf5584b270c56ff0b94ca224caab2.s3tc.ctex::
+warden.glb::PackedScene::5085170487287474502::1798319041::1798535991::1::::<><><>0<>0<>ded8959bedac7f7c287ceebf03778b55<>res://.godot/imported/warden.glb-f0c8258eef356677cb546467468083cb.scn::
+warden_warden _ ink palette.png::CompressedTexture2D::5620975982806375674::1798319244::1798535990::1::::<><><>0<>0<>2b23ffe411502f8c6234f588672eef84<>res://.godot/imported/warden_warden _ ink palette.png-ff0f29243c56ba500366f650f685a1f5.s3tc.ctex::
+warrior-game.glb::PackedScene::6690279311488392882::1798319041::1798535991::1::::<><><>0<>0<>36007d148d3f6e566329a07213d7bc82<>res://.godot/imported/warrior-game.glb-cfde34a98a39d6f7e126bc7dbef6c534.scn::
+warrior-game_0.png::CompressedTexture2D::857715742261776156::1798319244::1798535990::1::::<><><>0<>0<>92d043b99e65452812e3c3ec9fef84ef<>res://.godot/imported/warrior-game_0.png-27ccd36a432cea9f7844dfd26df9209d.s3tc.ctex::
+warrior.glb::PackedScene::7461357572889250348::1798319041::1798535991::1::::<><><>0<>0<>636034a7e91e943043ccbc85b1f949a5<>res://.godot/imported/warrior.glb-344923d5c146ea11c7d439fe88689179.scn::
+warrior_warrior _ ink palette.png::CompressedTexture2D::6783065209694646171::1798319244::1798535990::1::::<><><>0<>0<>91fea59d7903941c17fe45d8fb4b81a9<>res://.godot/imported/warrior_warrior _ ink palette.png-3a8e52b987ced449b4bf0465a745767f.s3tc.ctex::
+wolf-game.glb::PackedScene::602722541306431702::1798319041::1798535991::1::::<><><>0<>0<>bf90ccc741d6724b2c18e25c3ea73df3<>res://.godot/imported/wolf-game.glb-560a20ad3435f57232f09b0433b99085.scn::
+wolf-game_0.png::CompressedTexture2D::6406520729777067443::1798319244::1798535990::1::::<><><>0<>0<>e31b5b87d9b135c162100511efc6d4aa<>res://.godot/imported/wolf-game_0.png-ccb79a04690f37df3155d0b1b67c6761.s3tc.ctex::
+wolf.glb::PackedScene::1416353210097682612::1798319041::1798535991::1::::<><><>0<>0<>03efde4e3ae047f28815a0bad7ea33c3<>res://.godot/imported/wolf.glb-c43bc751da80c15588a82522b2be25d1.scn::
+wolf_wolf _ ink palette.png::CompressedTexture2D::3889765786166967676::1798319244::1798535990::1::::<><><>0<>0<>11c3256d88696687a57379b5c5faf024<>res://.godot/imported/wolf_wolf _ ink palette.png-76429332c1b16d1c776cce715beebd50.s3tc.ctex::
+::res://assets/textures/::1798556396
+cast.png::CompressedTexture2D::2534755313853131687::1798319041::1798535991::1::::<><><>0<>0<>ba56b7fc08d8a7f8e2bf0f19d3fd0dad<>res://.godot/imported/cast.png-fe69db504154101b4203dea1278b6f8d.ctex::
+vale.png::CompressedTexture2D::81673994389430466::1798319041::1798535990::1::::<><><>0<>0<>b001900acaeb3324bcbcfa3186013a92<>res://.godot/imported/vale.png-51f53d5217b64e197310532386d45f13.ctex::
+::res://Images/::1798628037
+Amberwood Fields.png::CompressedTexture2D::1197218367271914434::1798458419::1798628036::1::::<><><>0<>0<>30df6acbf832d96e8066eb0be8da1e0d<>res://.godot/imported/Amberwood Fields.png-be25a79a6335e33f20b6f123032cb88f.ctex::
+Camera cutaway.jpg::CompressedTexture2D::6943031918706451889::1798389857::1798628036::1::::<><><>0<>0<>a0bf69975f831974d916ba75c0440125<>res://.godot/imported/Camera cutaway.jpg-2cc75b1b2437bf09790127b07c972bb9.ctex::
+Cave maps.jpg::CompressedTexture2D::7375805390113539642::1798377707::1798628036::1::::<><><>0<>0<>79ad94646a28d8bccb7ed53eb16e0019<>res://.godot/imported/Cave maps.jpg-aa8f96482651da5efcee3e5ea360dee2.ctex::
+Enemy damage.png::CompressedTexture2D::6906730876756637010::1798459386::1798628036::1::::<><><>0<>0<>c6b7b768116b13c18d77fb75f759280c<>res://.godot/imported/Enemy damage.png-4963665b6c1f0b1ac07624ccd7328ffe.ctex::
+Fire Shield grimoire.png::CompressedTexture2D::1641000202363716686::1798440186::1798628036::1::::<><><>0<>0<>cd464ed203eebd4465135ec45624afa5<>res://.godot/imported/Fire Shield grimoire.png-e0ffa0bd9db0cdd22ae8b1a1fcba36fc.ctex::
+Hearthvale Market.png::CompressedTexture2D::6104722644776436445::1798545716::1798628036::1::::<><><>0<>0<>c6684767f8a8041f69cb94cf5df74793<>res://.godot/imported/Hearthvale Market.png-e3e9e104102cbd6e523ae1ae0b05834a.ctex::
+Hearthvale Portal Menu.png::CompressedTexture2D::6316524052439506133::1798540585::1798628036::1::::<><><>0<>0<>42b760b90aa39e299363baaeec610ab4<>res://.godot/imported/Hearthvale Portal Menu.png-d3d75211176d4f54480cb6512b4ac85d.ctex::
+Hearthvale Shared Stash.png::CompressedTexture2D::1266235396527471260::1798545716::1798628036::1::::<><><>0<>0<>9dbedfa73838abd591571651127ca16a<>res://.godot/imported/Hearthvale Shared Stash.png-52022fbd08d6744ea90326f8727c6dba.ctex::
+Hearthvale Stash Chest.png::CompressedTexture2D::5944715688717235477::1798545716::1798628036::1::::<><><>0<>0<>9d2b20890ebf1cd74e2caa6bd0a2980b<>res://.godot/imported/Hearthvale Stash Chest.png-042414a432eee1a331a7b8d5a7e896f0.ctex::
+Hearthvale Village.png::CompressedTexture2D::7388184059949582410::1798540585::1798628036::1::::<><><>0<>0<>9682b28fa0856bad41e33a4361f35bf8<>res://.godot/imported/Hearthvale Village.png-454459661195e128ad2bcae4762ea5a0.ctex::
+Mage Fire Shield.png::CompressedTexture2D::3205370764418250594::1798440186::1798628036::1::::<><><>0<>0<>68fbdd529396a829bd0b27aa419b886d<>res://.godot/imported/Mage Fire Shield.png-5584908d28005a35d48d41018a0283ea.ctex::
+Mage spell gallery.jpg::CompressedTexture2D::4765028151250441037::1798389858::1798628037::1::::<><><>0<>0<>a0984c356e61ce6d068f21bc9166c728<>res://.godot/imported/Mage spell gallery.jpg-ab52b182e4e2bb9124534f6e00f98cdc.ctex::
+Mage spells.jpg::CompressedTexture2D::6212465029280010120::1798381406::1798628036::1::::<><><>0<>0<>edbb56998e47b90452ec143936d01f9a<>res://.godot/imported/Mage spells.jpg-2f9aa30038eefa1afa0eb8581f39ec1b.ctex::
+Mage unlock levels.png::CompressedTexture2D::7728251511714416688::1798441630::1798628036::1::::<><><>0<>0<>b853ddc27a4a9cddfe2613dfd7ea48ca<>res://.godot/imported/Mage unlock levels.png-61f9de443f2e67d77082dca7f1a64ca5.ctex::
+Necromancer controls.png::CompressedTexture2D::2284672353015010462::1798388725::1798628036::1::::<><><>0<>0<>bae393c422bca81edb5646d3d041ed6b<>res://.godot/imported/Necromancer controls.png-ceecac4f2eaba19176e186fb3cb2cc90.ctex::
+Rake Backpack.png::CompressedTexture2D::2429095644253259589::1798547265::1798628036::1::::<><><>0<>0<>8366b5c1f2659912f1ed822be5c00bb8<>res://.godot/imported/Rake Backpack.png-d127485213a59d82a18ffc594f7255c9.ctex::
+Rake Bestiary.png::CompressedTexture2D::6940818683312687904::1798614937::1798628036::1::::<><><>0<>0<>879c79828eab960c4c261b018740dd02<>res://.godot/imported/Rake Bestiary.png-1e81f6773ac5654ab8c03243afc5a35b.ctex::
+Rake character select.png::CompressedTexture2D::1068048216098683194::1798442470::1798628036::1::::<><><>0<>0<>d0005f53becb695ea22224936ed8cfef<>res://.godot/imported/Rake character select.png-7f9ee44a6e1818893f2dcbf95581214f.ctex::
+Rake Class HUDs.png::CompressedTexture2D::4154910882626246094::1798476278::1798628036::1::::<><><>0<>0<>0caddbbe9ed8084ab70b7e1d49cc399a<>res://.godot/imported/Rake Class HUDs.png-597ed433743c9e35750042cc24d34a38.ctex::
+Rake Druid Skills.png::CompressedTexture2D::7390390980872980325::1798460504::1798628036::1::::<><><>0<>0<>8769476c4ad5ecc7184403e17a2419eb<>res://.godot/imported/Rake Druid Skills.png-da8a416947c40d40e233ecffac46df28.ctex::
+Rake Druid.png::CompressedTexture2D::1527156174969277281::1798460504::1798628036::1::::<><><>0<>0<>dac81b793265d589ae5edae7417b2bc0<>res://.godot/imported/Rake Druid.png-9b2a491471674ba887d7f932daf79852.ctex::
+Rake Equipment.png::CompressedTexture2D::3546625350351189885::1798547598::1798628036::1::::<><><>0<>0<>d27d035ffb3a6d2a9991a8a3fe6bfb0f<>res://.godot/imported/Rake Equipment.png-7c563bcabc4874cfb9043f88a2f75677.ctex::
+Rake exit portal.png::CompressedTexture2D::7654740871711194639::1798458419::1798628036::1::::<><><>0<>0<>93346816196b2aedb21d6d013a5674a0<>res://.godot/imported/Rake exit portal.png-0709b63da9ed77a16151a6054d91d522.ctex::
+Rake fullscreen map.png::CompressedTexture2D::178684832719654747::1798458419::1798628035::1::::<><><>0<>0<>2996b714fdfc96f5cb2dc574f307bad4<>res://.godot/imported/Rake fullscreen map.png-8d6b26fb5142cf49dc4bc2d2a8fc1bfd.ctex::
+Rake Gold Drop.png::CompressedTexture2D::6600409096315505940::1798545716::1798628035::1::::<><><>0<>0<>a14df9a7a170d1afa14466c480e624d6<>res://.godot/imported/Rake Gold Drop.png-4352a7a13447a288ba83e5445632a8d5.ctex::
+Rake Inventory Gold.png::CompressedTexture2D::7159491044860641236::1798545716::1798628035::1::::<><><>0<>0<>311a78b508d08b9135bd7a89238b9d39<>res://.godot/imported/Rake Inventory Gold.png-4cc9799ed08efa32bab45a779eadb99f.ctex::
+Rake Mage HUD.png::CompressedTexture2D::1744397353678066178::1798476278::1798628035::1::::<><><>0<>0<>bc828678f21bc616180724405d8ebc3b<>res://.godot/imported/Rake Mage HUD.png-32d35599b5a5f4f66d05307ad64b6461.ctex::
+Rake Mage M1 states.png::CompressedTexture2D::6604064167658286319::1798476432::1798628035::1::::<><><>0<>0<>9e2e152387e1348f67f26f6151a0c01b<>res://.godot/imported/Rake Mage M1 states.png-0ca8404455ecccb2ef3a834d0fa7dad9.ctex::
+Rake Mage save.png::CompressedTexture2D::9075869263312751194::1798458726::1798628035::1::::<><><>0<>0<>3dffd5887d8a23088c50d225422c096d<>res://.godot/imported/Rake Mage save.png-a112970f3b4d709ff93ee6d281e4343b.ctex::
+Rake main menu.png::CompressedTexture2D::6970958807939963546::1798442470::1798628035::1::::<><><>0<>0<>8b055e5df96e310108898587804c37de<>res://.godot/imported/Rake main menu.png-bc4a8de61cb8bb0bf17508e4ef239310.ctex::
+Rake minimap.png::CompressedTexture2D::2868603957903861530::1798443009::1798628035::1::::<><><>0<>0<>cfb6827f03839241a832edb7f7345523<>res://.godot/imported/Rake minimap.png-d336b647312f1c9fb166a9284ef036b7.ctex::
+Rake Moonfall.png::CompressedTexture2D::3588192867175854452::1798460504::1798628035::1::::<><><>0<>0<>48505566c56a721a2f74a2222b8176ac<>res://.godot/imported/Rake Moonfall.png-72facc1417cee272d10b391a7ceb8cee.ctex::
+Rake Necromancer HUD.png::CompressedTexture2D::4673126978477815683::1798476278::1798628035::1::::<><><>0<>0<>c4d5c3163fae8f6eae4c9b01d97f618b<>res://.godot/imported/Rake Necromancer HUD.png-834bc284e6441d613f1f3b64684bd708.ctex::
+Rake pause menu.png::CompressedTexture2D::2211001365609777904::1798442470::1798628035::1::::<><><>0<>0<>7e3ebaa0a166e71234c42403c2370870<>res://.godot/imported/Rake pause menu.png-24a4d99bf3fb31188fde0046595f156a.ctex::
+Rake saved characters.png::CompressedTexture2D::2432206322940774092::1798458726::1798628035::1::::<><><>0<>0<>98f86d95bef29da4662ca7463d05f102<>res://.godot/imported/Rake saved characters.png-b5a2765c3c31e512893b0f3ad5d00fb2.ctex::
+Rake Shared Stash.png::CompressedTexture2D::6159360411105106571::1798548315::1798628035::1::::<><><>0<>0<>50f33128a58b2c69ee8f42d8af5b0bc2<>res://.godot/imported/Rake Shared Stash.png-092fd8e21064f26c79013828d3f7887b.ctex::
+Rake Wolf Form.png::CompressedTexture2D::5813964782973139412::1798460504::1798628035::1::::<><><>0<>0<>f60fb7e73b29524eaab7b1ec91ed7bde<>res://.godot/imported/Rake Wolf Form.png-bfac61e22e747cc138209176e1a9c7ff.ctex::
+Rake Wolf Rend.png::CompressedTexture2D::3477993003295738295::1798460504::1798628035::1::::<><><>0<>0<>d3715a8f97be5e7decfc284f1be1fe5b<>res://.godot/imported/Rake Wolf Rend.png-177b9972a966e7c489ff8237c88fb8dc.ctex::
+Rake Wolf Skills.png::CompressedTexture2D::2083251147333110717::1798460504::1798628035::1::::<><><>0<>0<>7954652c7585d60855c47e450d9c63c9<>res://.godot/imported/Rake Wolf Skills.png-74d86063206e2f214c658278adff7ad7.ctex::
+Rake XP progression.png::CompressedTexture2D::8398254716724335600::1798459723::1798628035::1::::<><><>0<>0<>871dac7c031494e612d4452077dafe29<>res://.godot/imported/Rake XP progression.png-c4d31d265e8a61446d04763264954350.ctex::
+Rogue HUD.png::CompressedTexture2D::5617700956069951298::1798392690::1798628035::1::::<><><>0<>0<>7c040834136e8a11583c9a6444ab62eb<>res://.godot/imported/Rogue HUD.png-3e4f0672255b81074e995871686f98c4.ctex::
+Rogue skills.png::CompressedTexture2D::3021217463851648350::1798392690::1798628035::1::::<><><>0<>0<>76ace6ef2a20ed5e69665c544f44f540<>res://.godot/imported/Rogue skills.png-91ab804ff20c4c673a8c677f944225f2.ctex::
+Warrior HUD.png::CompressedTexture2D::3058086950032076393::1798440186::1798628036::1::::<><><>0<>0<>2313b7e824bd137c7b4e78808b1b739b<>res://.godot/imported/Warrior HUD.png-8445c4f1ae627a596aa84c1fb181ca0b.ctex::
+Warrior level 1.png::CompressedTexture2D::4651501737488367133::1798441630::1798628036::1::::<><><>0<>0<>037dab40f9109ef6508b5b3443c62d77<>res://.godot/imported/Warrior level 1.png-b3bcb92db39f345edd4e1c90f9fa6ac4.ctex::
+Warrior single target.png::CompressedTexture2D::3599137794485183231::1798459386::1798628036::1::::<><><>0<>0<>d57171ba638668d93d915e60dc46e930<>res://.godot/imported/Warrior single target.png-995eb5d328fa2592e72b5bc82b6b712f.ctex::
+Warrior skills.png::CompressedTexture2D::7192811313032425297::1798440186::1798628035::1::::<><><>0<>0<>3267e43b290e32af9fa4563496dc9678<>res://.godot/imported/Warrior skills.png-d23e183e2d00f8189bac8cd317c053c1.ctex::
+::res://packaging/::1798628035
+export_presets.cfg::TextFile::-1::1798570400::0::1::::<><><>0<>0<><>::
+package.gd::GDScript::6135878292959494630::1798570400::0::1::::<>SceneTree<><>0<>0<><>::
+::res://Rake/::1798557248
+::res://Rake-20261230-104227-k7fg5F/::1798623747
+::res://scenes/::1798578787
+Main.tscn::PackedScene::3365702415494682497::1798578787::0::1::::<><><>0<>0<><>::uid://c5din17an61ef::::res://scripts/Arena.gd<>uid://csdg8pswn84tm::::res://scripts/Player.gd<>uid://gxjw6a0vpd6j::::res://assets/models/necromancer-game.glb<>uid://cos1ojqvp0rk2::::res://assets/models/revenant-game.glb<>uid://c1ap8dqimeqxc::::res://scripts/Court.gd
+StartMenu.gd::GDScript::1905040729309608553::1798397169::0::1::::<>Node3D<><>0<>0<><>::
 StartMenu.tscn::PackedScene::-1::1798328400::0::1::::<><><>0<>0<><>::res://scripts/StartMenu.gd
-::res://scripts/::1798396578
-Arena.gd::GDScript::6885210176111714365::1798392664::0::1::::<>Node3D<><>0<>0<><>::
-CameraCutaway.gdshaderinc::ShaderInclude::252347771628105330::1798389805::0::1::::<><><>0<>0<><>::
-CaveMesh.gd::GDScript::6447422982831256708::1798377681::0::1::::<>RefCounted<><>0<>0<><>::
+::res://scripts/::1798628035
+Arena.gd::GDScript::6885210176111714365::1798627489::0::1::::<>Node3D<><>0<>0<><>::
+CameraCutaway.gdshaderinc::ShaderInclude::252347771628105330::1798571203::0::1::::<><><>0<>0<><>::
+CasterGlyph.gd::GDScript::4233664589916412560::1798476420::0::1::::<>Control<><>0<>0<><>::
+Castle.gd::GDScript::7879431571037363348::1798570715::0::1::::<>RefCounted<><>0<>0<><>::
+CaveMesh.gd::GDScript::6447422982831256708::1798458400::0::1::::<>RefCounted<><>0<>0<><>::
 CaveSurface.gdshader::Shader::1252630681441494516::1798389805::0::1::::<><><>0<>0<><>::
-ClassHUD.gd::GDScript::3451475593042530038::1798392664::0::1::::<>CanvasLayer<><>0<>0<><>::
-Court.gd::GDScript::6598721170732019632::1798389805::0::1::::<>Node3D<><>0<>0<><>::
+ClassHUD.gd::GDScript::3451475593042530038::1798629072::0::1::::<>CanvasLayer<><>0<>0<><>::
+CombatSave.gd::GDScript::5155790828080203289::1798460471::0::1::::<>RefCounted<><>0<>0<><>::
+Court.gd::GDScript::6598721170732019632::1798627192::0::1::::<>Node3D<><>0<>0<><>::
+Crosshair.gd::GDScript::4966980505776279553::1798572427::0::1::::<>Node2D<><>0<>0<><>::
+Druid.gd::GDScript::7798620540574609192::1798582218::0::1::::<>Node<><>0<>0<><>::
+DruidFX.gd::GDScript::4772131536365239033::1798460471::0::1::::<>Node3D<><>0<>0<><>::
+DruidGlyph.gd::GDScript::732520594585027660::1798460471::0::1::::<>Control<><>0<>0<><>::
+DruidHUD.gd::GDScript::1383466503806427430::1798584427::0::1::::<>CanvasLayer<><>0<>0<><>::
+DruidSkills.gd::GDScript::1482072141691306203::1798460471::0::1::::<>RefCounted<><>0<>0<><>::
+DungeonGenerator.gd::GDScript::3622737142941098332::1798601047::0::1::::<>RefCounted<><>0<>0<><>::
 ElementGlyph.gd::GDScript::5686255747708713666::1798389805::0::1::::<>Control<><>0<>0<><>::
-Encounter.gd::GDScript::6340696437548099135::1798389806::0::1::::<>Node3D<><>0<>0<><>::
-Flask.gd::GDScript::7734678828520822606::1798390700::0::1::::<>RefCounted<><>0<>0<><>::
-FlaskIcon.gd::GDScript::319004843107999590::1798390700::0::1::::<>Control<><>0<>0<><>::
-GameUI.gd::GDScript::1100614648188293937::1798392664::0::1::::<>CanvasLayer<><>0<>0<><>::
+Encounter.gd::GDScript::6340696437548099135::1798613891::0::1::::<>Node3D<><>0<>0<><>::
+FieldMesh.gd::GDScript::7761849424299941822::1798458400::0::1::::<>RefCounted<><>0<>0<><>::
+Fields.gd::GDScript::5388813284572157567::1798627192::0::1::::<>RefCounted<><>0<>0<><>::
+FieldSurface.gdshader::Shader::3291686886641886976::1798601047::0::1::::<><><>0<>0<><>::
+Flask.gd::GDScript::7734678828520822606::1798584427::0::1::::<>RefCounted<><>0<>0<><>::
+FlaskIcon.gd::GDScript::319004843107999590::1798545501::0::1::::<>Control<><>0<>0<><>::
+GameUI.gd::GDScript::1100614648188293937::1798627837::0::1::::<>CanvasLayer<><>0<>0<><>::
+GearDrop.gd::GDScript::8936677609218935221::1798613891::0::1::::<>Node3D<><>0<>0<><>::
+GearIcon.gd::GDScript::8367811019668310086::1798548685::0::1::::<>Control<><>0<>0<><>::
+GearPickup.gd::GDScript::8179726798204043832::1798612584::0::1::::<>Button<><>0<>0<><>::
+GoldDrop.gd::GDScript::3173386976576300495::1798545594::0::1::::<>Node3D<><>0<>0<><>::
+HeroCard.gd::GDScript::1767904621889482466::1798547036::0::1::::<>Button<><>0<>0<><>::
+HeroView.gd::GDScript::5828795308679411991::1798547248::0::1::::<>SubViewport<><>0<>0<><>::
 HUD.gd::GDScript::7413886827562867759::1798351981::0::1::::<>CanvasLayer<><>0<>0<><>::
-Inventory.gd::GDScript::5421639106625027159::1798351949::0::1::::<>Node3D<><>0<>0<><>::
-Mage.gd::GDScript::7598289833964871393::1798390700::0::1::::<>Node<><>0<>0<><>::
-MageHUD.gd::GDScript::5577154613978355170::1798390700::0::1::::<>CanvasLayer<><>0<>0<><>::
-NecroBattle.gd::GDScript::5797287175313147635::1798389806::0::1::::<>Node3D<><>0<>0<><>::
+Inventory.gd::GDScript::5421639106625027159::1798620409::0::1::::<>RefCounted<><>0<>0<><>::
+InventoryPanel.gd::GDScript::3358516148123964640::1798619360::0::1::::<>ColorRect<><>0<>0<><>::
+InventorySlot.gd::GDScript::8105223030810609351::1798615579::0::1::::<>Button<><>0<>0<><>::
+ItemCatalog.gd::GDScript::5922961887148612956::1798615865::0::1::::<>RefCounted<><>0<>0<><>::
+LootTable.gd::GDScript::1376933599045846474::1798614091::0::1::::<>RefCounted<><>0<>0<><>::
+Mage.gd::GDScript::7598289833964871393::1798584352::0::1::::<>Node<><>0<>0<><>::
+MageHUD.gd::GDScript::5577154613978355170::1798584352::0::1::::<>CanvasLayer<><>0<>0<><>::
+MainMenu.gd::GDScript::1383190996604066301::1798601553::0::1::::<>Control<><>0<>0<><>::
+MarketPanel.gd::GDScript::7569274004495247723::1798615807::0::1::::<>ColorRect<><>0<>0<><>::
+MenuPortal.gdshader::Shader::1226032837843319776::1798442417::0::1::::<><><>0<>0<><>::
+MenuShade.gdshader::Shader::3322138941533194253::1798442417::0::1::::<><><>0<>0<><>::
+MenuStyle.gd::GDScript::9132194851736198895::1798545501::0::1::::<>RefCounted<><>0<>0<><>::
+Minimap.gd::GDScript::7313637282510271839::1798601175::0::1::::<>Control<><>0<>0<><>::
+Minimap.gdshader::Shader::6281600403416183661::1798601165::0::1::::<><><>0<>0<><>::
+MouseLook.gd::GDScript::5846159473186320486::1798584153::0::1::::<>Control<><>0<>0<><>::
+NecroBattle.gd::GDScript::5797287175313147635::1798582006::0::1::::<>Node3D<><>0<>0<><>::
 NecroFX.gd::GDScript::8266604319936596405::1798390700::0::1::::<>Node3D<><>0<>0<><>::
-NecroHUD.gd::GDScript::5033638568602426299::1798390700::0::1::::<>CanvasLayer<><>0<>0<><>::
-Necromancer.gd::GDScript::4656615198786030437::1798390701::0::1::::<>Node3D<><>0<>0<><>::
-Panels.gd::GDScript::51565718354475656::1798392664::0::1::::<>CanvasLayer<><>0<>0<><>::
-Player.gd::GDScript::6042857735963439262::1798392664::0::1::::<>CharacterBody3D<><>0<>0<><>::
+NecroHUD.gd::GDScript::5033638568602426299::1798582955::0::1::::<>CanvasLayer<><>0<>0<><>::
+Necromancer.gd::GDScript::4656615198786030437::1798582955::0::1::::<>Node3D<><>0<>0<><>::
+Panels.gd::GDScript::51565718354475656::1798629004::0::1::::<>CanvasLayer<><>0<>0<><>::
+Passives.gd::GDScript::6456845883872458690::1798582751::0::1::::<>RefCounted<><>0<>0<><>::
+Player.gd::GDScript::6042857735963439262::1798628508::0::1::::<>CharacterBody3D<><>0<>0<><>::
 PreviewFloor.gdshader::Shader::6485488889901497821::1798389806::0::1::::<><><>0<>0<><>::
-Rogue.gd::GDScript::3533943294641084334::1798392664::0::1::::<>Node<><>0<>0<><>::
+Rogue.gd::GDScript::3533943294641084334::1798582218::0::1::::<>Node<><>0<>0<><>::
 RogueFX.gd::GDScript::3482300347557304244::1798392664::0::1::::<>Node3D<><>0<>0<><>::
 RogueGlyph.gd::GDScript::3398297317268550316::1798392665::0::1::::<>Control<><>0<>0<><>::
-RogueHUD.gd::GDScript::7277630034755186832::1798392665::0::1::::<>CanvasLayer<><>0<>0<><>::
+RogueHUD.gd::GDScript::7277630034755186832::1798584427::0::1::::<>CanvasLayer<><>0<>0<><>::
 RogueSkills.gd::GDScript::4142041728503415731::1798392665::0::1::::<>RefCounted<><>0<>0<><>::
+RunSave.gd::GDScript::8130619761525578093::1798615807::0::1::::<>RefCounted<><>0<>0<><>::
+SavedCharacter.gd::GDScript::6304380431806394017::1798601509::0::1::::<>Button<><>0<>0<><>::
 SealBar.gdshader::Shader::5678089168263780605::1798389806::0::1::::<><><>0<>0<><>::
-SpellCatalog.gd::GDScript::3945004726247785698::1798390700::0::1::::<>RefCounted<><>0<>0<><>::
-SpellEffects.gd::GDScript::2695418948828040771::1798390700::0::1::::<>Node3D<><>0<>0<><>::
+SpellCatalog.gd::GDScript::3945004726247785698::1798584352::0::1::::<>RefCounted<><>0<>0<><>::
+SpellEffects.gd::GDScript::2695418948828040771::1798441610::0::1::::<>Node3D<><>0<>0<><>::
 SpellLight.gdshader::Shader::5912718543236230711::1798381375::0::1::::<><><>0<>0<><>::
 SpellPreview.gd::GDScript::6179463424057115466::1798390700::0::1::::<>SubViewportContainer<><>0<>0<><>::
 SpellStone.gdshader::Shader::1809594259617415040::1798389806::0::1::::<><><>0<>0<><>::
-StartMenu.gd::GDScript::5264606814047498708::1798361173::0::1::::<>Node3D<><>0<>0<><>::
+StartMenu.gd::GDScript::5264606814047498708::1798492134::0::1::::<>Node3D<><>0<>0<><>::
+Stash.gd::GDScript::3465856335724771883::1798615807::0::1::::<>RefCounted<><>0<>0<><>::
+StashPanel.gd::GDScript::3497182279832299160::1798619360::0::1::::<>ColorRect<><>0<>0<><>::
+StashSlot.gd::GDScript::6138135733382977527::1798548686::0::1::::<>Button<><>0<>0<><>::
+TalentMap.gd::GDScript::3266576120146054975::1798582716::0::1::::<>Control<><>0<>0<><>::
 Undead.gd::GDScript::4075589285614970376::1798388686::0::1::::<>Node3D<><>0<>0<><>::
-::res://tests/::1798396578
-casters.gd::GDScript::4642963157353249738::1798390701::0::1::::<>SceneTree<><>0<>0<><>::
-dungeon.gd::GDScript::6619704050551982051::1798392783::0::1::::<>SceneTree<><>0<>0<><>::
-necromancer.gd::GDScript::6777162830042560349::1798388686::0::1::::<>SceneTree<><>0<>0<><>::
-rogue.gd::GDScript::7448359463018149274::1798392665::0::1::::<>SceneTree<><>0<>0<><>::
-smoke.gd::GDScript::7449725961552679784::1798390701::0::1::::<>SceneTree<><>0<>0<><>::
-spells.gd::GDScript::4481265157251704633::1798390700::0::1::::<>SceneTree<><>0<>0<><>::
+Village.gd::GDScript::1842729374626244772::1798545594::0::1::::<>RefCounted<><>0<>0<><>::
+VillageMesh.gd::GDScript::4837048490484937056::1798545263::0::1::::<>RefCounted<><>0<>0<><>::
+VillageTrade.gd::GDScript::6243336981749340511::1798615609::0::1::::<>Control<><>0<>0<><>::
+Warrior.gd::GDScript::5044543088109439838::1798584525::0::1::::<>Node<><>0<>0<><>::
+WarriorFX.gd::GDScript::5125405906957621790::1798459368::0::1::::<>Node3D<><>0<>0<><>::
+WarriorGlyph.gd::GDScript::484172837446974537::1798440110::0::1::::<>Control<><>0<>0<><>::
+WarriorHUD.gd::GDScript::5941092503620253659::1798584525::0::1::::<>CanvasLayer<><>0<>0<><>::
+WarriorSkills.gd::GDScript::2530860358345243042::1798584645::0::1::::<>RefCounted<><>0<>0<><>::
+WeaponHUD.gd::GDScript::3097226476398431338::1798582089::0::1::::<>CanvasLayer<><>0<>0<><>::
+WolfModel.gd::GDScript::3493162748176342190::1798546165::0::1::::<>RefCounted<><>0<>0<><>::
+WorldMap.gd::GDScript::3360506627116123226::1798583918::0::1::::<>Control<><>0<>0<><>::
+::res://scripts/mobs/::1798628035
+Archer.gd::GDScript::6350666071422032753::1798536497::0::1::::<>RefCounted<><>0<>0<><>::
+Bat.gd::GDScript::8432295541606225883::1798536629::0::1::::<>RefCounted<><>0<>0<><>::
+BoneReaver.gd::GDScript::1357265323185332740::1798614717::0::1::::<>RefCounted<><>0<>0<><>::
+Enemy.gd::GDScript::9088614936841784535::1798601736::0::1::::<>RefCounted<><>0<>0<><>::
+Fighter.gd::GDScript::4688942799655181051::1798536386::0::1::::<>RefCounted<><>0<>0<><>::
+Guardian.gd::GDScript::4946481552208338024::1798536041::0::1::::<>RefCounted<><>0<>0<><>::
+Ironback.gd::GDScript::9025102081110113920::1798614878::0::1::::<>RefCounted<><>0<>0<><>::
+LanternWisp.gd::GDScript::2257751442379898057::1798614717::0::1::::<>RefCounted<><>0<>0<><>::
+Leaper.gd::GDScript::1351196741730908468::1798601736::0::1::::<>RefCounted<><>0<>0<><>::
+Mage.gd::GDScript::3472078254801595297::1798536629::0::1::::<>RefCounted<><>0<>0<><>::
+RiggedEnemy.gd::GDScript::7468733325516754066::1798614716::0::1::::<>RefCounted<><>0<>0<><>::
+RuneGolem.gd::GDScript::3664471674905197079::1798614887::0::1::::<>RefCounted<><>0<>0<><>::
+Spider.gd::GDScript::353260163133882070::1798536318::0::1::::<>RefCounted<><>0<>0<><>::
+Thornling.gd::GDScript::2602659646516038187::1798614717::0::1::::<>RefCounted<><>0<>0<><>::
+Thrall.gd::GDScript::6699592430851776703::1798536497::0::1::::<>RefCounted<><>0<>0<><>::
+Windup.gd::GDScript::2540821302141446858::1798601736::0::1::::<>RefCounted<><>0<>0<><>::
+Wolf.gd::GDScript::165567266093530237::1798546110::0::1::::<>RefCounted<><>0<>0<><>::
+::res://tests/::1798628035
+casters.gd::GDScript::4642963157353249738::1798615807::0::1::::<>SceneTree<><>0<>0<><>::
+destinations.gd::GDScript::7621067350183228645::1798601879::0::1::::<>SceneTree<><>0<>0<><>::
+druid.gd::GDScript::4495860015930685045::1798584427::0::1::::<>SceneTree<><>0<>0<><>::
+dungeon.gd::GDScript::6619704050551982051::1798614091::0::1::::<>SceneTree<><>0<>0<><>::
+FixedLoot.gd::GDScript::78523598092229162::1798613913::0::1::::<>RefCounted<><>0<>0<><>::
+grotto.gd::GDScript::6050511346559712060::1798583996::0::1::::<>SceneTree<><>0<>0<><>::
+inventory.gd::GDScript::4117404556039871374::1798584427::0::1::::<>SceneTree<><>0<>0<><>::
+menus.gd::GDScript::7018851192162372019::1798601618::0::1::::<>SceneTree<><>0<>0<><>::
+minimap.gd::GDScript::9101973433940044140::1798601879::0::1::::<>SceneTree<><>0<>0<><>::
+mobs.gd::GDScript::3982298833461962566::1798614937::0::1::::<>SceneTree<><>0<>0<><>::
+mouse_slots.gd::GDScript::4958348100915837995::1798572595::0::1::::<>SceneTree<><>0<>0<><>::
+necromancer.gd::GDScript::6777162830042560349::1798601566::0::1::::<>SceneTree<><>0<>0<><>::
+passives.gd::GDScript::6401274048326879069::1798582751::0::1::::<>SceneTree<><>0<>0<><>::
+portals.gd::GDScript::2879070674576079807::1798583687::0::1::::<>SceneTree<><>0<>0<><>::
+preview.gd::GDScript::6867555518376562626::1798614937::0::1::::<>SceneTree<><>0<>0<><>::
+progression.gd::GDScript::217397968477320300::1798601566::0::1::::<>SceneTree<><>0<>0<><>::
+resource_costs.gd::GDScript::3199565883217178983::1798583009::0::1::::<>SceneTree<><>0<>0<><>::
+roaming.gd::GDScript::8731174499508150362::1798583788::0::1::::<>SceneTree<><>0<>0<><>::
+rogue.gd::GDScript::7448359463018149274::1798601566::0::1::::<>SceneTree<><>0<>0<><>::
+smoke.gd::GDScript::7449725961552679784::1798601566::0::1::::<>SceneTree<><>0<>0<><>::
+spells.gd::GDScript::4481265157251704633::1798601566::0::1::::<>SceneTree<><>0<>0<><>::
+trade.gd::GDScript::9108761901507431428::1798615865::0::1::::<>SceneTree<><>0<>0<><>::
+warrior.gd::GDScript::2174166393052633000::1798601566::0::1::::<>SceneTree<><>0<>0<><>::
+wolf.gd::GDScript::2333623242788541093::1798546235::0::1::::<>SceneTree<><>0<>0<><>::
