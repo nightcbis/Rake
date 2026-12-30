@@ -6,6 +6,8 @@ const GearIcon = preload("res://scripts/GearIcon.gd")
 const ItemTooltip = preload("res://scripts/ItemTooltip.gd")
 const FlaskIcon = preload("res://scripts/FlaskIcon.gd")
 const Flask = preload("res://scripts/Flask.gd")
+const CraftingIcon = preload("res://scripts/CraftingIcon.gd")
+const Crafting = preload("res://scripts/CraftingCatalog.gd")
 const MINT := Color("87edbf")
 const Catalog = Inventory.Catalog
 var comparison_hero := ""
@@ -26,6 +28,7 @@ var normal: StyleBoxFlat
 var highlighted: StyleBoxFlat
 
 signal moved(source: Button, destination: Button)
+signal context_pressed
 
 func _ready() -> void:
 	# Leave descriptive button text available to accessibility and keyboard users.
@@ -48,12 +51,19 @@ func _ready() -> void:
 		count.add_theme_color_override("font_outline_color",Style.INK)
 		count.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 
+func _gui_input(event: InputEvent) -> void:
+	if event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_RIGHT and event.pressed:
+		context_pressed.emit()
+		accept_event()
+
 func _place_icon(node: Control, ratio: float) -> void:
 	var extent := Vector2.ONE*roundf(minf(size.x,size.y)*ratio)
 	Style.place(self,node,Rect2((size-extent)*0.5,extent))
 
 func _icon() -> Control:
 	if flask_kind<0:
+		if Crafting.ITEMS.has(item):
+			return CraftingIcon.icon(item)
 		return GearIcon.new(item)
 	var vial := FlaskIcon.new()
 	vial.tint = tint
@@ -66,7 +76,12 @@ func display(id: String, flasks: Array) -> void:
 func display_item(id: String, stack: Flask, hotkey := "") -> void:
 	var occupied := not id.is_empty()
 	if comparison_hero:
-		tooltip_text = Catalog.tooltip(id,comparison_hero) if Catalog.ITEMS.has(id) else ""
+		if Catalog.ITEMS.has(id):
+			tooltip_text = Catalog.tooltip(id,comparison_hero)
+		elif Crafting.ITEMS.has(id):
+			tooltip_text = Crafting.ITEMS[id].description
+		else:
+			tooltip_text = ""
 	mouse_default_cursor_shape = CURSOR_POINTING_HAND if occupied else CURSOR_ARROW
 	focus_mode = FOCUS_ALL if occupied else FOCUS_NONE
 	if item!=id:
@@ -77,8 +92,15 @@ func display_item(id: String, stack: Flask, hotkey := "") -> void:
 			glyph = null
 		if occupied:
 			flask_kind = stack.kind if stack else -1
-			tint = FlaskIcon.TINTS[flask_kind] if stack else Inventory.Catalog.tint(item)
-			glyph = _icon()
+			if stack:
+				tint = FlaskIcon.TINTS[flask_kind]
+				glyph = _icon()
+			elif Crafting.ITEMS.has(item):
+				tint = Crafting.color(item)
+				glyph = CraftingIcon.icon(item)
+			else:
+				tint = Inventory.Catalog.tint(item)
+				glyph = _icon()
 			_place_icon(glyph,0.64 if kind.is_empty() else 0.79)
 	text = ""
 	if caption:
@@ -95,7 +117,10 @@ func display_item(id: String, stack: Flask, hotkey := "") -> void:
 		tooltip_text = text
 		glyph.modulate = Color.WHITE if stack.charges>0 else Color("707983")
 	elif occupied:
-		text = Inventory.GEAR[id].name+"   ·   "+Inventory.Catalog.quality(id)
+		if Crafting.ITEMS.has(id):
+			text = Crafting.ITEMS[id].name+"   ·   Relic"
+		else:
+			text = Inventory.GEAR[id].name+"   ·   "+Inventory.Catalog.quality(id)
 		if caption:
 			text += " (equipped)"
 	var fill := Color("0c151e") if not occupied else Color("12212d").lerp(tint,0.07)

@@ -3,6 +3,7 @@ extends ColorRect
 const Style = preload("res://scripts/MenuStyle.gd")
 const Inventory = preload("res://scripts/Inventory.gd")
 const Catalog = preload("res://scripts/ItemCatalog.gd")
+const Crafting = preload("res://scripts/CraftingCatalog.gd")
 const Slot = preload("res://scripts/InventorySlot.gd")
 const HeroView = preload("res://scripts/HeroView.gd")
 const COLUMNS := 5
@@ -35,6 +36,7 @@ var selected_index := -1
 var title: Label
 var effect: Label
 var modifiers: Array[Label] = []
+var material_values: Array[Label] = []
 var action: Button
 
 func _ready() -> void:
@@ -126,6 +128,7 @@ func _wire_slot(slot: Slot) -> void:
 	slot.mouse_entered.connect(_select.bind(slot))
 	slot.focus_entered.connect(_select.bind(slot))
 	slot.pressed.connect(_click.bind(slot))
+	slot.context_pressed.connect(_right_click.bind(slot))
 	slot.moved.connect(_move)
 
 func _build_grid() -> void:
@@ -144,11 +147,18 @@ func _build_grid() -> void:
 	effect = Style.label(details,"",Rect2(18,34,338,24),15,Style.SILVER)
 	effect.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	for i in 6:
-		var line := Style.label(details,"",Rect2(18,58+i*19,465,19),14,Style.IVORY)
+		var line := Style.label(details,"",Rect2(18,58+i*19,310,19),14,Style.IVORY)
 		line.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		line.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		modifiers.append(line)
 	action = Style.button(details,"",Rect2(361,12,122,41),_activate,true)
 	action.add_theme_font_size_override("font_size",18)
+	Style.label(details,"Crafting materials",Rect2(340,55,143,22),13,Style.GOLD,true).horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	for tier in ["Common","Uncommon","Rare","Legendary","Unique"]:
+		var material: String = tier+" Material"
+		var line := Style.label(details,"",Rect2(340,78+material_values.size()*19,143,19),13,Crafting.color(material))
+		line.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		material_values.append(line)
 	Style.label(frame,"Drag gear to its slot   ·   Click to equip, remove or use",Rect2(RIGHT,583,WIDTH,30),15,Style.SILVER)
 
 func _on_visibility_changed() -> void:
@@ -216,6 +226,11 @@ func refresh() -> void:
 	var arena = panels.arena
 	var active = arena.active_controller()
 	gold_label.text = "Gold   %d" % panels.player.gold
+	var resources: Dictionary = panels.player.get_meta("crafting_resources",{})
+	for i in material_values.size():
+		var tier: String = ["Common","Uncommon","Rare","Legendary","Unique"][i]
+		var key: String = tier+" Material"
+		material_values[i].text = "%s  %d" % [tier,resources.get(key,0)]
 	name_button.text = bag.character_name if bag.character_name else hero
 	_progress()
 	var amounts := [arena.life,active.rage if arena.warrior else int(panels.ui.mana)]
@@ -264,13 +279,22 @@ func _details() -> void:
 		action.disabled = not stack.can_use(panels.arena,panels.ui)
 		action.text = "Empty" if stack.charges==0 else ("Full" if action.disabled else "Use")
 		return
+	if Crafting.ITEMS.has(selected):
+		title.text = Crafting.ITEMS[selected].name
+		title.add_theme_color_override("font_color",Crafting.color(selected))
+		effect.text = "Crafting relic   ·   Cannot be equipped"
+		modifiers[0].text = Crafting.ITEMS[selected].description
+		modifiers[0].add_theme_color_override("font_color",Style.IVORY)
+		action.disabled = true
+		action.text = "Relic"
+		return
 	var data: Dictionary = Inventory.GEAR[selected]
 	title.text = data.name
 	title.add_theme_color_override("font_color",Catalog.tint(selected))
 	effect.text = Catalog.gear_type(selected)+"   ·   "+Catalog.quality(selected)
 	var spare := selected_index>=0 and bag.worn.has(selected)
 	var full := selected_index<0 and not bag.slots.has("")
-	var usable := Catalog.can_wear(selected,hero)
+	var usable := Catalog.can_wear_at_level(selected,hero,panels.arena.population.level)
 	action.disabled = spare or full or not usable
 	if spare:
 		action.text = "Equipped"
@@ -308,6 +332,15 @@ func _activate() -> void:
 func _click(slot: Slot) -> void:
 	if slot.item!="":
 		_select(slot)
+
+func _right_click(slot: Slot) -> void:
+	if slot.item.is_empty():
+		return
+	if slot.kind.is_empty():
+		if Inventory.GEAR.has(slot.item):
+			panels.toggle_gear(slot.item,-1,slot.index)
+	elif Inventory.GEAR.has(slot.item):
+		panels.toggle_gear(slot.item,bag.slots.find(""))
 
 func _move(source: Slot, destination: Slot) -> void:
 	selected = source.item

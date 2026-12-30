@@ -11,6 +11,7 @@ const Court = preload("res://scripts/Court.gd")
 const FX = preload("res://scripts/SpellEffects.gd")
 const Catalog = preload("res://scripts/SpellCatalog.gd")
 const Inventory = preload("res://scripts/Inventory.gd")
+const Crafting = preload("res://scripts/CraftingCatalog.gd")
 const Stash = preload("res://scripts/Stash.gd")
 
 static func slot_for(id: String) -> String:
@@ -134,7 +135,7 @@ static func _validated_run(data: Dictionary) -> Dictionary:
 	for drop in data.get("gear_drops",[]):
 		if not drop is Array or drop.size()!=2 or not drop[0] is Vector3 or not drop[0].is_finite():
 			return {}
-		if not drop[1] is String or not Inventory.GEAR.has(drop[1]):
+		if not drop[1] is String or not Inventory.Catalog.ensure_generated(drop[1]):
 			return {}
 	for drop in data.get("gold_drops",[]):
 		if not drop is Array or drop.size()!=2 or not drop[0] is Vector3 or not drop[0].is_finite():
@@ -272,6 +273,7 @@ static func capture_hero(ui) -> Dictionary:
 	var data := {
 		"hero":ui.chosen_class,"slot":ui.character_slot,"maps_cleared":arena.maps_cleared,
 		"gold":player.gold,"passives":player.passives.chosen.duplicate(),
+		"crafting_resources":player.get_meta("crafting_resources",{}).duplicate(),
 		"bag":player.bag.snapshot(),
 		"level":arena.population.level,"xp":arena.population.xp,"guardians":arena.population.guardians_defeated,
 		"travel_cooldown":player.travel_cooldown,"life":arena.life,"mana":ui.mana,
@@ -434,6 +436,7 @@ static func restore_hero(ui, data: Dictionary, arriving := false) -> void:
 	var player = arena.player
 	arena.maps_cleared = data.get("maps_cleared",0)
 	player.gold = data.get("gold",0)
+	player.set_meta("crafting_resources",Crafting.restore(data.get("crafting_resources",{})))
 	player.passives.restore(data.hero,data.level,data.get("passives",[]))
 	player.travel_cooldown = data.travel_cooldown
 	player.speed = data.speed
@@ -442,6 +445,21 @@ static func restore_hero(ui, data: Dictionary, arriving := false) -> void:
 	ui.max_mana = data.max_mana
 	ui.mana = data.mana
 	player.bag.restore(data.get("bag",{}),data.boots)
+	# Move relics made by an older build from the crafting ledger into the bag.
+	var resources: Dictionary = player.get_meta("crafting_resources",{})
+	for relic in Crafting.ITEMS:
+		var remaining: int = int(resources.get(relic,0))
+		while remaining>0:
+			var destination: int = player.bag.slots.find("")
+			if destination<0:
+				break
+			player.bag.slots[destination] = relic
+			remaining -= 1
+		if remaining>0:
+			resources[relic] = remaining
+		else:
+			resources.erase(relic)
+	player.set_meta("crafting_resources",resources)
 	ui.panels.learned.assign(data.learned)
 	for i in data.charges.size():
 		ui.panels.potion_stacks[i].charges = data.charges[i]

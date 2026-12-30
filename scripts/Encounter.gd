@@ -311,7 +311,7 @@ func hurt(unit: Fighter, amount: int, ally := false) -> void:
 	var landing := p+Vector3(0.72,0,0.18)
 	var elite: bool = court.dungeon!=null and unit.home in court.dungeon.elites
 	var gold_amount := randi_range(5,8) if elite else randi_range(1,3)
-	var item := loot_table.roll(unit.seal,court.SEALS,elite)
+	var item := loot_table.roll(unit.seal,court.SEALS,elite,level)
 	var gear_site := p+Vector3(-0.75,0,0.2)
 	if not court.walkable(gear_site) or not can_cross(p,gear_site):
 		gear_site = p

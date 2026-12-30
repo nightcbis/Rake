@@ -19,7 +19,7 @@ const RARITY_ROLLS := {
 # Percentages per rarity roll. Common gets the remainder.
 const RARITY_CHANCE := {
 	"Legendary": 1,
-	"Epic": 2,
+	"Unique": 2,
 	"Rare": 15,
 	"Uncommon": 40,
 }
@@ -40,7 +40,7 @@ func _init() -> void:
 func _percent() -> int:
 	return randi_range(1,100)
 
-func roll(seal: int, final_seal: int, elite: bool) -> String:
+func roll(seal: int, final_seal: int, elite: bool, character_level := 1) -> String:
 	# 1. Only the last seal is the boss. The opening guardian has seal zero.
 	var category := "Elite" if elite else "Normal"
 	if seal>=0:
@@ -53,7 +53,13 @@ func roll(seal: int, final_seal: int, elite: bool) -> String:
 	for i in RARITY_ROLLS[category]:
 		tier = maxi(tier,_roll_tier())
 
-	# 3. Every non-starter item in this tier is equally likely.
+	# 3. Common, Uncommon, and Rare gear are generated from generic affixes.
+	# Unique and Legendary continue using their existing fixed catalog entries.
+	var item_level := maxi(1,character_level+randi_range(-2,2))
+	if tier<=Catalog.TIERS.find("Rare"):
+		return Catalog.random_item(tier,item_level)
+	if tier==Catalog.TIERS.find("Legendary"):
+		return Catalog.random_legendary(item_level)
 	var pool := Catalog.stock().filter(func(id): return Catalog.tier(id)==tier)
 	return pool.pick_random()
 

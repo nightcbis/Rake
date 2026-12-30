@@ -182,6 +182,12 @@ func _preview_gear() -> void:
 func _spawn() -> void:
 	var bag: Inventory = panels.player.bag
 	var id := preview.item
+	if potion_index<0 and (rarity.selected<=Catalog.TIERS.find("Rare") or rarity.selected==Catalog.TIERS.find("Legendary")):
+		var choice: Array = item_type.get_selected_metadata()
+		id = Catalog.random_item_for(choice[0],choice[1],rarity.selected)
+		preview.display_item(id,null)
+		title.text = Catalog.ITEMS[id].name
+		detail.text = "Ready to equip" if Catalog.can_wear(id,panels.ui.chosen_class) else "Requires another class"
 	if potion_index<0 or not bag.slots.has(id):
 		var index := bag.slots.find("")
 		if index<0:

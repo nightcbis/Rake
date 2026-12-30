@@ -107,6 +107,7 @@ func _grid(stored: bool, x: int, columns: int, cell: Vector2, cells: Array[Slot]
 		slot.index = i
 		slot.name = ("Stash" if stored else "Bag")+"Slot%d" % (i+1)
 		slot.pressed.connect(_click.bind(slot))
+		slot.context_pressed.connect(_right_click.bind(slot))
 		slot.moved.connect(_move)
 		var origin := Vector2(x,91)+Vector2(i%columns,floori(float(i)/columns))*(cell+Vector2(7,7))
 		Style.place(frame,slot,Rect2(origin,cell))
@@ -154,6 +155,15 @@ func _click(slot: Slot) -> void:
 		selected_slot = slot
 		slot.set_highlight(true)
 		_message("Selected %s. Drag it to transfer." % slot.text)
+
+func _right_click(slot: Slot) -> void:
+	if slot.item.is_empty():
+		return
+	var message := session.transfer(slot.in_stash,slot.index,true)
+	if not message.is_empty():
+		_message(message,true)
+		return
+	_refresh()
 
 func _move(source: Slot, target: Slot) -> void:
 	session.move(source.in_stash,source.index,target.in_stash,target.index)

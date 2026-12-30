@@ -40,7 +40,7 @@ static func valid_slots(data: Dictionary) -> bool:
 	if not data.get("slots") is Array or data.slots.size()!=CAPACITY:
 		return false
 	for id in data.slots:
-		if not id is String or (id!="" and not Inventory.GEAR.has(id) and not POTIONS.has(id)):
+		if not id is String or (id!="" and not POTIONS.has(id) and not Inventory.Catalog.ensure_generated(id)):
 			return false
 	for i in POTIONS.size():
 		if data.slots.count(POTIONS[i])!=(1 if data.potions[i]>0 else 0):
@@ -92,6 +92,8 @@ func can_drop(from_stash: bool, source: int, to_stash: bool, target: int) -> boo
 	var other: String = slots(to_stash)[target]
 	var flask := stack(from_stash,source)
 	if not flask:
+		if not Inventory.GEAR.has(id):
+			return false
 		return other=="" or Inventory.GEAR.has(other)
 	var existing := _potion_slot(from_stash,flask.kind)
 	if from_stash and existing<0:

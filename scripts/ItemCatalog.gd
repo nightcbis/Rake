@@ -1,10 +1,10 @@
 extends RefCounted
 
 # IDs are permanent save keys. Loot uses all tiers, the market only the first two.
-const TIERS := ["Common","Uncommon","Rare","Epic","Legendary"]
-const COLORS := ["c1cbd2","7ce39c","75bfff","d09bff","ffc365"]
+const TIERS := ["Common","Uncommon","Rare","Unique","Legendary"]
+const COLORS := ["c1cbd2","75bfff","ffe45c","d09bff","ff9845"]
 const PRICES := [2,5,10,20,35]
-const STARTERS := ["ring","vest","boots","charm","sword","leggings","helm"]
+const STARTERS := []
 const SHAPES := {"Weapon":"sword","Armor":"vest","Legs":"leggings","Shoes":"boots","Helmet":"helm","Ring":"ring","Charm":"charm"}
 const SKILLS := {
 	"Fireball":["Mage","damage"], "Healing Waters":["Mage","heal"],
@@ -14,51 +14,7 @@ const SKILLS := {
 	"Thorn Dart":["Druid","damage"], "Fang":["Druid","damage"], "Regrowth":["Druid","heal"]
 }
 const STANDARD_ITEMS := {
-	"ring":{"name":"Ember Ring","slot":"Ring","mods":{"damage":2}},
-	"vest":{"name":"Ironbark Vest","slot":"Armor","mods":{"armor":15}},
-	"boots":{"name":"Trail Boots","slot":"Shoes","mods":{"speed":1}},
-	"charm":{"name":"Heartwood Charm","slot":"Charm","mods":{"health":20}},
-	"sword":{"name":"Dawnsteel Sword","slot":"Weapon","mods":{"damage":4}},
-	"leggings":{"name":"Sentinel Legguards","slot":"Legs","mods":{"armor":8}},
-	"helm":{"name":"Crested Helm","slot":"Helmet","mods":{"armor":5}},
-
-	# Common
-	"ash_pike":{"name":"Ashwood Pike","slot":"Weapon","art":"pike","mods":{"damage":5}},
-	"hide_coat":{"name":"Tanner’s Coat","slot":"Armor","mods":{"health":24}},
-	"ridge_pants":{"name":"Ridgewalker Pants","slot":"Legs","mods":{"speed":1}},
-	"iron_treads":{"name":"Iron Treads","slot":"Shoes","mods":{"armor":6}},
-	"watch_cap":{"name":"Watchman’s Cap","slot":"Helmet","mods":{"health":14}},
-	"copper_band":{"name":"Copper Band","slot":"Ring","mods":{"armor":4}},
-	"rowan_token":{"name":"Rowan Token","slot":"Charm","mods":{"recovery":1}},
-	"birch_rod":{"name":"Birch Wand","slot":"Weapon","art":"wand","mods":{"health":18}},
-	"bronze_mail":{"name":"Bronze Mail","slot":"Armor","mods":{"armor":16}},
-	"reed_sandals":{"name":"Reed Sandals","tier":0,"slot":"Shoes","mods":{"health":12,"resource_reduction":1}},
-
-	# Uncommon
-	"redbrand":{"name":"Redbrand","slot":"Weapon","mods":{"damage":5,"Fireball":4}},
-	"bramble_mail":{"name":"Bramble Mail","slot":"Armor","mods":{"armor":14,"Thorn Dart":5}},
-	"duelist_legs":{"name":"Duelist’s Leggings","slot":"Legs","mods":{"armor":7,"Quick Slash":3}},
-	"wolf_tracks":{"name":"Wolf Tracks","slot":"Shoes","mods":{"speed":1,"Fang":4}},
-	"drill_helm":{"name":"Drillmaster’s Helm","slot":"Helmet","mods":{"armor":6,"Sword Strike":4}},
-	"bloodstone":{"name":"Bloodstone Band","slot":"Ring","mods":{"health":12,"Blood Drain":2}},
-	"spring_drop":{"name":"Springwater Drop","slot":"Charm","mods":{"health":16,"Healing Waters":7}},
-	"oak_crown":{"name":"Old Oak Crown","slot":"Helmet","mods":{"health":18,"recovery":1}},
-	"quilted_legs":{"name":"Quilted Cuisses","slot":"Legs","mods":{"armor":8,"health":12}},
-	"sun_medal":{"name":"Sunlit Medal","slot":"Charm","mods":{"damage":2,"armor":4}},
-
-	# Rare
-	"bone_lance":{"name":"Ossuary Lance","slot":"Weapon","art":"pike","mods":{"damage":5,"health":12,"Bone Spear":10}},
-	"bastion":{"name":"Bastion Plate","slot":"Armor","mods":{"armor":16,"health":18,"Cleave":6}},
-	"razor_silk":{"name":"Razorsilk Leggings","slot":"Legs","mods":{"armor":9,"speed":1,"Fan of Knives":5}},
-	"fern_stride":{"name":"Fernstride","slot":"Shoes","mods":{"speed":1,"health":10,"Regrowth":7}},
-	"sky_crown":{"name":"Skyglass Crown","slot":"Helmet","mods":{"armor":7,"damage":2,"Fireball":6}},
-	"glacier":{"name":"Glacier Ring","slot":"Ring","mods":{"health":14,"armor":5,"recovery":1}},
-	"blackthorn":{"name":"Blackthorn Seal","slot":"Charm","mods":{"damage":3,"health":15,"Thorn Dart":6}},
-	"iron_oath":{"name":"Iron Oath","slot":"Ring","mods":{"damage":3,"armor":3,"Sword Strike":5}},
-	"storm_rod":{"name":"Stormglass Wand","slot":"Weapon","art":"wand","mods":{"damage":6,"health":14,"recovery":1}},
-	"shade_coat":{"name":"Shadeskin Coat","slot":"Armor","mods":{"armor":13,"speed":1,"Blood Drain":3}},
-
-	# Epic
+	# Unique
 	"night_edge":{"name":"Night’s Edge","slot":"Weapon","mods":{"damage":7,"recovery":1,"Quick Slash":5,"Fan of Knives":6}},
 	"rootguard":{"name":"Rootguard Mantle","slot":"Armor","mods":{"armor":17,"health":22,"recovery":1,"Regrowth":9}},
 	"grave_walk":{"name":"Gravewalker Guards","slot":"Legs","mods":{"armor":10,"health":16,"Bone Spear":10,"Blood Drain":3}},
@@ -93,6 +49,19 @@ const SPAWN_TYPES := {
 const SLOT_LABELS := {"Armor":"Chest","Shoes":"Boots"}
 static var ITEMS: Dictionary = STANDARD_ITEMS.duplicate()
 
+const RANDOM_SLOTS := ["Helmet", "Armor", "Legs", "Shoes", "Weapon", "Ring", "Charm"]
+const RANDOM_MATERIALS := {
+	"Helmet": ["Plate", "Chain", "Leather", "Cloth"],
+	"Armor": ["Plate", "Chain", "Leather", "Cloth"],
+	"Legs": ["Plate", "Chain", "Leather", "Cloth"],
+	"Shoes": ["Plate", "Chain", "Leather", "Cloth"],
+	"Weapon": ["Sword", "Knife", "Scythe", "Staff"],
+	"Ring": ["Accessory"], "Charm": ["Accessory"]
+}
+const RANDOM_NAMES := ["Ashen", "Dawn", "Iron", "Moon", "Raven", "Runed", "Storm", "Thorn", "Warden", "Whisper"]
+const RANDOM_WEAPON_NAMES := ["Blade", "Crescent", "Edge", "Hammer", "Scepter", "Scythe", "Staff"]
+const RANDOM_AFFIXES := ["damage", "health", "armor", "recovery", "speed", "resource_reduction"]
+
 static func _static_init() -> void:
 	for slot in SPAWN_TYPES:
 		for kind in SPAWN_TYPES[slot]:
@@ -111,7 +80,104 @@ static func _static_init() -> void:
 				if rank>=4:
 					mods.speed = 1
 				ITEMS[id] = {"name":TIERS[rank]+" "+title,"slot":slot,"type":kind,"tier":rank,"mods":mods}
-	ITEMS.make_read_only()
+	# Generated loot is registered here as a stable save key.
+
+static func random_item(rank: int, item_level := 1) -> String:
+	var seed := randi()
+	var id := "loot_%d_%d_%d" % [rank, item_level, seed]
+	return _build_random_item(id, rank, seed, "", "", item_level)
+
+static func random_legendary(item_level := 1) -> String:
+	var seed := randi()
+	var id := "loot_4_%d_%d" % [item_level, seed]
+	return _build_random_item(id,4,seed, "", "", item_level)
+
+static func random_item_for(slot: String, kind: String, rank: int) -> String:
+	var seed := randi()
+	var id := "loot_%d_1_%d_%d_%d" % [rank, RANDOM_SLOTS.find(slot), RANDOM_MATERIALS[slot].find(kind), seed]
+	return _build_random_item(id, rank, seed, slot, kind, 1)
+
+static func ensure_generated(id: String) -> bool:
+	if ITEMS.has(id):
+		return true
+	var parts := id.split("_")
+	if parts.size() not in [3,4,5,6] or parts[0]!="loot":
+		return false
+	for i in range(1,parts.size()):
+		if parts[i].length()>10 or not parts[i].is_valid_int() or parts[i].to_int()<0:
+			return false
+	# Pre-level saves omit the level. Targeted rolls also store slot and type before the seed.
+	var rank := parts[1].to_int()
+	var seed := parts[-1].to_int()
+	var item_level := parts[2].to_int() if parts.size() in [4,6] else 1
+	if rank not in [0,1,2,4] or item_level<1 or seed>4294967295:
+		return false
+	if parts.size()>=5:
+		var slot_index := parts[-3].to_int()
+		var kind_index := parts[-2].to_int()
+		if slot_index>=RANDOM_SLOTS.size():
+			return false
+		var slot: String = RANDOM_SLOTS[slot_index]
+		if kind_index>=RANDOM_MATERIALS[slot].size():
+			return false
+		_build_random_item(id,rank,seed,slot,RANDOM_MATERIALS[slot][kind_index],item_level)
+	else:
+		_build_random_item(id,rank,seed,"","",item_level)
+	return true
+
+static func _build_random_item(id: String, rank: int, seed: int, forced_slot := "", forced_kind := "", item_level := 1) -> String:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed
+	var slot: String = forced_slot if not forced_slot.is_empty() else RANDOM_SLOTS[rng.randi_range(0,RANDOM_SLOTS.size()-1)]
+	var materials: Array = RANDOM_MATERIALS[slot]
+	var kind: String = forced_kind if not forced_kind.is_empty() else materials[rng.randi_range(0,materials.size()-1)]
+	var affix_count: int = 4 if rank==4 else [1, 2, 4][rank]
+	var available: Array = RANDOM_AFFIXES.duplicate()
+	for i in range(available.size()-1,0,-1):
+		var swap := rng.randi_range(0,i)
+		var temp = available[i]
+		available[i] = available[swap]
+		available[swap] = temp
+	var mods := {}
+	for key in available.slice(0, affix_count):
+		mods[key] = _random_affix_value(key, rank, rng)
+	if rank==4:
+		var skills := _wearable_skills(slot,kind)
+		mods[skills[rng.randi_range(0,skills.size()-1)]] = 5+rng.randi_range(0,5)
+	var prefix: String = RANDOM_NAMES[rng.randi_range(0,RANDOM_NAMES.size()-1)]
+	var base_name: String = RANDOM_WEAPON_NAMES[rng.randi_range(0,RANDOM_WEAPON_NAMES.size()-1)] if slot=="Weapon" else SLOT_LABELS.get(slot,slot)
+	var display_name := "%s %s %s" % [prefix,kind if kind!="Accessory" else "",base_name]
+	display_name = display_name.replace("  "," ").strip_edges()
+	ITEMS[id] = {"name":display_name,
+		"slot":slot,"type":kind,"tier":rank,"level":item_level,"mods":mods}
+	return id
+
+static func _wearable_skills(slot: String, kind: String) -> Array[String]:
+	var heroes: Array[String]
+	match kind:
+		"Staff": heroes = ["Mage","Druid"]
+		"Scythe": heroes = ["Necromancer"]
+		"Knife": heroes = ["Rogue"]
+		"Sword": heroes = ["Warrior"]
+		"Cloth": heroes = ["Mage","Necromancer"]
+		"Leather": heroes = ["Rogue","Druid"]
+		"Plate", "Chain": heroes = ["Warrior"]
+		_: heroes = ["Mage","Necromancer","Rogue","Warrior","Druid"]
+	var result: Array[String] = []
+	for skill in SKILLS:
+		if SKILLS[skill][0] in heroes:
+			result.append(skill)
+	return result
+
+static func _random_affix_value(key: String, rank: int, rng: RandomNumberGenerator) -> int:
+	match key:
+		"damage": return rng.randi_range(2,5)+rank*2
+		"health": return rng.randi_range(8,18)+rank*6
+		"armor": return rng.randi_range(4,10)+rank*4
+		"recovery": return rng.randi_range(1,2)+rank
+		"speed": return 1
+		"resource_reduction": return 1+int(rank>=2)
+	return 1
 
 static func _test_id(slot: String, kind: String, rank: int) -> String:
 	return "test_%s_%s_%d" % [slot.to_lower(),kind.to_lower(),rank]
@@ -128,16 +194,18 @@ static func spawn_pool(slot: String, kind: String, rank: int) -> Array[String]:
 	return pool
 
 static func stock() -> Array:
-	return STANDARD_ITEMS.keys().filter(func(id): return id not in STARTERS)
+	# Fixed Common, Uncommon, and Rare records are legacy compatibility data.
+	# New gameplay does not select them. Unique and Legendary remain fixed.
+	return STANDARD_ITEMS.keys().filter(func(id): return id not in STARTERS and tier(id)>=3)
 
 # Three permanent potion offers bring the total to 8–10 items.
-static func market_stock() -> Array[String]:
+static func market_stock(character_level := 1) -> Array[String]:
 	var offers: Array[String] = []
 	var counts := [randi_range(3,4),randi_range(2,3)]
+	var item_level := maxi(1,character_level-2)
 	for rarity in counts.size():
-		var pool := stock().filter(func(id): return tier(id)==rarity)
-		pool.shuffle()
-		offers.append_array(pool.slice(0,counts[rarity]))
+		for i in counts[rarity]:
+			offers.append(random_item(rarity,item_level))
 	return offers
 
 static func valid_market_stock(offers: Variant) -> bool:
@@ -145,7 +213,7 @@ static func valid_market_stock(offers: Variant) -> bool:
 		return false
 	var seen := {}
 	for id in offers:
-		if not id is String or not STANDARD_ITEMS.has(id) or id in STARTERS or tier(id)>1 or seen.has(id):
+		if not id is String or not ensure_generated(id) or tier(id)>1 or seen.has(id):
 			return false
 		seen[id] = true
 	return true
@@ -183,6 +251,11 @@ static func gear_type(id: String) -> String:
 	return "Accessory"
 
 static func can_wear(id: String, hero: String) -> bool:
+	return can_wear_at_level(id,hero,999)
+
+static func can_wear_at_level(id: String, hero: String, level: int) -> bool:
+	if ITEMS[id].get("level",1)>level:
+		return false
 	var kind := gear_type(id)
 	if kind=="Accessory":
 		return true
@@ -201,7 +274,7 @@ static func can_wear(id: String, hero: String) -> bool:
 	return hero=="Warrior"
 
 static func quality(id: String) -> String:
-	return TIERS[tier(id)]+"   ·   "+ITEMS[id].slot
+	return TIERS[tier(id)]+"   ·   Item level "+str(ITEMS[id].get("level",1))+"   ·   "+ITEMS[id].slot
 
 static func damage_bonus(id: String, scale: int) -> int:
 	var bonus: int = ITEMS[id].mods.get("damage",0)

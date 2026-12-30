@@ -7,6 +7,7 @@ const HOTBAR := ["health","resource"]
 const RESERVE := "reserve"
 const FLASKS := [HOTBAR[0],HOTBAR[1],RESERVE]
 const Catalog = preload("res://scripts/ItemCatalog.gd")
+const Crafting = preload("res://scripts/CraftingCatalog.gd")
 static var GEAR: Dictionary = Catalog.ITEMS
 const ORIGINAL_GEAR := ["ring","vest","boots","charm"]
 const NAME_LENGTH := 16
@@ -41,7 +42,7 @@ func equipped_in(kind: String) -> String:
 
 # Equipped items live outside the backpack. A click uses the first free cell,
 # while a drag back to the backpack reserves the requested cell.
-func toggle(id: String, destination := -1, source := -1, hero := "") -> bool:
+func toggle(id: String, destination := -1, source := -1, hero := "", level := 999) -> bool:
 	if not GEAR.has(id):
 		return false
 	if worn.has(id):
@@ -54,7 +55,7 @@ func toggle(id: String, destination := -1, source := -1, hero := "") -> bool:
 		worn.erase(id)
 		slots[destination] = id
 	else:
-		if not hero.is_empty() and not Catalog.can_wear(id,hero):
+		if not hero.is_empty() and not Catalog.can_wear_at_level(id,hero,level):
 			return false
 		if source<0:
 			source = slots.find(id)
@@ -120,7 +121,7 @@ static func valid(data: Dictionary) -> bool:
 	for item in data.slots:
 		if item=="":
 			continue
-		if not item is String or (not GEAR.has(item) and item not in FLASKS):
+		if not item is String or (item not in FLASKS and not Catalog.ensure_generated(item) and not Crafting.ITEMS.has(item)):
 			return false
 		# A shared stash can supply extra copies of gear, never extra hotbar bindings.
 		if seen.has(item) and (version<3 or item in FLASKS):
@@ -130,7 +131,7 @@ static func valid(data: Dictionary) -> bool:
 	var legacy: bool = version==1
 	var equipped := {}
 	for item in data.worn:
-		if not item is String or not GEAR.has(item) or equipped.has(GEAR[item].slot):
+		if not item is String or not Catalog.ensure_generated(item) or equipped.has(GEAR[item].slot):
 			return false
 		if version<3 and seen.has(item)!=legacy:
 			return false

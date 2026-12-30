@@ -9,6 +9,7 @@ const BagView = preload("res://scripts/InventoryPanel.gd")
 var inventory_panel: BagView
 var inventory_gold: Label
 const VillageTrade = preload("res://scripts/VillageTrade.gd")
+const WorldMapSelect = preload("res://scripts/WorldMapSelect.gd")
 var trade: VillageTrade
 var skill_tree_panel: Control
 var is_open = false
@@ -294,21 +295,9 @@ func _close_map() -> void:
 
 func _open_portal_menu() -> void:
 	get_tree().paused = true
-	portal_menu = ColorRect.new()
-	portal_menu.name = "PortalMenu"
-	portal_menu.color = Color("030910a8")
-	Style.place(self,portal_menu,Rect2(0,0,1280,720))
-	var frame := Panel.new()
-	var height: int = 176+52*court.COMBAT_COUNT
-	frame.add_theme_stylebox_override("panel",Style.box(Style.INK,Color("947c50"),10))
-	Style.place(portal_menu,frame,Rect2(410,(720-height)*0.5,460,height))
-	Style.label(frame,"Choose a map",Rect2(0,14,460,54),34,Style.IVORY,true)
-	Style.ornament(frame,Vector2(230,77),265)
-	for id in court.COMBAT_COUNT:
-		var row := Style.button(frame,court.NAMES[id],Rect2(38,98+52*id,384,44),_choose_map.bind(id))
-		Style.label(row,"◆",Rect2(12,0,36,44),17,Color(court.LIGHT[id]))
-		Style.label(row,"›",Rect2(336,0,36,44),26,Style.GOLD)
-	Style.button(frame,"Esc   ·   Cancel",Rect2(140,height-64,180,40),_close_portal_menu).add_theme_font_size_override("font_size",16)
+	portal_menu = WorldMapSelect.new()
+	add_child(portal_menu)
+	portal_menu.open(court,_choose_map,_close_portal_menu)
 
 func _close_portal_menu() -> void:
 	portal_menu.hide()
@@ -350,7 +339,16 @@ func _input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 		return
 	if trade and trade.dialog:
+		if event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_RIGHT and event.pressed:
+			if trade.dialog.has_method("cancel_salvage") and trade.dialog.salvage_mode:
+				trade.dialog.cancel_salvage()
+				get_viewport().set_input_as_handled()
+				return
 		if event.is_action_pressed("ui_cancel"):
+			if trade.dialog.has_method("cancel_salvage") and trade.dialog.salvage_mode:
+				trade.dialog.cancel_salvage()
+				get_viewport().set_input_as_handled()
+				return
 			trade.close()
 			get_viewport().set_input_as_handled()
 		return
@@ -490,7 +488,7 @@ func equip_boots() -> void:
 
 func toggle_gear(id: String, destination := -1, source := -1) -> void:
 	var old_speed: int = player.bag.bonus("speed")
-	if not player.bag.toggle(id,destination,source,ui.chosen_class):
+	if not player.bag.toggle(id,destination,source,ui.chosen_class,arena.population.level):
 		return
 	player.speed += player.bag.bonus("speed")-old_speed
 	arena.life = minf(arena.life,arena.max_life)

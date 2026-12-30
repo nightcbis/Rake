@@ -5,6 +5,7 @@ const Style = preload("res://scripts/MenuStyle.gd")
 const Catalog = preload("res://scripts/ItemCatalog.gd")
 const MarketPanel = preload("res://scripts/MarketPanel.gd")
 const StashPanel = preload("res://scripts/StashPanel.gd")
+const CraftingPanel = preload("res://scripts/CraftingPanel.gd")
 
 @onready var panels = get_parent()
 @onready var player = panels.player
@@ -19,7 +20,8 @@ func _ready() -> void:
 	if Catalog.valid_market_stock(saved):
 		stock.assign(saved)
 	else:
-		stock = Catalog.market_stock()
+		var level: int = 1 if not panels.arena.population else panels.arena.population.level
+		stock = Catalog.market_stock(level)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	for site in Village.TARGETS:
 		var hint := Style.label(self,"",Rect2(0,0,158,32),15,Style.GOLD)
@@ -41,7 +43,7 @@ func _process(_dt: float) -> void:
 		hint.visible = near or _points_at(bounds,pointer)
 		if hint.visible:
 			hint.position = camera.unproject_position(top)-Vector2(79,44)
-			hint.text = "Open shop" if site=="Market" else "Shared stash"
+			hint.text = "Open shop" if site=="Market" else ("Craft items" if site=="Crafting" else ("Restore health" if site=="Well" else "Shared stash"))
 			if not near:
 				hint.text = "Move closer"
 
@@ -59,6 +61,10 @@ func interact(pointer: Vector2) -> bool:
 		if Village.in_reach(bounds,player.position):
 			if site=="Market":
 				_open_market()
+			elif site=="Crafting":
+				_open_crafting()
+			elif site=="Well":
+				_restore_at_well()
 			else:
 				_open_stash()
 		return true
@@ -83,3 +89,20 @@ func _open_stash() -> void:
 	dialog = stash
 	add_child(stash)
 	stash.open(panels,close)
+
+func _open_crafting() -> void:
+	get_tree().paused = true
+	var crafting := CraftingPanel.new()
+	dialog = crafting
+	add_child(crafting)
+	crafting.open(panels,close)
+
+func _restore_at_well() -> void:
+	var arena = panels.arena
+	arena.life = arena.max_life
+	if not arena.warrior:
+		panels.ui.mana = panels.ui.max_mana
+	arena._refresh()
+	var active = arena.active_controller()
+	if active and active.hud:
+		active.hud._refresh()

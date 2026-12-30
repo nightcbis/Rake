@@ -86,6 +86,37 @@ func crate(p: Vector3) -> void:
 		box(p+UP*0.45+Vector3(0,0.41*side,0.45),Vector3(0.9,0.09,0.08),BARK)
 	box(p+Vector3(0,0.45,0.46),Vector3(1.06,0.1,0.06),BARK,Basis(Vector3.BACK,PI/4))
 
+func workbench(p: Vector3) -> void:
+	var iron := Color("465268").srgb_to_linear()
+	var steel := Color("9cafbb").srgb_to_linear()
+	var brass := Color("d9953d").srgb_to_linear()
+	for side in [-1,1]:
+		for end in [-1,1]:
+			var leg := p+Vector3(side*0.62,0.41,end*0.4)
+			box(leg,Vector3(0.17,0.82,0.17),DARK)
+			box(leg-UP*0.29,Vector3(0.19,0.11,0.19),brass)
+		box(p+Vector3(0,0.66,side*0.44),Vector3(1.42,0.19,0.12),BARK)
+		box(p+Vector3(side*0.62,0.83,0),Vector3(0.09,0.18,1.17),brass)
+	for i in 5:
+		box(p+Vector3(0,0.82,(i-2)*0.23),Vector3(1.6,0.16,0.22),WOOD*(0.78+0.13*(i%3)))
+	# Anvil, hammer and a cluster of blue crystals on the tabletop.
+	var anvil := p+Vector3(-0.2,0.9,-0.13)
+	box(anvil+UP*0.05,Vector3(0.55,0.1,0.4),iron)
+	box(anvil+UP*0.19,Vector3(0.32,0.19,0.27),iron)
+	box(anvil+UP*0.33,Vector3(0.68,0.14,0.36),iron)
+	box(anvil+UP*0.42,Vector3(0.72,0.05,0.37),steel)
+	beam(anvil+Vector3(-0.33,0.36,0),anvil+Vector3(-0.59,0.42,0),0.14,0.015,steel)
+	var hammer := p+Vector3(0.07,0.99,0.34)
+	var tilt := Basis(UP,0.24)
+	box(hammer,Vector3(0.72,0.075,0.075),BARK,tilt)
+	box(hammer-tilt.x*0.26,Vector3(0.18,0.18,0.35),steel,tilt)
+	box(hammer-tilt.x*0.26,Vector3(0.19,0.19,0.09),brass,tilt)
+	var base := p+Vector3(0.46,0.9,-0.19)
+	for i in [-1,0,1]:
+		var tip := base+Vector3(i*0.16,0.29 if i else 0.43,i*0.06)
+		beam(base,tip,0.11,0.075,Color(0.05,0.43,0.94),5)
+		beam(tip,tip+UP*0.1,0.075,0.001,Color(0.37,0.86,1),5)
+
 func chest(p: Vector3) -> void:
 	var brass := Color("e6ad50").srgb_to_linear()
 	var oak := Color("853b24").srgb_to_linear()

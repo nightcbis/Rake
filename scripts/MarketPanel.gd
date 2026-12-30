@@ -4,6 +4,7 @@ const Style = preload("res://scripts/MenuStyle.gd")
 const Catalog = preload("res://scripts/ItemCatalog.gd")
 const BagView = preload("res://scripts/InventoryPanel.gd")
 const Slot = preload("res://scripts/InventorySlot.gd")
+const HeroView = preload("res://scripts/HeroView.gd")
 
 const Flask = preload("res://scripts/Flask.gd")
 const Inventory = preload("res://scripts/Inventory.gd")
@@ -20,6 +21,9 @@ var stats: Label
 var buy: Button
 var sell: Button
 var selected: Slot
+var character_view: HeroView
+var character_portrait: TextureRect
+var equipped_preview: Array[Slot] = []
 
 func open(owner_panels, on_close: Callable) -> void:
 	panels = owner_panels
@@ -39,15 +43,12 @@ func open(owner_panels, on_close: Callable) -> void:
 		slot.bag = panels.player.bag
 		slot.comparison_hero = panels.ui.chosen_class
 		slot.pressed.connect(_select.bind(slot))
+		slot.context_pressed.connect(_right_click.bind(slot))
 		slot.moved.connect(_swap)
 	var details := Panel.new()
 	details.add_theme_stylebox_override("panel",Style.box(Color("111e29"),Color("374451"),7))
 	Style.place(frame,details,Rect2(26,398,500,197))
-	title = Style.label(details,"",Rect2(16,8,470,34),23,Style.IVORY,true)
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	stats = Style.label(details,"",Rect2(16,44,470,148),16,Style.SILVER)
-	stats.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	stats.vertical_alignment = VERTICAL_ALIGNMENT_TOP
+	_build_character_preview(details)
 	for tier in [0,1]:
 		var heading := "%s   ·   %d gold" % [Catalog.TIERS[tier],Catalog.PRICES[tier]]
 		Style.label(frame,heading,Rect2(562+tier*178,70,176,24),15,Color(Catalog.COLORS[tier])).horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
@@ -55,17 +56,13 @@ func open(owner_panels, on_close: Callable) -> void:
 	var empty := Style.box(Color("0c151e"),Color("263542"),7)
 	for i in CAPACITY:
 		var cell := Rect2(562+66*(i%10),102+64*floori(i/10.0),58,56)
-		if i>=stock.size():
-			var space := Panel.new()
-			space.add_theme_stylebox_override("panel",empty)
-			Style.place(frame,space,cell)
-			continue
 		var slot := Slot.new()
 		Style.place(frame,slot,cell)
 		slot.comparison_hero = panels.ui.chosen_class
 		slot.comparison_bag = panels.player.bag
-		slot.display_item(stock[i],null)
+		slot.display_item(stock[i] if i<stock.size() else "",null)
 		slot.pressed.connect(_select.bind(slot))
+		slot.context_pressed.connect(_right_click.bind(slot))
 		stock_slots.append(slot)
 	potion_slots.resize(panels.potion_stacks.size())
 	for i in panels.potion_stacks.size():
@@ -78,6 +75,7 @@ func open(owner_panels, on_close: Callable) -> void:
 		slot.glyph.modulate = Color.WHITE
 		slot.tooltip_text = flask.description()
 		slot.pressed.connect(_select.bind(slot))
+		slot.context_pressed.connect(_right_click.bind(slot))
 		potion_slots[flask.kind] = slot
 		Style.label(frame,flask.title(),Rect2(x+70,439,138,26),16,Style.IVORY).horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 		Style.label(frame,"%d gold" % POTION_PRICE,Rect2(x+70,465,138,26),15,Style.GOLD).horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
@@ -88,14 +86,61 @@ func open(owner_panels, on_close: Callable) -> void:
 	_refresh()
 	_select(stock_slots[0])
 
+func _build_character_preview(details: Panel) -> void:
+	var label := Style.label(details,"Equipped",Rect2(150,8,280,25),16,Style.GOLD)
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	character_portrait = TextureRect.new()
+	character_portrait.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	character_portrait.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	Style.place(details,character_portrait,Rect2(12,30,118,158))
+	character_view = HeroView.new()
+	add_child(character_view)
+	character_view.setup(panels.ui.chosen_class,Vector2i(236,316),0)
+	character_portrait.texture = character_view.get_texture()
+	var kinds := ["Helmet","Weapon","Armor","Legs","Shoes","Ring","Charm"]
+	for i in kinds.size():
+		var slot := Slot.new()
+		slot.kind = kinds[i]
+		slot.bag = panels.player.bag
+		slot.comparison_hero = panels.ui.chosen_class
+		slot.moved.connect(_move_equipment)
+		var x := 150+((i%4)*86)
+		var y := 34+((i/4)*76)
+		Style.place(details,slot,Rect2(x,y,50,50))
+		equipped_preview.append(slot)
+	_refresh_character_preview()
+
+func _refresh_character_preview() -> void:
+	if not panels or equipped_preview.is_empty():
+		return
+	var kinds := ["Helmet","Weapon","Armor","Legs","Shoes","Ring","Charm"]
+	for i in equipped_preview.size():
+		equipped_preview[i].display_item(panels.player.bag.equipped_in(kinds[i]),null)
+
 func _refresh() -> void:
 	gold.text = "Gold   %d" % panels.player.gold
+	_refresh_character_preview()
+	var stock: Array[String] = panels.trade.stock
+	for i in stock_slots.size():
+		stock_slots[i].display_item(stock[i] if i<stock.size() else "",null)
 	for slot in bag_slots:
 		slot.display(slot.bag.slots[slot.index],panels.potion_stacks)
 		slot.tooltip_text = Catalog.tooltip(slot.item,panels.ui.chosen_class) if Catalog.ITEMS.has(slot.item) else slot.text
 
 func _swap(source: Slot, destination: Slot) -> void:
 	source.bag.swap(source.index,destination.index)
+	_refresh()
+	_select(destination)
+
+func _move_equipment(source: Slot, destination: Slot) -> void:
+	if source.bag!=panels.player.bag or destination.bag!=panels.player.bag:
+		return
+	if source.kind.is_empty() and not destination.kind.is_empty():
+		panels.player.bag.toggle(source.item,-1,source.index,panels.ui.chosen_class)
+	elif not source.kind.is_empty() and destination.kind.is_empty():
+		panels.player.bag.toggle(source.item,destination.index)
+	else:
+		return
 	_refresh()
 	_select(destination)
 
@@ -108,19 +153,9 @@ func _select(slot: Slot) -> void:
 	var flask_index := Inventory.FLASKS.find(id)
 	if flask_index>=0:
 		var flask: Flask = panels.potion_stacks[flask_index]
-		title.text = flask.title()
-		title.add_theme_color_override("font_color",Style.IVORY)
-		stats.text = "%s\nCarrying %d   ·   Trades one potion at a time" % [flask.effect(),flask.charges]
-		if id==Inventory.RESERVE:
-			stats.text += "\nYour class can't use this potion.\nShare it with another character through the stash."
+		# The lower-left panel is reserved for the character preview.
 	elif Catalog.ITEMS.has(id):
-		title.text = Catalog.ITEMS[id].name
-		title.add_theme_color_override("font_color",Catalog.tint(id))
-		stats.text = slot.tooltip_text.substr(slot.tooltip_text.find("\n")+1)
-	else:
-		title.text = "Empty slot"
-		title.add_theme_color_override("font_color",Style.SILVER)
-		stats.text = ""
+		pass
 	sell.visible = slot in bag_slots and not id.is_empty()
 	buy.visible = slot in stock_slots or slot in potion_slots
 	if sell.visible:
@@ -137,6 +172,13 @@ func _select(slot: Slot) -> void:
 	else:
 		buy.text = "Buy   ·   %d gold" % price
 		buy.disabled = false
+
+func _right_click(slot: Slot) -> void:
+	_select(slot)
+	if slot in bag_slots:
+		_sell()
+	elif slot in stock_slots or slot in potion_slots:
+		_buy()
 
 func _price(id: String) -> int:
 	return POTION_PRICE if id in Inventory.FLASKS else Catalog.price(id)
@@ -162,9 +204,11 @@ func _buy() -> void:
 		player.bag.slots[index] = selected.item
 	if flask_index>=0:
 		panels.potion_stacks[flask_index].charges += 1
+	elif selected in stock_slots:
+		panels.trade.stock.erase(selected.item)
 	player.gold -= price
 	_refresh()
-	_select(selected)
+	_select(selected if selected.item.is_empty() else stock_slots[0])
 
 func _sell() -> void:
 	if selected not in bag_slots or selected.item.is_empty():
@@ -182,6 +226,8 @@ func _sell() -> void:
 			selected.bag.slots[selected.index] = ""
 	else:
 		selected.bag.slots[selected.index] = ""
+		if id not in panels.trade.stock and panels.trade.stock.size()<CAPACITY:
+			panels.trade.stock.append(id)
 	panels.player.gold += _resale(id)
 	_refresh()
 	_select(selected)
