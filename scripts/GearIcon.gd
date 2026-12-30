@@ -4,11 +4,13 @@ extends Control
 var item: String
 const Catalog = preload("res://scripts/ItemCatalog.gd")
 var accent: Color
+var rarity_color: Color
 var custom := false
 
 func _init(id: String) -> void:
 	item = Catalog.art(id)
 	custom = id not in Catalog.STARTERS
+	rarity_color = Catalog.tint(id)
 	# A dyed body and a rarity-colored rim distinguish pieces of the same type.
 	accent = Color.from_hsv(float(Catalog.ITEMS.keys().find(id)*7%31)/31.0,0.65,0.94)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -26,6 +28,7 @@ func _face(coords: Array, fill: String, edge := "") -> void:
 		draw_polyline(points,Color(edge),1.6,true)
 
 func _draw() -> void:
+	draw_rect(Rect2(Vector2.ZERO,size),rarity_color.darkened(0.55),true)
 	draw_set_transform(Vector2.ZERO,0,Vector2.ONE*size.x/64.0)
 	match item:
 		"pike":
