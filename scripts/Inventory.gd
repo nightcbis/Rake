@@ -20,6 +20,12 @@ func _init() -> void:
 	for i in HOTBAR.size():
 		slots[i] = HOTBAR[i]
 
+# Kept for legacy save migration. Fresh characters do not call this.
+func _add_starters() -> void:
+	for id in Catalog.STARTERS:
+		if not slots.has(id) and not worn.has(id):
+			slots[slots.find("")] = id
+
 func swap(first: int, second: int) -> void:
 	if first==second or slots[first].is_empty():
 		return
