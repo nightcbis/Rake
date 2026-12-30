@@ -54,7 +54,8 @@ func roll(seal: int, final_seal: int, elite: bool, character_level := 1) -> Stri
 		tier = maxi(tier,_roll_tier())
 
 	# 3. Common, Uncommon, and Rare gear are generated from generic affixes.
-	# Unique and Legendary continue using their existing fixed catalog entries.
+	# Unique items continue using fixed catalog entries. Legendary items are
+	# generated randomly, including their slot, subtype, affixes, and skill.
 	var item_level := maxi(1,character_level+randi_range(-2,2))
 	if tier<=Catalog.TIERS.find("Rare"):
 		return Catalog.random_item(tier,item_level)
