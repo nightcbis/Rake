@@ -10,6 +10,7 @@ const CraftingPanel = preload("res://scripts/CraftingPanel.gd")
 @onready var panels = get_parent()
 @onready var player = panels.player
 var hints := {}
+var waypoint_hint: Label
 var dialog: ColorRect
 var stock: Array[String]
 
@@ -17,10 +18,14 @@ func _ready() -> void:
 	name = "VillageTrade"
 	# The village lives for one visit. Reopening its dialog must never roll new offers.
 	var saved = panels.arena.resume.get("market_stock")
-	if Catalog.valid_market_stock(saved):
+	var visit = panels.arena.destination.get("visit_stock")
+	if visit is Array:
+		stock.assign(visit)
+	elif Catalog.valid_market_stock(saved):
 		stock.assign(saved)
 	else:
-		var level: int = 1 if not panels.arena.population else panels.arena.population.level
+		var arriving: Dictionary = panels.arena.destination.get("carry",panels.arena.resume)
+		var level: int = arriving.get("level",1)
 		stock = Catalog.market_stock(level)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	for site in Village.TARGETS:
@@ -28,10 +33,21 @@ func _ready() -> void:
 		hint.add_theme_stylebox_override("normal",Style.box(Style.INK,Color("947c50")))
 		hint.hide()
 		hints[site] = hint
+	waypoint_hint = Style.label(self,"",Rect2(0,0,158,32),15,Style.GOLD)
+	waypoint_hint.hide()
 
 func _process(_dt: float) -> void:
 	var camera := get_viewport().get_camera_3d()
 	var pointer: Vector2 = panels.arena.aim_pointer(get_viewport().get_mouse_position())
+	var court = panels.arena.get_node("Court")
+	var waypoint_near: bool = player.position.distance_squared_to(court.exit_position) <= 3.25*3.25
+	var waypoint_pointed: bool = court.village_portal_at(pointer)
+	waypoint_hint.visible = waypoint_near or waypoint_pointed
+	if waypoint_hint.visible and not get_tree().paused:
+		waypoint_hint.position = camera.unproject_position(court.portal.global_position+Vector3.UP*0.55)-Vector2(79,44)
+		waypoint_hint.text = "Open world map" if waypoint_near else "Move closer"
+	if get_tree().paused:
+		waypoint_hint.hide()
 	for site in hints:
 		var hint: Label = hints[site]
 		var bounds: AABB = Village.TARGETS[site]

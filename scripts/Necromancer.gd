@@ -95,6 +95,7 @@ func _transform_lich() -> bool:
 	if souls < 100:
 		say("Lich Form needs 100 souls")
 		return false
+	hero.skill_used.emit()
 	souls = 0
 	_enter_lich(15.0)
 	say("Lich Form   •   Free casting and double capacity")
@@ -269,6 +270,7 @@ func cast(key: String, aim: Vector3) -> bool:
 			if not used:
 				say("Aim at a fallen enemy")
 				return false
+	hero.skill_used.emit()
 	ui.pay(mana)
 	cooldowns[key] = data.get("cooldown",0.0)
 	var clip := "Consume" if key=="M2" else ("Strike" if key=="M1" else "Channel")

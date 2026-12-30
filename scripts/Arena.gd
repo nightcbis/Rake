@@ -1,5 +1,6 @@
 extends Node3D
 
+signal player_damaged
 
 @onready var player := $Player as CharacterBody3D
 @onready var foe := $Revenant as Node3D
@@ -136,6 +137,7 @@ func damage_player(amount: float) -> void:
 		return
 	amount *= 1.0-armor_rating()/100.0
 	life = maxf(0,life-amount)
+	player_damaged.emit()
 	_show_damage(player,amount,Color.RED)
 	_refresh()
 
@@ -160,7 +162,7 @@ func _refresh() -> void:
 	$Court.portal.visible = portal_open()
 	if zone == $Court.VILLAGE:
 		heading.text = $Court.NAMES[zone].to_upper()
-		status.text = "Right-click the portal to choose a map   •   Walk in for a random map"
+		status.text = "Left-click the waypoint to choose a map"
 		return
 	heading.text = "%02d   /   %s" % [zone+1,$Court.NAMES[zone].to_upper()]
 	if zone==$Court.CASTLE:
@@ -241,11 +243,14 @@ func _physics_process(delta: float) -> void:
 	timer -= delta
 	if population and not active_controller():
 		population.advance(delta)
-	if portal_open():
-		# Enter the opening itself, not just the area in front of the gate.
-		var offset: Vector3 = $Court.portal.global_basis.inverse()*(player.position-$Court.exit_position)
-		if absf(offset.x)<1.9 and absf(offset.z)<0.65:
-			enter_portal()
+	if inside_exit(player.position):
+		enter_portal()
+
+func inside_exit(point: Vector3) -> bool:
+	if $Court.map_id == $Court.VILLAGE or not portal_open():
+		return false
+	var offset: Vector3 = $Court.portal.global_basis.inverse()*(point-$Court.exit_position)
+	return absf(offset.x)<1.9 and absf(offset.z)<0.65
 
 func enter_portal(next := -1) -> void:
 	if won or life <= 0 or not portal_open():
@@ -267,14 +272,22 @@ func _next_map(next: int) -> void:
 	var hero := preload("res://scripts/RunSave.gd").capture_hero(ui)
 	if next == $Court.VILLAGE:
 		hero.maps_cleared += 1
-	get_tree().set_meta("rake_destination", {
+	load_destination({
 		"id": next, "hero": ui.chosen_class, "carry": hero, "last_map": $Court.map_id if next == $Court.VILLAGE else -1
 	})
+
+func load_destination(data: Dictionary, restoring := false) -> void:
+	# Backtracking to town is still part of the same expedition.
+	if $Court.map_id == $Court.VILLAGE:
+		data.visit_stock = get_node("GameUI").panels.trade.stock.duplicate()
+	var key := "rake_resume" if restoring else "rake_destination"
+	get_tree().set_meta(key,data)
 	if get_tree().reload_current_scene()!=OK:
-		get_tree().remove_meta("rake_destination")
+		get_tree().remove_meta(key)
 		won = false
-		player.position = $Court.exit_position+Vector3.BACK*2
-		status.text = "The next map could not load. Step into the portal to retry."
+		if inside_exit(player.position):
+			player.position = $Court.exit_position+Vector3.BACK*2
+		status.text = "The next map could not load. Please try again."
 
 func _process(delta: float) -> void:
 	var ui := get_node_or_null("GameUI")

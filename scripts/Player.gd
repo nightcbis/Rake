@@ -1,6 +1,7 @@
 extends CharacterBody3D
 
 signal strike
+signal skill_used
 signal dash_started(from: Vector3, to: Vector3)
 signal dash_step(from: Vector3, to: Vector3)
 @export var speed := 6.0

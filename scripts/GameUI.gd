@@ -5,7 +5,9 @@ signal bindings_changed
 const Bindings = preload("res://scripts/Bindings.gd")
 const RunSave = preload("res://scripts/RunSave.gd")
 const Minimap = preload("res://scripts/Minimap.gd")
+const TownPortal = preload("res://scripts/TownPortal.gd")
 var minimap: Minimap
+var town_portal: TownPortal
 var menu: Control
 var panels
 
@@ -157,6 +159,8 @@ func choose(choice: String) -> void:
 		controller.panels = panels
 		get_parent().add_child(controller)
 
+	town_portal = TownPortal.new(self)
+	get_parent().add_child(town_portal)
 	minimap = Minimap.new()
 	add_child(minimap)
 	add_child(MouseLook.new())

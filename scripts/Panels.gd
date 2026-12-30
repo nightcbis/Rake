@@ -367,9 +367,15 @@ func _input(event: InputEvent) -> void:
 	var active = arena.active_controller()
 	if event is InputEventMouseButton:
 		if not get_tree().paused and not arena.won and arena.life > 0 and not get_viewport().gui_get_hovered_control():
-			if event.button_index == MOUSE_BUTTON_LEFT and trade and trade.interact(arena.aim_pointer(event.position)):
-				get_viewport().set_input_as_handled()
-				return
+			if event.button_index == MOUSE_BUTTON_LEFT:
+				var pointer: Vector2 = arena.aim_pointer(event.position)
+				if ui.town_portal.interact(pointer) or (trade and trade.interact(pointer)):
+					get_viewport().set_input_as_handled()
+					return
+				if court.village_waypoint_at(pointer,player.position):
+					_open_portal_menu()
+					get_viewport().set_input_as_handled()
+					return
 			if event.button_index == MOUSE_BUTTON_RIGHT and court.village_portal_at(arena.aim_pointer(event.position)):
 				_open_portal_menu()
 				get_viewport().set_input_as_handled()
@@ -377,6 +383,10 @@ func _input(event: InputEvent) -> void:
 		elif get_viewport().gui_get_hovered_control() and event.button_index in [MOUSE_BUTTON_LEFT,MOUSE_BUTTON_RIGHT]:
 			return
 	if not get_tree().paused and not arena.won and arena.life>0:
+		if event.is_action_pressed("town_portal"):
+			ui.town_portal.cast()
+			get_viewport().set_input_as_handled()
+			return
 		if event.is_action_pressed("world_map"):
 			world_map = preload("res://scripts/WorldMap.gd").new()
 			get_tree().paused = true

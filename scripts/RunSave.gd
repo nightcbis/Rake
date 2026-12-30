@@ -422,7 +422,8 @@ static func restore(ui, data: Dictionary) -> void:
 	if player.travel_time>0 and player.travel_name in ["Blink","Mist Form"]:
 		player.hide()
 	player.hero_model.rotation.y = data.facing
-	restore_hero(ui,data)
+	# Summons carried back from town arrive beside their owner, in map coordinates.
+	restore_hero(ui,data,data.get("from_town",false))
 	var active = arena.active_controller()
 	_restore_encounter(arena.population,data)
 	if active:

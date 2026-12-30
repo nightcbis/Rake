@@ -44,6 +44,7 @@ var allies: Array[Fighter] = []
 var attacks: Array[Node3D] = []
 var gold_drops: Array[GoldDrop] = []
 var gear_drops: Array[GearDrop] = []
+var last_drop_timer: SceneTreeTimer
 var loot_table := preload("res://scripts/LootTable.gd").new()
 var hp_scale := 10
 var barrier: Callable
@@ -348,10 +349,16 @@ func drop_gear(at: Vector3, id: String) -> void:
 	gear_drops.append(drop)
 
 func _spawn_death_drops(gold_site: Vector3, gold_amount: int, gear_site: Vector3, item: String) -> void:
-	await get_tree().create_timer(0.05).timeout
+	last_drop_timer = get_tree().create_timer(0.05)
+	await last_drop_timer.timeout
 	drop_gold(gold_site,gold_amount)
 	if not item.is_empty():
 		drop_gear(gear_site,item)
+
+func wait_for_drops() -> void:
+	# All deaths use the same delay, so the latest timer covers the whole group.
+	if last_drop_timer and last_drop_timer.time_left>0:
+		await last_drop_timer.timeout
 
 func _on_kill(_unit: Fighter, _point: Vector3) -> void:
 	pass

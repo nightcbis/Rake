@@ -519,6 +519,16 @@ func _seals() -> void:
 func village_portal_at(pointer: Vector2) -> bool:
 	if map_id != VILLAGE or not portal.is_visible_in_tree():
 		return false
+	return _portal_pointer_at(pointer)
+
+func village_waypoint_at(pointer: Vector2, at: Vector3) -> bool:
+	if map_id != VILLAGE or not portal.is_visible_in_tree():
+		return false
+	if at.distance_squared_to(exit_position) > 3.25*3.25:
+		return false
+	return _portal_pointer_at(pointer)
+
+func _portal_pointer_at(pointer: Vector2) -> bool:
 	# Test the circular opening in world space as the camera follows the player.
 	var camera := get_viewport().get_camera_3d()
 	var center := portal.global_position
@@ -527,27 +537,74 @@ func village_portal_at(pointer: Vector2) -> bool:
 	return hit != null and hit.y >= 0 and center.distance_squared_to(hit) <= PORTAL_RADIUS*PORTAL_RADIUS
 
 func _build_portal() -> void:
-	portal.name = "ExitPortal"
+	portal.name = "TownWaypoint" if map_id == VILLAGE else "ExitPortal"
 	add_child(portal)
 	portal.position = exit_position+Vector3.UP*2
 	portal.hide()
+	if map_id == VILLAGE:
+		_build_waypoint()
+		return
 	var rim := ring(PORTAL_RADIUS,Color(LIGHT[map_id]),4)
 	rim.rotation.x = PI/2
 	rim.position = portal.position
 	rim.reparent(portal)
 	var lamp := _lamp(portal.position,Color(LIGHT[map_id]),6.0,8.0)
 	lamp.reparent(portal)
+	var vortex := portal_surface(Vector2(5.62,5.62),Color(LIGHT[map_id]))
+	portal.add_child(vortex)
+	vortex.position.z = 0.01
+
+func portal_surface(dimensions: Vector2, tint: Color) -> MeshInstance3D:
 	var vortex := MeshInstance3D.new()
 	var face := QuadMesh.new()
-	face.size = Vector2(5.62,5.62)
+	face.size = dimensions
 	vortex.mesh = face
 	var glow := ShaderMaterial.new()
 	glow.shader = preload("res://scripts/MenuPortal.gdshader")
 	glow.set_shader_parameter("grain",surface.get_shader_parameter("grain"))
-	glow.set_shader_parameter("tint",Color(LIGHT[map_id]))
+	glow.set_shader_parameter("tint",tint)
 	vortex.material_override = glow
-	portal.add_child(vortex)
-	vortex.position.z = 0.01
+	return vortex
+
+func _waypoint_piece(mesh: Mesh, local: Vector3, color: Color, glow := 0.0) -> MeshInstance3D:
+	var obj := piece(mesh,portal.position+local,color,glow)
+	obj.reparent(portal)
+	obj.position = local
+	return obj
+
+func _waypoint_block(local: Vector3, size: Vector3, color: Color, glow := 0.0) -> MeshInstance3D:
+	var obj := block(portal.position+local,size,color,glow)
+	obj.reparent(portal)
+	obj.position = local
+	return obj
+
+func _build_waypoint() -> void:
+	var accent := Color(LIGHT[map_id])
+	var stone := Color("555765").srgb_to_linear()
+	var base := CylinderMesh.new()
+	base.top_radius = 1.35
+	base.bottom_radius = 1.56
+	base.height = 0.24
+	base.radial_segments = 12
+	_waypoint_piece(base,Vector3(0,-1.88,0),stone)
+	var trim := ring(1.34,accent,1.4)
+	trim.reparent(portal)
+	trim.position = Vector3(0,-1.72,0)
+	var inner := ring(0.82,Color("d8e6e5"),0.7)
+	inner.reparent(portal)
+	inner.position = Vector3(0,-1.60,0)
+	for i in 4:
+		var angle := i*TAU/4.0+PI/4.0
+		_waypoint_block(Vector3(cos(angle)*0.96,-1.33,sin(angle)*0.96),Vector3(0.28,1.05,0.28),stone.lightened(0.18))
+	var crystal := CylinderMesh.new()
+	crystal.top_radius = 0.25
+	crystal.bottom_radius = 0.42
+	crystal.height = 1.17
+	crystal.radial_segments = 6
+	_waypoint_piece(crystal,Vector3(0,-1.12,0),accent,2.0).rotation.y = PI/6
+	var light := _lamp(portal.position+Vector3(0,0.18,0),accent,3.8,5.5)
+	light.reparent(portal)
+	light.position = Vector3(0,0.18,0)
 
 func _gallery_rocks(chunk: CaveMesh) -> void:
 	for gallery in galleries:

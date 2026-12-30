@@ -88,6 +88,7 @@ func clear() -> void:
 func prepare(key: String) -> void:
 	if get_tree().paused or arena.won or arena.life <= 0:
 		return
+	hero.skill_used.emit()
 	message_time = 0
 	chain = key if chain.length() == 2 else chain+key
 	if chain.length()==2:
@@ -164,6 +165,7 @@ func cast_spell(spell: String, aim: Vector3) -> bool:
 	if not battle.clear_path(start,target):
 		_say("Blocked by terrain")
 		return false
+	hero.skill_used.emit()
 	ui.pay(cost)
 	hero.play_cast("Magic/"+spell,data.speed)
 	var fx := SpellEffects.new()

@@ -12,6 +12,7 @@ const ACTIONS := {
 	"special_ability":"Special ability", "spellbook":"Spellbook",
 	"inventory":"Inventory", "talents":"Talents", "world_map":"World map",
 	"flask_1":"Health potion", "flask_2":"Resource potion", "pick_up_gear":"Pick up gear",
+	"town_portal":"Town portal",
 	"forward":"Move forward", "back":"Move back", "left":"Move left", "right":"Move right",
 	"free_cursor":"Free cursor", "camera_zoom_in":"Zoom in", "camera_zoom_out":"Zoom out"
 }

@@ -4,6 +4,7 @@ const VillageMesh = preload("res://scripts/VillageMesh.gd")
 const EDGE := 17
 const NORTH := 19
 const PLAZA := Vector3(0,0,-1.8)
+const RETURN_PORTAL := Vector3(7.5,0,-2.8)
 const MARKET := Vector3(5.85,0,1.9)
 const STASH := Vector3(-3.72,0,0.2)
 const WELL := Vector3(-6.3,0,2.05)
@@ -98,7 +99,6 @@ func _buildings(mesh: VillageMesh) -> void:
 
 func _gateway(mesh: VillageMesh) -> void:
 	var arch: Vector3 = court.exit_position+Vector3.FORWARD*0.63
-	mesh.arch(arch, Color("82776a").srgb_to_linear())
 	for side in [-1,1]:
 		_obstacle(arch+Vector3(side*3.2,0,0),Vector3(1.4,4,1.5))
 		var post := Vector3(side*2.94,0,-2.36)
@@ -113,7 +113,9 @@ func _gardens() -> void:
 	for side in [-1,1]:
 		# Keep the approach to the market visible under the tree canopy.
 		var south_tree := Vector3(11.6,0,7.6) if side==1 else Vector3(8.7,0,6.6)
-		for p in [Vector3(13.5,0,-6),Vector3(5.5,0,-11),south_tree,Vector3(9.8,0,-0.65)]:
+		# Keep the northeast cottage entrance and its return portal in view.
+		var east_tree := Vector3(14.5 if side==1 else 9.8,0,-0.65)
+		for p in [Vector3(13.5,0,-6),Vector3(5.5,0,-11),south_tree,east_tree]:
 			p.x *= side
 			trees.append(p)
 			_obstacle(p,Vector3(0.85,3,0.85))

@@ -127,6 +127,7 @@ func _open_dungeon(game, court, who: String) -> void:
 	battle.advance(0.01)
 	assert(not plan.chests[0].visible and battle.gold_drops.back().amount==8)
 	hero.position = Vector3.ZERO
+	await battle.wait_for_drops()
 	var saved := Save.capture(game.get_node("GameUI"))
 	assert(not Save._validated_run(saved).is_empty())
 	set_meta("rake_resume",saved)
@@ -142,6 +143,7 @@ func _open_dungeon(game, court, who: String) -> void:
 	assert(battle.gear_drops.size()==1)
 	battle.loot_table = FixedLoot.new([75,100,100,100,2])
 	battle.hurt(final,9999)
+	await battle.wait_for_drops()
 	assert(battle.gear_drops.size()==2)
 	assert(preload("res://scripts/ItemCatalog.gd").tier(battle.gear_drops.back().item)==3)
 	assert(game.portal_open() and court.portal.visible)

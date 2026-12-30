@@ -191,6 +191,7 @@ func attack(key: String, aim: Vector3) -> bool:
 			end = clipped-dir*0.04
 		if end.distance_to(start)<0.25:
 			return false
+	hero.skill_used.emit()
 	rage -= data.cost
 	cooldowns[key] = data.cooldown
 	hero.hero_model.rotation.y = atan2(-dir.x,-dir.z)

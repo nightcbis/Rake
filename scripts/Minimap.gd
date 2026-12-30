@@ -8,6 +8,8 @@ const DIAMETER := 196
 const CENTER := Vector2(98,98)
 const GOLD := Color("efd293")
 const INK := Color("08131b")
+const PortalButton = preload("res://scripts/TownPortalButton.gd")
+var portal_button: PortalButton
 @onready var arena = get_parent().get_parent()
 @onready var court = arena.get_node("Court")
 @onready var hero = arena.player
@@ -55,6 +57,9 @@ func _ready() -> void:
 	add_child(arrow)
 	arrow.position = CENTER
 	arrow.draw.connect(_draw_arrow)
+	portal_button = PortalButton.new(get_parent())
+	portal_button.position = Vector2(-12,162)
+	add_child(portal_button)
 	if arena.resume.is_empty():
 		_track()
 

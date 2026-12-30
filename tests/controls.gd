@@ -70,6 +70,8 @@ func edit_controls(ui, hud) -> void:
 	bind_key(panel,"ability_2",KEY_Y)
 	bind_key(panel,"special_ability",KEY_B)
 	bind_key(panel,"world_map",KEY_U)
+	check(panel.buttons.town_portal.text=="Z","Town portal default key")
+	bind_key(panel,"town_portal",KEY_P)
 	bind_key(panel,"camera_zoom_in",KEY_Z)
 	panel.buttons.ability_4.pressed.emit()
 	mouse(MOUSE_BUTTON_MIDDLE)
@@ -78,7 +80,7 @@ func edit_controls(ui, hud) -> void:
 	panel.buttons.flask_1.pressed.emit()
 	mouse(MOUSE_BUTTON_XBUTTON2)
 	panel.sensitivity.value = 130
-	check(hud.shortcut_labels.Q.text=="Q" and ui.mouse_sensitivity==100,"Draft leaked to HUD")
+	check(hud.shortcut_labels.Q.text=="Q" and ui.mouse_sensitivity==100 and ui.minimap.portal_button.keycap.text=="Z","Draft leaked to HUD")
 	var path := GameUI.settings_path
 	GameUI.settings_path = path+"/missing/settings.cfg"
 	panel._save()
@@ -111,7 +113,10 @@ func edit_controls(ui, hud) -> void:
 	var camera = ui.get_node("Crosshair")
 	var old_zoom: float = camera.target_distance
 	press(KEY_Z)
-	check(camera.target_distance<old_zoom,"Keyboard zoom failed")
+	check(camera.target_distance<old_zoom and ui.town_portal.remaining==0,"Keyboard zoom failed or started the old portal bind")
+	press(KEY_P)
+	check(ui.town_portal.remaining>0,"Remapped town portal failed")
+	ui.get_parent().damage_player(1)
 	press(KEY_U)
 	check(ui.panels.world_map!=null,"Remapped world map failed")
 	press(KEY_U)
@@ -141,6 +146,7 @@ func run() -> void:
 		await process_frame
 		if who=="Mage":
 			await edit_controls(ui,hud)
+		check(ui.minimap.portal_button.keycap.text=="P",who+" portal key did not update or reload")
 		check(hud.shortcut_labels.M1.text=="H" and hud.shortcut_labels.Q.text=="J" and hud.shortcut_labels.E.text=="M3",who+" HUD keys")
 		check(hud.travel_key.text=="B" and hud.flask_keys[0].text=="M5" and hud.menu_buttons[0].text.begins_with("M4"),who+" secondary shortcuts")
 		mouse(MOUSE_BUTTON_XBUTTON1)

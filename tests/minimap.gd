@@ -72,8 +72,11 @@ func run() -> void:
 		var hero = w.player
 		var rect: Rect2 = map.get_global_rect()
 		check(rect.position.x>=1040 and rect.position.y<30 and rect.end.x<=1280,"Wrong map position")
+		var portal_button: Rect2 = map.portal_button.get_global_rect()
+		check(portal_button.has_point(Vector2(rect.position.x,rect.end.y)),"Town portal button missed the lower left corner")
+		check(portal_button.get_center().distance_to(rect.get_center())>115,"Town portal obscures the chart")
 		for b in w.find_children("*","Button",true,false):
-			if b.is_visible_in_tree():
+			if b.is_visible_in_tree() and b!=map.portal_button:
 				check(not rect.intersects(b.get_global_rect()),"Map covers "+b.text)
 		var start: Vector3 = hero.position
 		var initial: int = map.explored.count(255)

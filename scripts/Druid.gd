@@ -149,6 +149,7 @@ func attack(key: String, aim: Vector3) -> bool:
 	if data.id in ["Roots","Moon","Hail"] and not battle.clear_path(start,target):
 		_say("Aim within line of sight")
 		return false
+	hero.skill_used.emit()
 	ui.pay(data.mana)
 	cooldowns[key] = data.cooldown
 	if data.reach>0:

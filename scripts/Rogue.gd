@@ -150,6 +150,7 @@ func attack(key: String, aim: Vector3) -> bool:
 			_say("Aim at an enemy within 3 m")
 			return false
 		heading = start.direction_to(victim.body.position)
+	hero.skill_used.emit()
 	ui.pay(data.mana)
 	cooldowns[key] = data.cooldown
 	hero.hero_model.rotation.y = atan2(-heading.x,-heading.z)

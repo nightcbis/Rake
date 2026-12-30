@@ -5,7 +5,7 @@ const Style = preload("res://scripts/MenuStyle.gd")
 const HELP := "Select a binding, then press a key or mouse button. Esc cancels."
 const GROUPS := [
 	["Combat", "ability_1", "ability_2", "ability_3", "ability_4", "ability_5", "ability_6",
-		"special_ability", "flask_1", "flask_2", "pick_up_gear"],
+		"special_ability", "flask_1", "flask_2", "pick_up_gear", "town_portal"],
 	["Movement & menus", "forward", "back", "left", "right", "free_cursor", "camera_zoom_in",
 		"camera_zoom_out", "world_map", "spellbook", "inventory", "talents"]
 ]
