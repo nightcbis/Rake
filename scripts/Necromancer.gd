@@ -44,8 +44,7 @@ func _ready() -> void:
 		hint.hide()
 	add_child(battle)
 	battle.start(self)
-	for skill in BOOK:
-		cooldowns[skill] = 0.0
+	reset_cooldowns(BOOK)
 	loadout = SkillLoadout.new(BOOK,battle)
 	hud = HUD.new()
 	hud.master = self
@@ -67,8 +66,7 @@ func capacity() -> int:
 	return (6 if knows("Legion") else 4) * (2 if lich_time > 0 else 1)
 
 func say(text: String) -> void:
-	message = text
-	message_time = 1.65
+	show_message(text,1.65)
 
 func collect(amount: int) -> void:
 	souls = mini(100, souls+amount)
@@ -120,8 +118,7 @@ func _revert() -> void:
 	effect("Ash", hero.position, hero.position, 0.68)
 
 func _input(event: InputEvent) -> void:
-	if event is InputEventMouse:
-		pointer = event.position
+	update_pointer(event)
 
 func _unhandled_input(event: InputEvent) -> void:
 	if get_tree().paused or arena.won or arena.life<=0:

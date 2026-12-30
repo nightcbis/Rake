@@ -30,8 +30,7 @@ func _ready() -> void:
 	pointer = get_viewport().get_mouse_position()
 	for hint in arena.hints:
 		hint.hide()
-	for key in Skills.BOOK:
-		cooldowns[key] = 0.0
+	reset_cooldowns(Skills.BOOK)
 	_build_gestures()
 	add_child(battle)
 	battle.start(self,40,1)
@@ -108,8 +107,7 @@ func gain_rage(amount: int) -> void:
 	rage = clampi(rage+amount,0,MAX_RAGE)
 
 func _say(text: String) -> void:
-	message = text
-	message_time = 1.0
+	show_message(text,1.0)
 
 func _effect(key: String, start: Vector3, end: Vector3, duration: float) -> FX:
 	var fx := FX.new()
@@ -130,8 +128,7 @@ func take_hit(amount := Encounter.MOB_DAMAGE) -> void:
 	arena.damage_player(amount)
 
 func _input(event: InputEvent) -> void:
-	if event is InputEventMouse:
-		pointer = event.position
+	update_pointer(event)
 	if repeat_action and (event.is_action_released(repeat_action) or (event.is_action_pressed("special_ability") and battle.unlocked("Space"))):
 		repeat_action = ""
 

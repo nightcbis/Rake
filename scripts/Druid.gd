@@ -34,8 +34,7 @@ func _ready() -> void:
 	pointer = get_viewport().get_mouse_position()
 	for hint in arena.hints:
 		hint.hide()
-	for key in Skills.BOOK:
-		cooldowns[key] = 0.0
+	reset_cooldowns(Skills.BOOK)
 	add_child(battle)
 	battle.unlocks.assign(["M1","Q","Space","M2","E","R","T"])
 	battle.start(self,40,1)
@@ -48,8 +47,7 @@ func points() -> int:
 	return hero.passives.points(battle.level)
 
 func _say(text: String) -> void:
-	message = text
-	message_time = 0.9
+	show_message(text)
 
 func take_hit(amount := Encounter.MOB_DAMAGE) -> void:
 	if arena.life<=0 or invulnerable>0 or hero.travel_time>0:
@@ -58,8 +56,7 @@ func take_hit(amount := Encounter.MOB_DAMAGE) -> void:
 	arena.damage_player(amount*0.5 if bark_time>0 else amount)
 
 func _input(event: InputEvent) -> void:
-	if event is InputEventMouse:
-		pointer = event.position
+	update_pointer(event)
 	if repeat_action and event.is_action_released(repeat_action):
 		repeat_action = ""
 
