@@ -267,14 +267,17 @@ func _details() -> void:
 	var data: Dictionary = Inventory.GEAR[selected]
 	title.text = data.name
 	title.add_theme_color_override("font_color",Catalog.tint(selected))
-	effect.text = Catalog.quality(selected)
+	effect.text = Catalog.gear_type(selected)+"   ·   "+Catalog.quality(selected)
 	var spare := selected_index>=0 and bag.worn.has(selected)
 	var full := selected_index<0 and not bag.slots.has("")
-	action.disabled = spare or full
+	var usable := Catalog.can_wear(selected,hero)
+	action.disabled = spare or full or not usable
 	if spare:
 		action.text = "Equipped"
 	elif full:
 		action.text = "Bag full"
+	elif not usable:
+		action.text = "Class cannot use"
 	elif selected_index<0:
 		action.text = "Unequip"
 	else:

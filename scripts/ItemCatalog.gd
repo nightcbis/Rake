@@ -118,6 +118,42 @@ static func price(id: String) -> int:
 static func art(id: String) -> String:
 	return ITEMS[id].get("art",SHAPES[ITEMS[id].slot])
 
+static func gear_type(id: String) -> String:
+	var data: Dictionary = ITEMS[id]
+	if data.slot=="Weapon":
+		if art(id)=="wand":
+			return "Staff"
+		if art(id)=="pike":
+			return "Scythe"
+		if id in ["night_edge"]:
+			return "Knife"
+		return "Sword"
+	if data.slot in ["Armor","Legs","Shoes","Helmet"]:
+		if data.mods.has("Fireball") or data.mods.has("Healing Waters") or data.mods.has("Bone Spear") or data.mods.has("Blood Drain"):
+			return "Cloth"
+		if data.mods.has("Quick Slash") or data.mods.has("Fan of Knives") or data.mods.has("Fang") or data.mods.has("Thorn Dart") or data.mods.has("Regrowth"):
+			return "Leather"
+		return "Plate" if data.mods.get("armor",0)>=15 else "Chain"
+	return "Accessory"
+
+static func can_wear(id: String, hero: String) -> bool:
+	var kind := gear_type(id)
+	if kind=="Accessory":
+		return true
+	if kind=="Staff":
+		return hero in ["Mage","Druid"]
+	if kind=="Scythe":
+		return hero=="Necromancer"
+	if kind=="Knife":
+		return hero=="Rogue"
+	if kind=="Sword":
+		return hero=="Warrior"
+	if kind=="Cloth":
+		return hero in ["Mage","Necromancer"]
+	if kind=="Leather":
+		return hero in ["Rogue","Druid"]
+	return hero=="Warrior"
+
 static func quality(id: String) -> String:
 	return TIERS[tier(id)]+"   ·   "+ITEMS[id].slot
 

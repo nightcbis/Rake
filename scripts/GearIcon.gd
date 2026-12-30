@@ -5,12 +5,14 @@ var item: String
 const Catalog = preload("res://scripts/ItemCatalog.gd")
 var accent: Color
 var rarity_color: Color
+var gear_kind := ""
 var custom := false
 
 func _init(id: String) -> void:
 	item = Catalog.art(id)
 	custom = id not in Catalog.STARTERS
 	rarity_color = Catalog.tint(id)
+	gear_kind = Catalog.gear_type(id)
 	# A dyed body and a rarity-colored rim distinguish pieces of the same type.
 	accent = Color.from_hsv(float(Catalog.ITEMS.keys().find(id)*7%31)/31.0,0.65,0.94)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -119,3 +121,10 @@ func _draw() -> void:
 			_face([32,57,28,41,35,37,42,49],"1ab497")
 			_face([32,57,22,49,28,41],"084745")
 			_face([22,38,32,30,29,36],"e8ffde")
+	# Type marks make armor and weapon families readable at a glance.
+	var type_colors: Dictionary = {"Plate":Color("d6e5f0"),"Chain":Color("9cb3c4"),"Leather":Color("c98b5b"),"Cloth":Color("b98de0"),
+		"Sword":Color("f5d477"),"Knife":Color("d8e6ff"),"Scythe":Color("b9e3ff"),"Staff":Color("a88cff")}
+	var type_color: Color = type_colors.get(gear_kind,Color.TRANSPARENT)
+	if type_color.a>0:
+		draw_circle(Vector2(56,56),5,type_color)
+		draw_circle(Vector2(56,56),5,Color("17202b"),false,1.2,true)

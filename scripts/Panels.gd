@@ -480,7 +480,7 @@ func equip_boots() -> void:
 
 func toggle_gear(id: String, destination := -1, source := -1) -> void:
 	var old_speed: int = player.bag.bonus("speed")
-	if not player.bag.toggle(id,destination,source):
+	if not player.bag.toggle(id,destination,source,ui.chosen_class):
 		return
 	player.speed += player.bag.bonus("speed")-old_speed
 	arena.life = minf(arena.life,arena.max_life)

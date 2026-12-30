@@ -41,7 +41,7 @@ func equipped_in(kind: String) -> String:
 
 # Equipped items live outside the backpack. A click uses the first free cell,
 # while a drag back to the backpack reserves the requested cell.
-func toggle(id: String, destination := -1, source := -1) -> bool:
+func toggle(id: String, destination := -1, source := -1, hero := "") -> bool:
 	if not GEAR.has(id):
 		return false
 	if worn.has(id):
@@ -54,6 +54,8 @@ func toggle(id: String, destination := -1, source := -1) -> bool:
 		worn.erase(id)
 		slots[destination] = id
 	else:
+		if not hero.is_empty() and not Catalog.can_wear(id,hero):
+			return false
 		if source<0:
 			source = slots.find(id)
 		if source<0 or source>=CAPACITY or slots[source]!=id:
