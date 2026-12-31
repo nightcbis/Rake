@@ -110,6 +110,8 @@ static func _validated_run(data: Dictionary) -> Dictionary:
 		return {}
 	if data.level>Passives.MAX_LEVEL or not data.get("passives",[]) is Array or not Passives.new().restore(data.hero,data.level,data.get("passives",[])):
 		return {}
+	if data.has("visited_maps") and (not data.visited_maps is Array or data.visited_maps.any(func(id): return not id is int or id not in range(Court.NAMES.size()))):
+		return {}
 	if data.map_id not in range(Court.NAMES.size()) or data.cleared not in range(Court.SEALS+1):
 		return {}
 	if data.map_id == Court.VILLAGE and (data.cleared != 0 or data.guarding or data.intro):
@@ -272,6 +274,7 @@ static func capture_hero(ui) -> Dictionary:
 	var active = arena.active_controller()
 	var data := {
 		"hero":ui.chosen_class,"slot":ui.character_slot,"maps_cleared":arena.maps_cleared,
+		"visited_maps":arena.visited_maps.duplicate(),
 		"gold":player.gold,"passives":player.passives.chosen.duplicate(),
 		"crafting_resources":player.get_meta("crafting_resources",{}).duplicate(),
 		"bag":player.bag.snapshot(),
@@ -436,6 +439,9 @@ static func restore_hero(ui, data: Dictionary, arriving := false) -> void:
 	var arena = ui.get_parent()
 	var player = arena.player
 	arena.maps_cleared = data.get("maps_cleared",0)
+	arena.visited_maps.assign(data.get("visited_maps",[Court.VILLAGE]))
+	if Court.VILLAGE not in arena.visited_maps:
+		arena.visited_maps.append(Court.VILLAGE)
 	player.gold = data.get("gold",0)
 	player.set_meta("crafting_resources",Crafting.restore(data.get("crafting_resources",{})))
 	player.passives.restore(data.hero,data.level,data.get("passives",[]))

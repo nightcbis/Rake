@@ -30,6 +30,7 @@ var resume: Dictionary = {}
 var destination := {}
 var maps_cleared := 0
 var last_map := -1
+var visited_maps: Array[int] = []
 
 func _enter_tree() -> void:
 	# Set the random layout before Court builds its meshes and collisions.
@@ -67,6 +68,8 @@ func label_at(pos: Vector2, size: int, color: Color) -> Label:
 	return label
 
 func _ready() -> void:
+	if visited_maps.is_empty():
+		visited_maps = [$Court.VILLAGE]
 	if DisplayServer.get_name() != "headless":
 		RenderingServer.frame_post_draw.connect(_report_frame, CONNECT_ONE_SHOT)
 	for clip in ["Stride","Idle"]:
@@ -156,6 +159,32 @@ func portal_open() -> bool:
 
 func waypoint_open() -> bool:
 	return true
+
+func visit_waypoint() -> void:
+	var id: int = $Court.map_id
+	unlock_map(id)
+
+func unlock_map(id: int) -> void:
+	if id not in range($Court.COMBAT_COUNT) and id != $Court.VILLAGE:
+		return
+	if id not in visited_maps:
+		visited_maps.append(id)
+		visited_maps.sort()
+
+func unlock_all_maps() -> void:
+	visited_maps.clear()
+	for id in $Court.NAMES.size():
+		visited_maps.append(id)
+
+func waypoint_destinations() -> Array:
+	var result: Array = []
+	for id in $Court.connected_maps():
+		if id in visited_maps:
+			result.append(id)
+	return result
+
+func _can_waypoint_to(id: int) -> bool:
+	return id in waypoint_destinations()
 
 func _refresh() -> void:
 	if enemy_bar:
@@ -270,8 +299,16 @@ func enter_portal(next := -1) -> void:
 			var choices := range($Court.COMBAT_COUNT)
 			choices.erase(last_map)
 			next = choices.pick_random()
-	if next < 0 or next > $Court.VILLAGE:
+	if next < 0 or next > $Court.VILLAGE or not _can_waypoint_to(next):
 		return
+	_travel_to(next)
+
+func enter_connected_portal(next: int) -> void:
+	if won or life <= 0 or next not in $Court.connected_maps():
+		return
+	_travel_to(next)
+
+func _travel_to(next: int) -> void:
 	won = true
 	_next_map.call_deferred(next)
 

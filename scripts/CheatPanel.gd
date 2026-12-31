@@ -5,6 +5,7 @@ const Catalog = preload("res://scripts/ItemCatalog.gd")
 const Inventory = preload("res://scripts/Inventory.gd")
 const Slot = preload("res://scripts/InventorySlot.gd")
 const Flask = preload("res://scripts/Flask.gd")
+const Court = preload("res://scripts/Court.gd")
 
 var panels
 var balance: Label
@@ -22,6 +23,7 @@ var status: Label
 var spawn_button: Button
 var pool: Array[String] = []
 var potion_index := -1
+var map_unlock := OptionButton.new()
 
 func _init(owner_panels) -> void:
 	panels = owner_panels
@@ -88,7 +90,21 @@ func _init(owner_panels) -> void:
 	detail = _label("",Rect2(124,415,262,26),15,Style.SILVER)
 	spawn_button = Style.button(self,"Spawn item",Rect2(392,391,176,49),_spawn)
 	status = Style.label(self,"",Rect2(12,469,580,35),16,Style.SILVER)
-	Style.button(self,"Esc   ·   Back",Rect2(207,522,190,48),close)
+	_label("Map unlocks",Rect2(36,458,300,26),16,Style.GOLD)
+	for id in Court.COMBAT_COUNT:
+		map_unlock.add_item(Court.NAMES[id])
+		map_unlock.set_item_metadata(map_unlock.item_count-1,id)
+	map_unlock.name = "MapUnlock"
+	map_unlock.add_theme_font_size_override("font_size",17)
+	map_unlock.add_theme_color_override("font_color",Style.IVORY)
+	var map_background := Style.box(Color("14232f"),Color("51616b"))
+	map_background.content_margin_left = 12
+	map_unlock.add_theme_stylebox_override("normal",map_background)
+	Style.place(self,map_unlock,Rect2(36,487,312,42))
+	Style.button(self,"Unlock map",Rect2(364,487,204,42),_unlock_map)
+	Style.button(self,"Unlock all maps",Rect2(36,536,532,42),_unlock_all_maps)
+	status.position.y = 582
+	Style.button(self,"Esc   ·   Back",Rect2(207,620,190,48),close)
 
 func _label(value: String, rect: Rect2, pixels: int, hue: Color) -> Label:
 	var label := Style.label(self,value,rect,pixels,hue)
@@ -124,6 +140,15 @@ func _give_gold() -> void:
 	panels.player.gold += value.to_int()
 	status.text = "Added %d gold." % value.to_int()
 	_refresh()
+
+func _unlock_map() -> void:
+	var id: int = int(map_unlock.get_selected_metadata())
+	panels.arena.unlock_map(id)
+	status.text = "Unlocked %s." % Court.NAMES[id]
+
+func _unlock_all_maps() -> void:
+	panels.arena.unlock_all_maps()
+	status.text = "Unlocked all maps."
 
 func _change_level(step: int) -> void:
 	var battle = panels.arena.population

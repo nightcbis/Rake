@@ -36,12 +36,14 @@ var country := PackedVector2Array([
 ])
 
 var court
+var available: Array = []
 var hover_card: Panel
 var hover_title: Label
 var hover_detail: Label
 
-func open(map_court, choose: Callable, close: Callable) -> void:
+func open(map_court, choose: Callable, close: Callable, unlocked: Array = []) -> void:
 	court = map_court
+	available = unlocked.duplicate()
 	name = "WorldMapSelect"
 	size = Vector2(1280,720)
 	color = Color("030910e8")
@@ -56,7 +58,9 @@ func open(map_court, choose: Callable, close: Callable) -> void:
 	for id in court.NAMES.size():
 		var region := Style.button(self,court.NAMES[id],NODE_RECTS[id],choose.bind(id))
 		region.name = "Map%02d" % id
-		region.tooltip_text = "%s\n%s map" % [court.NAMES[id],MAP_KIND_LABELS[id].capitalize()]
+		var unlocked_map: bool = id in available
+		region.disabled = not unlocked_map
+		region.tooltip_text = ("%s\n%s map" % [court.NAMES[id],MAP_KIND_LABELS[id].capitalize()]) if unlocked_map else ("%s\nLocked — visit its waypoint first" % court.NAMES[id])
 		region.add_theme_color_override("font_color",Color.TRANSPARENT)
 		region.add_theme_color_override("font_hover_color",Color.TRANSPARENT)
 		region.add_theme_color_override("font_pressed_color",Color.TRANSPARENT)

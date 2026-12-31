@@ -38,6 +38,10 @@ const NAMES = ["Mosslight Grotto", "Embermaw Tunnels", "Glassroot Caverns", "Fro
 const COMBAT_COUNT := 7
 const VILLAGE := COMBAT_COUNT
 const PORTAL_RADIUS := 2.25
+const ROUTES := [[1],[0,2,5],[1,3,6],[2,4,6],[3,5,7],[1,4,7],[2,3],[4,5]]
+# These mirror the world-map node positions. X is east/west and Y is north/south.
+const MAP_POINTS := [Vector2(216,465),Vector2(366,324),Vector2(564,214),Vector2(738,329),
+	Vector2(990,459),Vector2(588,524),Vector2(858,174),Vector2(998,550)]
 const LIGHT = ["a2e8a5", "ff994d", "55ebdb", "b6dcff", "d5a5ff", "ffda76", "d0c0a0", "66ffdc"]
 const ROCK = ["635e50", "54443e", "465964", "718697", "514c61", "827d71", "706050"]
 const SOIL = ["87785d", "80624c", "778081", "9eb2bc", "756778", "b69b61", "908070"]
@@ -75,6 +79,7 @@ var patrol_sites: Array[Vector3] = []
 var exit_position: Vector3
 var waypoint_position: Vector3
 var portal := Node3D.new()
+var travel_portals: Array[Dictionary] = []
 var rng := RandomNumberGenerator.new()
 var walls := StaticBody3D.new()
 var surface := ShaderMaterial.new()
@@ -104,6 +109,7 @@ func _ready() -> void:
 		Village.new().build(self)
 		waypoint_position = exit_position
 		_build_portal()
+		_build_travel_portals()
 		portal.show()
 		return
 	if map_seed == 0:
@@ -139,6 +145,7 @@ func _ready() -> void:
 		waypoint_position = spawn_points[0]+Vector3(0,0,3.2)
 		dungeon.build_landmarks(self)
 		_build_portal()
+		_build_travel_portals()
 		return
 	_look()
 	dungeon = Dungeon.new()
@@ -146,6 +153,7 @@ func _ready() -> void:
 	dungeon.build(self)
 	waypoint_position = spawn_points[0]+Vector3(0,0,3.2)
 	_build_portal()
+	_build_travel_portals()
 	portal.rotation.y = atan2(-dungeon.forward.x,-dungeon.forward.y)
 
 func _layout() -> void:
@@ -527,6 +535,63 @@ func waypoint_at(pointer: Vector2, at: Vector3) -> bool:
 	if at.distance_squared_to(waypoint_position) > 3.25*3.25:
 		return false
 	return _portal_pointer_at(pointer)
+
+func connected_portal_at(pointer: Vector2, at: Vector3) -> int:
+	for entry in travel_portals:
+		var base: Vector3 = entry.position
+		if at.distance_squared_to(base) > 3.25*3.25:
+			continue
+		var node: Node3D = entry.node
+		var face := Plane(node.global_basis.z,node.global_position)
+		var camera := get_viewport().get_camera_3d()
+		var hit = face.intersects_ray(camera.project_ray_origin(pointer),camera.project_ray_normal(pointer))
+		if hit != null and hit.y >= 0 and node.global_position.distance_squared_to(hit) <= 1.75*1.75:
+			return entry.id
+	return -1
+
+func connected_portal_hover(pointer: Vector2, at: Vector3) -> String:
+	var id := connected_portal_at(pointer,at)
+	return NAMES[id] if id>=0 else ""
+
+func connected_maps() -> Array:
+	return ROUTES[map_id].duplicate()
+
+func _travel_direction(destination: int) -> Vector3:
+	var delta: Vector2 = MAP_POINTS[destination]-MAP_POINTS[map_id]
+	var direction := Vector3(delta.x,0,delta.y)
+	return direction.normalized() if direction.length_squared()>0 else Vector3.FORWARD
+
+func _travel_position(destination: int) -> Vector3:
+	if map_id==VILLAGE:
+		# Keep both town exits on the north side of the square, clear of the arch.
+		return Vector3(-1.65 if destination==OUTDOOR else 1.65,0,-7.0)
+	var direction := _travel_direction(destination)
+	var candidate := spawn_points[0]+direction*6.2
+	if walkable(candidate):
+		return candidate
+	candidate = spawn_points[0]+direction*3.6
+	return candidate if walkable(candidate) else spawn_points[0]+direction*2.0
+
+func _build_travel_portals() -> void:
+	travel_portals.clear()
+	for destination in connected_maps():
+		var base := _travel_position(destination)
+		var node := Node3D.new()
+		node.name = "PortalTo"+NAMES[destination].replace(" ","")
+		node.position = base+Vector3.UP*1.55
+		node.rotation.y = atan2(-_travel_direction(destination).x,-_travel_direction(destination).z)
+		add_child(node)
+		var rim := ring(1.18,Color(LIGHT[destination]),2.0)
+		rim.rotation.x = PI/2
+		rim.reparent(node)
+		rim.position = Vector3.ZERO
+		var vortex := portal_surface(Vector2(2.35,2.35),Color(LIGHT[destination]))
+		vortex.position.z = 0.02
+		node.add_child(vortex)
+		var lamp := _lamp(node.position,Color(LIGHT[destination]),3.0,4.0)
+		lamp.reparent(node)
+		lamp.position = Vector3(0,0,0)
+		travel_portals.append({"id":destination,"node":node,"position":base})
 
 func village_waypoint_at(pointer: Vector2, at: Vector3) -> bool:
 	return waypoint_at(pointer,at)

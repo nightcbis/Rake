@@ -25,6 +25,7 @@ const Style = preload("res://scripts/MenuStyle.gd")
 const RunSave = preload("res://scripts/RunSave.gd")
 var world_map: Control
 var portal_menu: ColorRect
+var portal_hint: Label
 var pause_panel: Control
 var pause_frame: Panel
 const CheatPanel = preload("res://scripts/CheatPanel.gd")
@@ -54,6 +55,9 @@ func _ready():
 	potion_stacks = [flasks[0],flasks[1],Flask.new(reserve,Flask.STRENGTH[reserve],0)]
 
 	_build_inventory()
+	portal_hint = Style.label(self,"",Rect2(0,0,320,34),17,Style.IVORY,true)
+	portal_hint.add_theme_color_override("font_outline_color",Color("071018"))
+	portal_hint.hide()
 
 	# Create skill tree panel
 	skill_tree_panel = create_panel("Skill Tree", 560, 440, Vector2(360, 140))
@@ -85,7 +89,7 @@ func _build_pause() -> void:
 	Style.ornament(frame,Vector2(218,97),250)
 	_build_settings()
 	cheats = CheatPanel.new(self)
-	Style.place(pause_panel,cheats,Rect2(338,61,604,598))
+	Style.place(pause_panel,cheats,Rect2(338,30,604,660))
 	Style.button(frame,"Settings",Rect2(50,119,336,50),_open_settings)
 	Style.button(frame,"Cheats",Rect2(50,179,336,50),cheats.open)
 	save_button = Style.button(frame,"Save Game",Rect2(50,239,336,50),_save_game,true)
@@ -294,10 +298,11 @@ func _close_map() -> void:
 	get_tree().paused = false
 
 func _open_portal_menu() -> void:
+	arena.visit_waypoint()
 	get_tree().paused = true
 	portal_menu = WorldMapSelect.new()
 	add_child(portal_menu)
-	portal_menu.open(court,_choose_map,_close_portal_menu)
+	portal_menu.open(court,_choose_map,_close_portal_menu,arena.waypoint_destinations())
 
 func _close_portal_menu() -> void:
 	portal_menu.hide()
@@ -308,6 +313,20 @@ func _close_portal_menu() -> void:
 func _choose_map(id: int) -> void:
 	_close_portal_menu()
 	arena.enter_portal(id)
+
+func _process(_delta: float) -> void:
+	if not is_instance_valid(portal_hint) or get_tree().paused or arena.won or arena.life<=0:
+		if is_instance_valid(portal_hint):
+			portal_hint.hide()
+		return
+	var pointer: Vector2 = arena.aim_pointer(get_viewport().get_mouse_position())
+	var destination: String = court.connected_portal_hover(pointer,player.position)
+	if destination.is_empty() or get_viewport().gui_get_hovered_control():
+		portal_hint.hide()
+		return
+	portal_hint.text = "Portal to  "+destination
+	portal_hint.position = pointer+Vector2(18,18)
+	portal_hint.show()
 
 func _input(event: InputEvent) -> void:
 	if cheats.visible:
@@ -370,6 +389,11 @@ func _input(event: InputEvent) -> void:
 			if event.button_index == MOUSE_BUTTON_LEFT:
 				var pointer: Vector2 = arena.aim_pointer(event.position)
 				if ui.town_portal.interact(pointer) or (trade and trade.interact(pointer)):
+					get_viewport().set_input_as_handled()
+					return
+				var destination: int = court.connected_portal_at(pointer,player.position)
+				if destination>=0:
+					arena.enter_connected_portal(destination)
 					get_viewport().set_input_as_handled()
 					return
 				if court.waypoint_at(pointer,player.position):
