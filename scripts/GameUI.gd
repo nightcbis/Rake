@@ -24,10 +24,16 @@ var graphics_glow := true
 var graphics_shadows := true
 var graphics_fog := true
 var graphics_scale := 100
+var hud_scale := 90
 var frame_cap := 60
 var manual_frame_cap := 60
 var graphics_vsync := true
 var show_fps := true
+const AUTOSAVE_DELAY := 0.45
+const AUTOSAVE_INTERVAL := 3.0
+var autosave_pending := false
+var autosave_delay := 0.0
+var autosave_elapsed := 0.0
 var chosen_class = ""
 var character_slot := 1
 var max_mana = 0
@@ -49,6 +55,7 @@ func save_controls(draft: Dictionary = {}) -> Error:
 	settings.set_value("graphics","shadows",graphics_shadows)
 	settings.set_value("graphics","fog",graphics_fog)
 	settings.set_value("graphics","scale",graphics_scale)
+	settings.set_value("graphics","hud_scale",hud_scale)
 	settings.set_value("graphics","frame_cap",frame_cap)
 	settings.set_value("graphics","manual_frame_cap",manual_frame_cap)
 	settings.set_value("graphics","vsync",graphics_vsync)
@@ -74,10 +81,46 @@ func apply_graphics() -> void:
 		environment.fog_enabled = graphics_fog
 	var moon := arena.get_node("Moon") as DirectionalLight3D
 	moon.shadow_enabled = graphics_shadows
-	moon.directional_shadow_max_distance = 42.0 * graphics_scale / 100.0
+	# Keep shadows visible across the full overhead zoom range. This distance is
+	# independent of 3D render scale so lowering resolution does not remove them.
+	moon.directional_shadow_max_distance = 96.0
 	get_viewport().scaling_3d_scale = graphics_scale / 100.0
 	Engine.max_fps = manual_frame_cap if frame_cap == -1 else frame_cap
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if graphics_vsync else DisplayServer.VSYNC_DISABLED)
+	apply_hud_scale()
+
+func apply_hud_scale() -> void:
+	var arena := get_parent()
+	if not is_instance_valid(arena):
+		return
+	var active = arena.active_controller()
+	if active == null or not is_instance_valid(active.hud):
+		return
+	var viewport_size := get_viewport().get_visible_rect().size
+	if active.hud.has_method("set_edge_scale"):
+		active.hud.set_edge_scale(hud_scale,viewport_size)
+
+func request_autosave() -> void:
+	if chosen_class.is_empty():
+		return
+	autosave_pending = true
+	autosave_delay = AUTOSAVE_DELAY
+
+func autosave_now() -> Error:
+	if chosen_class.is_empty():
+		return ERR_UNAVAILABLE
+	autosave_pending = false
+	autosave_delay = 0.0
+	autosave_elapsed = 0.0
+	return RunSave.write_run(self)
+
+func _flush_autosave() -> void:
+	if chosen_class.is_empty():
+		return
+	autosave_pending = false
+	autosave_delay = 0.0
+	autosave_elapsed = 0.0
+	RunSave.write_run(self)
 
 func _ready():
 	var settings := ConfigFile.new()
@@ -105,6 +148,7 @@ func _ready():
 		graphics_shadows = settings.get_value("graphics","shadows",true)
 		graphics_fog = settings.get_value("graphics","fog",true)
 		graphics_scale = clampi(settings.get_value("graphics","scale",100),70,100)
+		hud_scale = clampi(settings.get_value("graphics","hud_scale",90),50,150)
 		frame_cap = settings.get_value("graphics","frame_cap",60)
 		manual_frame_cap = clampi(settings.get_value("graphics","manual_frame_cap",60),30,240)
 		graphics_vsync = settings.get_value("graphics","vsync",true)
@@ -142,7 +186,12 @@ func choose(choice: String) -> void:
 		menu.queue_free()
 
 	get_tree().paused = false
-	get_parent().player.equip_class(choice)
+	var player = get_parent().player
+	player.equip_class(choice)
+	if not player.skill_used.is_connected(_skill_used):
+		player.skill_used.connect(_skill_used)
+	if not player.bag.equipment_changed.is_connected(_equipment_changed):
+		player.bag.equipment_changed.connect(_equipment_changed)
 	panels = load("res://scripts/Panels.gd").new()
 	add_child(panels)
 	
@@ -165,8 +214,28 @@ func choose(choice: String) -> void:
 	add_child(minimap)
 	add_child(MouseLook.new())
 	apply_graphics()
+	if get_parent().resume.is_empty() and get_parent().destination.is_empty():
+		# A new character is usable immediately, so persist the character before
+		# returning control to the player.
+		autosave_now()
+	else:
+		request_autosave()
+
+func _skill_used() -> void:
+	request_autosave()
+
+func _equipment_changed() -> void:
+	request_autosave()
 
 func _process(delta):
+	if not chosen_class.is_empty():
+		autosave_elapsed += delta
+		if autosave_pending:
+			autosave_delay -= delta
+			if autosave_delay<=0.0:
+				_flush_autosave()
+		elif autosave_elapsed>=AUTOSAVE_INTERVAL:
+			_flush_autosave()
 	if get_tree().paused:
 		return
 

@@ -53,7 +53,8 @@ func take_hit(amount := Encounter.MOB_DAMAGE) -> void:
 	if arena.life<=0 or invulnerable>0 or hero.travel_time>0:
 		return
 	invulnerable = 0.48
-	arena.damage_player(amount*0.5 if bark_time>0 else amount)
+	var bark_reduction := 0.25 if bark_time>0 and hero.bag.skill_modifier("Druid","Barkskin")=="bark_reflect" else (0.5 if bark_time>0 else 1.0)
+	arena.damage_player(amount*bark_reduction)
 
 func _input(event: InputEvent) -> void:
 	update_pointer(event)
@@ -72,7 +73,10 @@ func _unhandled_input(event: InputEvent) -> void:
 	get_viewport().set_input_as_handled()
 
 func skill_stats(key: String, wolf: bool) -> Dictionary:
-	return hero.bag.enhance("Druid",Skills.stats(key,ranks,wolf))
+	var data: Dictionary = hero.bag.enhance("Druid",Skills.stats(key,ranks,wolf))
+	if data.id=="Fang" and hero.bag.skill_modifier("Druid","Fang")=="fang_harvest":
+		data.heal = 5
+	return data
 
 func dock_attack(slot: String) -> void:
 	var key := loadout.skill_for(slot)
@@ -205,10 +209,13 @@ func attack(key: String, aim: Vector3) -> bool:
 		"Bloom":
 			hero.play_cast("Channel",0.75)
 			arena.restore_life(data.heal)
+			if hero.bag.skill_modifier("Druid","Regrowth")=="regrowth_mana":
+				ui.recover_resource(20)
 			_effect("Bloom",start,start,1.15)
 		"Bark":
 			hero.play_cast("Guard",0.5)
 			bark(data.duration)
+			arena.restore_life(data.heal)
 		"Moon","Hail":
 			hero.play_cast("Channel",0.86)
 			var pulses := 4 if data.id=="Hail" else 3
@@ -236,7 +243,7 @@ func _maul(start: Vector3, heading: Vector3, data: Dictionary) -> void:
 			end = unit.body.position
 			break
 	_effect(data.id,start,end,0.32 if single else 0.49)
-	if hit and not single:
+	if hit and data.heal>0:
 		arena.restore_life(data.heal)
 
 func _throw(start: Vector3, end: Vector3, damage: int) -> void:
@@ -294,6 +301,12 @@ func _physics_process(delta: float) -> void:
 		if moon.time<=0:
 			moon.remaining -= 1
 			moon.time += MOON_INTERVAL
+			if moon.data.id=="Moon" and hero.bag.skill_modifier("Druid","Moonfall")=="seeking_moons":
+				var nearest := battle.nearest(moon.pos,5.0)
+				if nearest:
+					moon.pos = nearest.body.position
+					if is_instance_valid(moon.fx):
+						moon.fx.target = moon.pos
 			for unit in battle.nearby(moon.pos,moon.data.radius):
 				if moon.data.id=="Hail":
 					unit.stun = maxf(unit.stun,moon.data.stun)

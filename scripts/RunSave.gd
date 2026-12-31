@@ -5,6 +5,7 @@ static var legacy_slot := "user://rake-run.save"
 const Passives = preload("res://scripts/Passives.gd")
 const MAGIC := 0x52414B45
 const VERSION := 1
+const MAX_CHARACTERS := 25
 const CLASSES := {"Mage":[100,0.2],"Necromancer":[80,0.15],"Rogue":[60,0.1],"Warrior":[0,0.0],"Druid":[90,0.18]}
 const Combat = preload("res://scripts/CombatSave.gd")
 const Court = preload("res://scripts/Court.gd")
@@ -23,6 +24,26 @@ static func character_id(hero: String, slot: int) -> String:
 
 static func run_id(data: Dictionary) -> String:
 	return character_id(data.hero,data.get("slot",1))
+
+static func normalized_character_name(value: String) -> String:
+	return value.strip_edges().to_lower()
+
+static func character_name_taken(value: String, ignore_id := "") -> bool:
+	var wanted := normalized_character_name(value)
+	if wanted.is_empty():
+		return false
+	var runs := saved_runs()
+	for id in runs:
+		if id==ignore_id:
+			continue
+		var data: Dictionary = runs[id]
+		var stored: String = str(data.get("bag",{}).get("name",""))
+		if normalized_character_name(stored)==wanted:
+			return true
+	return false
+
+static func character_limit_reached() -> bool:
+	return saved_runs().size()>=MAX_CHARACTERS
 
 static func next_slot(hero: String) -> int:
 	var runs := saved_runs()
@@ -123,14 +144,18 @@ static func _validated_run(data: Dictionary) -> Dictionary:
 	for amount in data.charges:
 		if not amount is int or amount<0:
 			return {}
-	if data.has("bag") and (not data.bag is Dictionary or not Inventory.valid(data.bag)):
-		return {}
+	if data.has("bag"):
+		if not data.bag is Dictionary:
+			return {}
+		Inventory.restore_moved_slots(data.bag,data.hero)
+		if not Inventory.valid(data.bag):
+			return {}
 	var has_reserve: bool = data.has("bag") and data.bag.slots.has(Inventory.RESERVE)
 	if has_reserve!=(data.charges.size()==3 and data.charges[2]>0):
 		return {}
 	if not data.get("gold",0) is int or data.get("gold",0)<0 or not data.get("gold_drops",[]) is Array:
 		return {}
-	if not data.get("boss_defeated",false) is bool or not data.get("open_chests",[]) is Array:
+	if not data.get("map_credited",false) is bool or not data.get("boss_defeated",false) is bool or not data.get("open_chests",[]) is Array:
 		return {}
 	if not data.get("gear_drops",[]) is Array:
 		return {}
@@ -166,6 +191,13 @@ static func write_run(ui) -> Error:
 	var arena = ui.get_parent()
 	if arena.life<=0 or arena.won or not CLASSES.has(ui.chosen_class):
 		return ERR_UNAVAILABLE
+	var id := character_id(ui.chosen_class,ui.character_slot)
+	var runs := saved_runs()
+	if not runs.has(id) and runs.size()>=MAX_CHARACTERS:
+		return ERR_ALREADY_EXISTS
+	var nickname: String = arena.player.bag.character_name
+	if not nickname.is_empty() and character_name_taken(nickname,id):
+		return ERR_ALREADY_EXISTS
 	if _finish_transfer(read_stash()) != OK:
 		return ERR_FILE_CANT_WRITE
 	var data := capture(ui)
@@ -282,7 +314,7 @@ static func capture_hero(ui) -> Dictionary:
 		"travel_cooldown":player.travel_cooldown,"life":arena.life,"mana":ui.mana,
 		"max_mana":ui.max_mana,"boots":bag.equipped,"learned":bag.learned,
 		"charges":bag.potion_stacks.map(func(flask): return flask.charges),
-		"speed":player.speed
+		"speed":player.speed,"base_speed":player.base_speed
 	}
 	if not active:
 		return data
@@ -308,7 +340,9 @@ static func capture_hero(ui) -> Dictionary:
 			data.lich = active.lich_time
 			data.allies = []
 			for unit in battle.allies:
-				data.allies.append(_fighter(unit))
+				var ally := _fighter(unit)
+				ally.raise_bonus = unit.raise_bonus
+				data.allies.append(ally)
 		"Rogue","Warrior","Druid":
 			data.ranks = active.ranks
 			if arena.druid:
@@ -327,7 +361,7 @@ static func capture(ui) -> Dictionary:
 	if ui.panels.trade:
 		data.market_stock = ui.panels.trade.stock.duplicate()
 	data.merge({
-		"map_id":court.map_id,"last_map":arena.last_map,"map_seed":court.map_seed,"layout_state":court.layout_state,
+		"map_id":court.map_id,"map_credited":arena.map_credited,"last_map":arena.last_map,"map_seed":court.map_seed,"layout_state":court.layout_state,
 		"cleared":arena.cleared,"intro":arena.intro,"explored":ui.minimap.snapshot(),
 		"guarding":arena.guarding,"foe":arena.foe.position,"enemy_life":arena.enemy_life,"timer":arena.timer,
 		"position":player.position,"velocity":player.velocity,"travel_time":player.travel_time,
@@ -432,6 +466,10 @@ static func restore(ui, data: Dictionary) -> void:
 	if active:
 		Combat.restore(active,data)
 	arena.enemy_life = data.enemy_life
+	if court.map_id!=Court.VILLAGE and arena.portal_open():
+		# Older saves deferred the award until travel. Never credit a restored kill twice.
+		arena.map_credited = data.get("map_credited",false)
+		arena.map_completed()
 	arena._refresh()
 
 static func restore_hero(ui, data: Dictionary, arriving := false) -> void:
@@ -446,12 +484,17 @@ static func restore_hero(ui, data: Dictionary, arriving := false) -> void:
 	player.set_meta("crafting_resources",Crafting.restore(data.get("crafting_resources",{})))
 	player.passives.restore(data.hero,data.level,data.get("passives",[]))
 	player.travel_cooldown = data.travel_cooldown
-	player.speed = data.speed
 	ui.get_node("Crosshair")._follow()
 	arena.life = data.life
 	ui.max_mana = data.max_mana
 	ui.mana = data.mana
 	player.bag.restore(data.get("bag",{}),data.boots)
+	player.base_speed = data.get("base_speed",data.speed)
+	if not data.has("base_speed"):
+		# Older saves included exactly one speed per equipped speed affix.
+		for id in player.bag.worn:
+			if Inventory.GEAR[id].mods.has("speed"):
+				player.base_speed -= 1.0
 	# Move relics made by an older build from the crafting ledger into the bag.
 	var resources: Dictionary = player.get_meta("crafting_resources",{})
 	for relic in Crafting.ITEMS:
@@ -513,7 +556,7 @@ static func _restore_class(active, data: Dictionary, arriving: bool) -> void:
 				if arriving:
 					var angle: float = TAU*battle.allies.size()/maxi(1,data.allies.size())
 					state.at = active.hero.position+Vector3.RIGHT.rotated(Vector3.UP,angle)*1.24
-				var ally = battle.summon(state.kind,state.at)
+				var ally = battle.summon(state.kind,state.at,state.get("raise_bonus",0))
 				if ally:
 					_apply_fighter(ally,state)
 		"Rogue","Warrior","Druid":

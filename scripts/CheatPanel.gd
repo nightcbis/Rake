@@ -16,11 +16,16 @@ var up: Button
 var talent_hint: Label
 var item_type := OptionButton.new()
 var rarity := OptionButton.new()
+var preview_row := Control.new()
 var preview := Slot.new()
 var title: Label
 var detail: Label
+var effect: Label
 var status: Label
 var spawn_button: Button
+var randomize_button: Button
+var missing_icon: Label
+var pending_roll := ""
 var pool: Array[String] = []
 var potion_index := -1
 var map_unlock := OptionButton.new()
@@ -30,9 +35,9 @@ func _init(owner_panels) -> void:
 	name = "Cheats"
 	hide()
 	add_theme_stylebox_override("panel",Style.box(Style.INK,Color("947c50"),10))
-	Style.label(self,"Cheats",Rect2(0,14,604,54),36,Style.IVORY,true)
-	Style.ornament(self,Vector2(302,77),265)
-	balance = _label("Gold",Rect2(36,101,190,44),21,Style.GOLD)
+	Style.label(self,"Cheats",Rect2(0,8,740,50),36,Style.IVORY,true)
+	Style.ornament(self,Vector2(370,64),265)
+	balance = _label("Gold",Rect2(36,82,280,42),21,Style.GOLD)
 	amount.name = "GoldAmount"
 	amount.text = "100"
 	amount.max_length = 7
@@ -43,24 +48,26 @@ func _init(owner_panels) -> void:
 	amount.add_theme_stylebox_override("normal",Style.box(Color("14232f"),Color("51616b")))
 	amount.add_theme_stylebox_override("focus",Style.box(Color("14232f"),Style.GOLD))
 	amount.text_submitted.connect(func(_value: String): _give_gold())
-	Style.place(self,amount,Rect2(235,101,143,44))
-	Style.button(self,"Add gold",Rect2(392,101,176,44),_give_gold)
-	level = _label("Level",Rect2(36,164,188,44),21,Style.GOLD)
-	down = Style.button(self,"Level down",Rect2(235,164,160,44),_change_level.bind(-1))
-	up = Style.button(self,"Level up",Rect2(408,164,160,44),_change_level.bind(1))
-	talent_hint = _label("",Rect2(36,217,532,26),15,Style.SILVER)
-	Style.ornament(self,Vector2(302,262),532)
-	_label("Item type",Rect2(36,280,300,26),16,Style.GOLD)
-	_label("Rarity",Rect2(364,280,200,26),16,Style.GOLD)
+	Style.place(self,amount,Rect2(332,82,178,42))
+	Style.button(self,"Add gold",Rect2(526,82,178,42),_give_gold)
+	level = _label("Level",Rect2(36,136,280,42),21,Style.GOLD)
+	down = Style.button(self,"Level down",Rect2(332,136,178,42),_change_level.bind(-1))
+	up = Style.button(self,"Level up",Rect2(526,136,178,42),_change_level.bind(1))
+	talent_hint = _label("",Rect2(36,185,668,26),15,Style.SILVER)
+	Style.ornament(self,Vector2(370,224),668)
+	_label("Item type",Rect2(36,236,362,26),16,Style.GOLD)
+	_label("Rarity",Rect2(416,236,288,26),16,Style.GOLD)
 	for slot in Catalog.SPAWN_TYPES:
 		for kind in Catalog.SPAWN_TYPES[slot]:
+			if not Catalog.can_wear_type(kind,panels.ui.chosen_class):
+				continue
 			var caption: String = Catalog.SLOT_LABELS.get(slot,slot)
 			if kind!="Accessory":
 				caption += " - "+kind
 			item_type.add_item(caption)
 			item_type.set_item_metadata(item_type.item_count-1,[slot,kind])
-	for i in panels.potion_stacks.size():
-		item_type.add_item(panels.potion_stacks[i].title())
+	for i in panels.flasks.size():
+		item_type.add_item(panels.flasks[i].title())
 		item_type.set_item_metadata(item_type.item_count-1,["Potion",i])
 	for tier in Catalog.TIERS:
 		rarity.add_item(tier)
@@ -78,19 +85,25 @@ func _init(owner_panels) -> void:
 		popup.add_theme_stylebox_override("hover",Style.box(Color("2c4253"),Style.GOLD))
 		popup.add_theme_color_override("font_color",Style.IVORY)
 		option.item_selected.connect(_choose_item)
-	Style.place(self,item_type,Rect2(36,311,312,44))
-	Style.place(self,rarity,Rect2(364,311,204,44))
+	Style.place(self,item_type,Rect2(36,266,364,42))
+	Style.place(self,rarity,Rect2(416,266,288,42))
+	Style.place(self,preview_row,Rect2(0,320,740,100))
 	preview.comparison_hero = panels.ui.chosen_class
 	preview.comparison_bag = panels.player.bag
 	preview.disabled = true
 	preview.add_theme_color_override("font_disabled_color",Color.TRANSPARENT)
-	Style.place(self,preview,Rect2(36,379,74,74))
-	title = _label("",Rect2(124,384,262,29),18,Style.IVORY)
+	Style.place(preview_row,preview,Rect2(36,11,80,80))
+	missing_icon = Style.label(preview,"×",Rect2(0,0,80,80),58,Color("ff625e"))
+	title = _label("",Rect2(130,0,384,28),18,Style.IVORY,preview_row)
 	title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	detail = _label("",Rect2(124,415,262,26),15,Style.SILVER)
-	spawn_button = Style.button(self,"Spawn item",Rect2(392,391,176,49),_spawn)
-	status = Style.label(self,"",Rect2(12,469,580,35),16,Style.SILVER)
-	_label("Map unlocks",Rect2(36,458,300,26),16,Style.GOLD)
+	detail = _label("",Rect2(130,28,384,72),14,Style.SILVER,preview_row)
+	detail.vertical_alignment = VERTICAL_ALIGNMENT_TOP
+	randomize_button = Style.button(preview_row,"Randomize",Rect2(526,4,178,42),_randomize)
+	spawn_button = Style.button(preview_row,"Spawn item",Rect2(526,56,178,42),_spawn,true)
+	effect = Style.label(self,"",Rect2(36,423,668,46),15,Style.SILVER)
+	effect.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	Style.ornament(self,Vector2(370,480),668)
+	_label("Map unlocks",Rect2(36,489,300,26),16,Style.GOLD)
 	for id in Court.COMBAT_COUNT:
 		map_unlock.add_item(Court.NAMES[id])
 		map_unlock.set_item_metadata(map_unlock.item_count-1,id)
@@ -100,14 +113,14 @@ func _init(owner_panels) -> void:
 	var map_background := Style.box(Color("14232f"),Color("51616b"))
 	map_background.content_margin_left = 12
 	map_unlock.add_theme_stylebox_override("normal",map_background)
-	Style.place(self,map_unlock,Rect2(36,487,312,42))
-	Style.button(self,"Unlock map",Rect2(364,487,204,42),_unlock_map)
-	Style.button(self,"Unlock all maps",Rect2(36,536,532,42),_unlock_all_maps)
-	status.position.y = 582
-	Style.button(self,"Esc   ·   Back",Rect2(207,620,190,48),close)
+	Style.place(self,map_unlock,Rect2(36,520,292,42))
+	Style.button(self,"Unlock map",Rect2(342,520,158,42),_unlock_map)
+	Style.button(self,"Unlock all maps",Rect2(514,520,190,42),_unlock_all_maps)
+	status = Style.label(self,"",Rect2(24,566,692,30),16,Style.SILVER)
+	Style.button(self,"Esc   ·   Back",Rect2(275,599,190,43),close)
 
-func _label(value: String, rect: Rect2, pixels: int, hue: Color) -> Label:
-	var label := Style.label(self,value,rect,pixels,hue)
+func _label(value: String, rect: Rect2, pixels: int, hue: Color, parent: Control = self) -> Label:
+	var label := Style.label(parent,value,rect,pixels,hue)
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	return label
 
@@ -117,6 +130,7 @@ func open() -> void:
 	_choose_item()
 
 func close() -> void:
+	_discard_roll()
 	hide()
 	panels.pause_frame.show()
 
@@ -130,7 +144,9 @@ func _refresh() -> void:
 	talent_hint.text = "Unspent talent points   ·   %d" % player.passives.points(battle.level)
 	if not down.disabled and player.passives.points(battle.level-1)<0:
 		talent_hint.text = "Level down will remove the most recently learned talent."
-	spawn_button.disabled = not player.bag.slots.has("") and not (potion_index>=0 and player.bag.slots.has(Inventory.FLASKS[potion_index]))
+	randomize_button.disabled = potion_index>=0 or (rarity.selected==Catalog.TIERS.find("Unique") and pool.size()<=1)
+	var can_stack: bool = potion_index>=0 and player.bag.slots.has(Inventory.FLASKS[potion_index])
+	spawn_button.disabled = preview.item.is_empty() or (not player.bag.slots.has("") and not can_stack)
 
 func _give_gold() -> void:
 	var value := amount.text.strip_edges()
@@ -138,6 +154,7 @@ func _give_gold() -> void:
 		status.text = "Enter a positive whole number."
 		return
 	panels.player.gold += value.to_int()
+	panels.ui.request_autosave()
 	status.text = "Added %d gold." % value.to_int()
 	_refresh()
 
@@ -170,49 +187,104 @@ func _change_level(step: int) -> void:
 	active.hud.unlock_time = 0
 	active.hud._refresh()
 	panels.arena._refresh()
+	panels.ui.request_autosave()
+	_choose_item()
 	status.text = "Level set to %d." % target
 	if excess:
 		status.text += " Removed the most recent talent."
-	_refresh()
+
+func _discard_roll() -> void:
+	# A rejected random preview has no owner. Spawned items must stay in the catalog.
+	if pending_roll:
+		Catalog.ITEMS.erase(pending_roll)
+		pending_roll = ""
 
 func _choose_item(_index := 0) -> void:
 	var choice: Array = item_type.get_selected_metadata()
 	potion_index = choice[1] if choice[0]=="Potion" else -1
 	rarity.disabled = potion_index>=0
 	rarity.text = "Not applicable" if rarity.disabled else Catalog.TIERS[rarity.selected]
+	pool.clear()
+	if potion_index<0 and rarity.selected==Catalog.TIERS.find("Unique"):
+		pool = Catalog.spawn_pool(choice[0],choice[1],rarity.selected)
+		for i in pool.size():
+			pool[i] = Catalog.unique_at_level(pool[i],panels.arena.population.level)
+		# Shared equipment can have variants for several classes. Show the active skill first.
+		var preferred := pool.find_custom(func(id): return Catalog.SKILLS[Catalog.ITEMS[id].skill][0]==panels.ui.chosen_class)
+		if preferred>0:
+			pool.push_front(pool.pop_at(preferred))
+	_show_preview()
+
+func _randomize() -> void:
+	if randomize_button.disabled:
+		return
+	if pool.size()>1:
+		# Fixed Uniques can only change to another design for this same item type.
+		pool.push_front(pool.pop_at(randi_range(1,pool.size()-1)))
+	_show_preview()
+
+func _show_preview() -> void:
+	_discard_roll()
 	status.text = ""
+	effect.text = ""
 	if potion_index>=0:
-		var stack: Flask = panels.potion_stacks[potion_index]
+		var stack: Flask = panels.flasks[potion_index]
 		preview.display_item(Inventory.FLASKS[potion_index],stack)
 		preview.count.text = ""
 		preview.glyph.modulate = Color.WHITE
 		title.text = stack.title()
 		detail.text = stack.effect()
 	else:
-		pool = Catalog.spawn_pool(choice[0],choice[1],rarity.selected)
-		_preview_gear()
+		var id := ""
+		if rarity.selected==Catalog.TIERS.find("Unique"):
+			if not pool.is_empty():
+				id = pool.front()
+		else:
+			var choice: Array = item_type.get_selected_metadata()
+			pending_roll = Catalog.random_item_for(choice[0],choice[1],rarity.selected,panels.arena.population.level)
+			id = pending_roll
+		preview.display_item(id,null)
+		title.text = Catalog.ITEMS[id].name if id else "No uniques exist for this slot"
+		detail.text = _preview_stats(id) if id else ""
+		if id and Catalog.ITEMS[id].has("skill_modifier"):
+			var hero: String = panels.ui.chosen_class
+			var active: bool = Catalog.SKILLS[Catalog.ITEMS[id].skill][0]==hero
+			effect.text = Catalog.modifier_text(id,hero)
+			effect.add_theme_color_override("font_color",preview.tint if active else Style.SILVER)
+	effect.visible = not effect.text.is_empty()
+	preview_row.position.y = 320 if effect.visible else 344
+	missing_icon.visible = preview.item.is_empty()
+	var rows := 0 if detail.text.is_empty() else detail.text.count("\n")+1
+	title.position.y = 36-12*rows
+	detail.position.y = title.position.y+28
+	title.add_theme_color_override("font_color",Color("ff8580") if missing_icon.visible else preview.tint)
 	preview.add_theme_stylebox_override("disabled",preview.normal)
-	title.add_theme_color_override("font_color",preview.tint)
 	_refresh()
-	if spawn_button.disabled:
+	if spawn_button.disabled and preview.item:
 		status.text = "Backpack full. Free a slot to spawn this item."
 
-func _preview_gear() -> void:
-	preview.display_item(pool.front(),null)
-	title.text = Catalog.ITEMS[preview.item].name
-	detail.text = "Ready to equip" if Catalog.can_wear(preview.item,panels.ui.chosen_class) else "Requires another class"
-	if pool.size()>1:
-		detail.text += "   ·   %d variants" % pool.size()
+func _preview_stats(id: String) -> String:
+	# Keep the roll visible while the pointer stays on Randomize.
+	var stats := PackedStringArray()
+	var skill := ""
+	for key in Catalog.ITEMS[id].mods:
+		var line := Catalog.describe(id,key,panels.ui.chosen_class)
+		if Catalog.SKILLS.has(key):
+			skill = line
+		else:
+			stats.append(line)
+	var lines := PackedStringArray()
+	for i in range(0,stats.size(),2):
+		lines.append("   ·   ".join(stats.slice(i,i+2)))
+	if skill:
+		lines.append(skill)
+	return "\n".join(lines)
 
 func _spawn() -> void:
 	var bag: Inventory = panels.player.bag
 	var id := preview.item
-	if potion_index<0 and (rarity.selected<=Catalog.TIERS.find("Rare") or rarity.selected==Catalog.TIERS.find("Legendary")):
-		var choice: Array = item_type.get_selected_metadata()
-		id = Catalog.random_item_for(choice[0],choice[1],rarity.selected)
-		preview.display_item(id,null)
-		title.text = Catalog.ITEMS[id].name
-		detail.text = "Ready to equip" if Catalog.can_wear(id,panels.ui.chosen_class) else "Requires another class"
+	if id.is_empty():
+		return
 	if potion_index<0 or not bag.slots.has(id):
 		var index := bag.slots.find("")
 		if index<0:
@@ -220,13 +292,14 @@ func _spawn() -> void:
 			return
 		bag.slots[index] = id
 	var added := title.text
-	status.text = "Added %s to your backpack." % added
+	pending_roll = ""
 	if potion_index>=0:
-		panels.potion_stacks[potion_index].charges += 1
+		panels.flasks[potion_index].charges += 1
 		panels.arena.active_controller().hud._refresh()
-	elif pool.size()>1:
-		pool.append(pool.pop_front())
-		_preview_gear()
+	else:
+		_randomize()
+	panels.ui.request_autosave()
 	_refresh()
+	status.text = "Added %s to your backpack." % added
 	if spawn_button.disabled:
 		status.text = "Added %s. Your backpack is now full." % added

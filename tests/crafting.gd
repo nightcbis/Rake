@@ -33,7 +33,9 @@ func check_materials() -> void:
 		colors.append(hue)
 		for slot in Catalog.SPAWN_TYPES:
 			for kind in Catalog.SPAWN_TYPES[slot]:
-				var id: String = Catalog.spawn_pool(slot,kind,rank).front() if rank==3 else Catalog.random_item_for(slot,kind,rank)
+				if rank==3 and Catalog.spawn_pool(slot,kind,rank).is_empty():
+					continue
+				var id: String = Catalog.unique_at_level(Catalog.spawn_pool(slot,kind,rank).front(),20) if rank==3 else Catalog.random_item_for(slot,kind,rank)
 				check(Craft.material_key(id)==key and Catalog.tint(id)==hue,"Wrong material for "+id)
 	var legacy := {"Plate Scrap · Rare":2,"Weapon Fragment · Rare":4,"Rare Material":1,
 		"Epic Material":1,"shard":3,"moon_shard":2}
@@ -63,7 +65,7 @@ func run() -> void:
 	var ui = w.get_node("GameUI")
 	var player = w.player
 	var bag: Inventory = player.bag
-	player.position = Vector3(0,0,-1.7)
+	player.position = Village.WORKBENCH+Vector3.BACK*2
 	await physics_frame
 	await physics_frame
 	await process_frame
@@ -72,7 +74,7 @@ func run() -> void:
 	var gear := [Catalog.random_item(0),Catalog.random_item(0),Catalog.random_item(0),
 		Catalog.random_item(1),Catalog.random_item(1),Catalog.random_item(1),
 		Catalog.random_item_for("Weapon","Sword",2),Catalog.random_item_for("Ring","Accessory",2),
-		Catalog.random_item_for("Armor","Plate",2),"night_edge",Catalog.random_legendary(12)]
+		Catalog.random_item_for("Armor","Plate",2),Catalog.unique_at_level("triune_ember",12),Catalog.random_legendary(12)]
 	for i in gear.size():
 		bag.slots[i+3] = gear[i]
 	await click(root.get_camera_3d().unproject_position(Village.TARGETS.Crafting.get_center()))
@@ -130,7 +132,7 @@ func run() -> void:
 		check(Catalog.ITEMS.get(drop)==original[0] and Catalog.ITEMS.get(worn)==original[1],"Rolled gear changed on load")
 		await resume("Mage")
 		check(current_scene.player.get_meta("crafting_resources",{})==counts,"Crafting counts changed on load")
-		current_scene.enter_portal(Court.OUTDOOR)
+		current_scene.enter_connected_portal(Court.OUTDOOR)
 		await scene_changed
 		await physics_frame
 		check(current_scene.player.get_meta("crafting_resources",{})==counts,"Crafting counts changed on travel")

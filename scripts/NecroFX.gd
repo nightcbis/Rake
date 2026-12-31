@@ -140,7 +140,7 @@ func _draw_cast() -> void:
 			_shine(p+UP*0.86,BILE,intensity*2.0)
 		"Burst","Rupture":
 			var tint := BILE if spell=="Rupture" else BLOOD
-			var size := 3.2 if spell=="Rupture" else 4.0
+			var size := 3.2 if spell=="Rupture" else maxf(4.0,origin.distance_to(target))
 			var wave: float = size*(1.0-pow(1.0-t,3.0))
 			_ripple(p,wave,0.43,tint,fade*2.0)
 			_ripple(p+UP*0.43,wave*0.91,0.16,tint,fade*1.5)

@@ -209,6 +209,8 @@ func attack(key: String, aim: Vector3) -> bool:
 			_effect(key,start,end,0.4)
 		"Wind":
 			arena.restore_life(data.heal)
+			if hero.bag.skill_modifier("Warrior","Second Wind")=="rage_wind":
+				gain_rage(20)
 			_effect(key,start,start,0.95)
 		"Whirl":
 			var hits := 0
@@ -238,13 +240,15 @@ func attack(key: String, aim: Vector3) -> bool:
 			if victim:
 				end = victim.body.position
 				battle.hurt(victim,data.damage)
+				if hero.bag.skill_modifier("Warrior","Sword Strike")=="double_strike" and victim.hp>0:
+					battle.hurt(victim,data.damage)
 				var previous := rage
 				gain_rage(data.gain)
 				_say("Sword Strike   ·   +%d Rage" % (rage-previous))
 			_effect(key,start,end,data.gesture)
 		"M2","Q":
 			_effect(key,start,end,data.gesture)
-			var arc := 0.86 if key=="M2" else 1.62
+			var arc := 0.86 if key=="M2" else (PI if hero.bag.skill_modifier("Warrior","Cleave")=="cleave_circle" else 1.62)
 			for unit in battle.nearby(start,data.reach):
 				var delta := unit.body.position-start
 				if delta.length()>0.45 and dir.dot(delta.normalized())<cos(arc):
@@ -256,8 +260,9 @@ func attack(key: String, aim: Vector3) -> bool:
 			var slam := key=="E"
 			var center := start if slam else end
 			_effect(key,center,center,0.87 if slam else 1.58)
+			var pulses: int = 1 if slam else (4 if hero.bag.skill_modifier("Warrior","Solar Wrath")=="sun_burn" else 3)
 			strikes.append({"pos":center,"data":data,"radius":data.reach if slam else data.radius,
-				"time":0.23,"hits":1 if slam else 3})
+				"time":0.23,"hits":pulses})
 		"R":
 			var fx := _effect("R",start,end,1.3)
 			fx.set_process(false)

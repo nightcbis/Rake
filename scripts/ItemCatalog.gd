@@ -6,30 +6,91 @@ const COLORS := ["c1cbd2","75bfff","ffe45c","d09bff","ff9845"]
 const PRICES := [2,5,10,20,35]
 const STARTERS := []
 const SHAPES := {"Weapon":"sword","Armor":"vest","Legs":"leggings","Shoes":"boots","Helmet":"helm","Ring":"ring","Charm":"charm"}
+# Saved Legendary IDs contain a seed. Keep this original order independent of Unique skills.
+const LEGENDARY_SKILLS := ["Fireball","Healing Waters","Bone Spear","Blood Drain","Quick Slash",
+	"Fan of Knives","Cleave","Sword Strike","Thorn Dart","Fang","Regrowth"]
 const SKILLS := {
 	"Fireball":["Mage","damage"], "Healing Waters":["Mage","heal"],
+	"Stone Wall":["Mage","damage"], "Inferno":["Mage","damage"], "Tidal Wave":["Mage","damage"],
 	"Bone Spear":["Necromancer","damage"], "Blood Drain":["Necromancer","heal"],
+	"Raise Skeleton":["Necromancer","minion_damage"], "Plague Storm":["Necromancer","duration"], "Corpse Explosion":["Necromancer","radius"],
 	"Quick Slash":["Rogue","damage"], "Fan of Knives":["Rogue","damage"],
+	"Smoke Bomb":["Rogue","damage"], "Venom Flask":["Rogue","damage"], "Venom Burst":["Rogue","damage"],
 	"Cleave":["Warrior","damage"], "Sword Strike":["Warrior","gain"],
-	"Thorn Dart":["Druid","damage"], "Fang":["Druid","damage"], "Regrowth":["Druid","heal"]
+	"Ground Slam":["Warrior","damage"], "Solar Wrath":["Warrior","damage"], "Second Wind":["Warrior","heal"],
+	"Thorn Dart":["Druid","damage"], "Fang":["Druid","damage"], "Regrowth":["Druid","heal"],
+	"Moonfall":["Druid","damage"], "Barkskin":["Druid","heal"]
 }
+const SKILL_STATS := {
+	"damage":"damage", "heal":"healing", "gain":"Rage", "minion_damage":"damage",
+	"duration":"duration", "radius":"radius"
+}
+const MODIFIER_TEXT := {
+	"triple_spear":"Fire three piercing spears in a fan.",
+	"double_raise":"Increase max skeletons by 4.",
+	"storm_follow":"The cloud follows you, leaving a short trail that infects enemies.",
+	"corpse_chain":"Each lethal blast ignites the nearest unused corpse within 6 m.",
+	"triple_fireball":"Fire three exploding orbs in a fan at the distance you aim.",
+	"healing_ripple":"Healing Waters also restores 20 mana.",
+	"wall_ring":"Surround the target with four walls. Enemies inside take damage once as the walls rise.",
+	"frozen_wave":"Tidal Wave freezes each enemy it hits for 1.2 seconds.",
+	"seven_blades":"Throw seven knives in a fan. Each enemy can be hit once.",
+	"smoke_decoy":"The smoke deals damage and extends evasion by 1.5 seconds.",
+	"venom_spread":"Dying poisoned enemies spread their poison to enemies within 3.2 m.",
+	"detonate_all":"Hit your target and detonate all active poisons, even on other enemies.",
+	"cleave_circle":"Cleave hits in a full circle around you.",
+	"double_strike":"Sword Strike strikes a surviving enemy a second time.",
+	"rage_wind":"Second Wind returns 20 Rage when you heal.",
+	"sun_burn":"Solar Wrath strikes four times instead of three.",
+	"seeking_moons":"Each Moonfall strike seeks the closest enemy within 5 m of the last impact.",
+	"bark_reflect":"Barkskin heals you on cast and reduces damage taken by 75% while active.",
+	"fang_harvest":"Restore 5 health each time Fang hits.",
+	"regrowth_mana":"Regrowth also restores 20 mana."
+}
+
+static func stat_unit(key: String) -> String:
+	if key=="armor" or (SKILLS.has(key) and SKILLS[key][1] in ["minion_damage","radius"]):
+		return "%"
+	return " s" if SKILLS.has(key) and SKILLS[key][1]=="duration" else ""
+
+static func modifier_text(id: String, hero: String) -> String:
+	var data: Dictionary = ITEMS[id]
+	if not data.has("skill_modifier"):
+		return ""
+	var owner: String = SKILLS[data.skill][0]
+	var prefix := "" if owner==hero else owner+" only · "
+	return prefix+MODIFIER_TEXT[data.skill_modifier]
+
+const Legacy = preload("res://scripts/LegacyGear.gd")
+
 const STANDARD_ITEMS := {
-	# Unique
-	"night_edge":{"name":"Night’s Edge","slot":"Weapon","mods":{"damage":7,"recovery":1,"Quick Slash":5,"Fan of Knives":6}},
-	"rootguard":{"name":"Rootguard Mantle","slot":"Armor","mods":{"armor":17,"health":22,"recovery":1,"Regrowth":9}},
-	"grave_walk":{"name":"Gravewalker Guards","slot":"Legs","mods":{"armor":10,"health":16,"Bone Spear":10,"Blood Drain":3}},
-	"cinder_steps":{"name":"Cinder Steps","slot":"Shoes","mods":{"speed":1,"armor":5,"damage":2,"Fireball":7}},
-	"lion_crest":{"name":"Lioncrest","slot":"Helmet","mods":{"armor":9,"health":18,"Cleave":7,"Sword Strike":6}},
-	"fox_ring":{"name":"Foxfire Ring","slot":"Ring","mods":{"damage":4,"health":12,"recovery":1,"Fang":6}},
-	"moonwell":{"name":"Moonwell Pendant","slot":"Charm","mods":{"health":22,"armor":5,"Fireball":6,"Healing Waters":10}},
-	"wind_steps":{"name":"Windrunner Boots","slot":"Shoes","mods":{"speed":1,"health":16,"recovery":1,"Quick Slash":4}},
-	"thorn_circlet":{"name":"Thorn Circlet","slot":"Helmet","mods":{"armor":8,"recovery":2,"Fang":7,"Thorn Dart":7}},
-	"gilded_legs":{"name":"Gilded Legguards","slot":"Legs","mods":{"armor":11,"health":18,"damage":2,"speed":1}},
-
+	# Necromancer uniques
+	"threefold_agony":{"name":"The Threefold Agony","slot":"Weapon","type":"Scythe","tier":3,"skill":"Bone Spear","skill_modifier":"triple_spear","mods":{"damage":12,"health":20,"resource_reduction":2,"Bone Spear":8}},
+	"dead_union":{"name":"The Dead Don’t Unionize","slot":"Armor","type":"Cloth","tier":3,"skill":"Raise Skeleton","skill_modifier":"double_raise","mods":{"armor":8,"health":28,"recovery":2,"Raise Skeleton":25}},
+	"forecast_rot":{"name":"Forecast: Eternal Rot","slot":"Helmet","type":"Cloth","tier":3,"skill":"Plague Storm","skill_modifier":"storm_follow","mods":{"armor":7,"speed":1,"resource_reduction":2,"Plague Storm":3}},
+	"corpse_dividend":{"name":"The Corpse Dividend","slot":"Legs","type":"Cloth","tier":3,"skill":"Corpse Explosion","skill_modifier":"corpse_chain","mods":{"armor":10,"health":24,"recovery":2,"Corpse Explosion":40}},
+	# Mage uniques
+	"triune_ember":{"name":"The Triune Ember","slot":"Weapon","type":"Staff","tier":3,"skill":"Fireball","skill_modifier":"triple_fireball","mods":{"damage":14,"health":16,"resource_reduction":2,"Fireball":10}},
+	"tideglass":{"name":"Tideglass Heart","slot":"Shoes","type":"Cloth","tier":3,"skill":"Healing Waters","skill_modifier":"healing_ripple","mods":{"health":26,"recovery":2,"resource_reduction":2,"Healing Waters":12}},
+	"ashen_cathedral":{"name":"Ashen Cathedral","slot":"Armor","type":"Cloth","tier":3,"skill":"Stone Wall","skill_modifier":"wall_ring","mods":{"armor":8,"health":22,"recovery":2,"Stone Wall":10}},
+	"winter_contract":{"name":"The Winter Contract","slot":"Helmet","type":"Cloth","tier":3,"skill":"Tidal Wave","skill_modifier":"frozen_wave","mods":{"armor":8,"speed":1,"resource_reduction":2,"Tidal Wave":12}},
+	# Rogue uniques
+	"seven_sisters":{"name":"The Seven Sisters","slot":"Weapon","type":"Knife","tier":3,"skill":"Fan of Knives","skill_modifier":"seven_blades","mods":{"damage":13,"speed":1,"resource_reduction":2,"Fan of Knives":9}},
+	"smoke_and_mirrors":{"name":"Smoke and Mirrors","slot":"Armor","type":"Leather","tier":3,"skill":"Smoke Bomb","skill_modifier":"smoke_decoy","mods":{"armor":8,"health":24,"recovery":2,"Smoke Bomb":20}},
+	"venomous_circumstance":{"name":"Venomous Circumstance","slot":"Legs","type":"Leather","tier":3,"skill":"Venom Flask","skill_modifier":"venom_spread","mods":{"armor":9,"speed":1,"damage":6,"Venom Flask":8}},
+	"last_laugh":{"name":"The Last Laugh","slot":"Helmet","type":"Leather","tier":3,"skill":"Venom Burst","skill_modifier":"detonate_all","mods":{"damage":10,"health":22,"recovery":2,"Venom Burst":12}},
+	# Warrior uniques
+	"cleave_present":{"name":"Cleave and Present","slot":"Weapon","type":"Sword","tier":3,"skill":"Cleave","skill_modifier":"cleave_circle","mods":{"damage":16,"health":24,"resource_reduction":2,"Cleave":10}},
+	"iron_encore":{"name":"Iron Encore","slot":"Armor","type":"Plate","tier":3,"skill":"Sword Strike","skill_modifier":"double_strike","mods":{"armor":14,"health":26,"recovery":2,"Sword Strike":5}},
+	"second_windfall":{"name":"Second Windfall","slot":"Shoes","type":"Chain","tier":3,"skill":"Second Wind","skill_modifier":"rage_wind","mods":{"armor":8,"speed":1,"health":22,"Second Wind":12}},
+	"solar_debt":{"name":"Solar Debt","slot":"Helmet","type":"Plate","tier":3,"skill":"Solar Wrath","skill_modifier":"sun_burn","mods":{"armor":12,"health":20,"resource_reduction":2,"Solar Wrath":8}},
+	# Druid uniques
+	"moonlight_tax":{"name":"Moonlight Tax","slot":"Weapon","type":"Staff","tier":3,"skill":"Moonfall","skill_modifier":"seeking_moons","mods":{"damage":14,"health":18,"resource_reduction":2,"Moonfall":10}},
+	"bark_to_the_future":{"name":"Bark to the Future","slot":"Armor","type":"Leather","tier":3,"skill":"Barkskin","skill_modifier":"bark_reflect","mods":{"armor":10,"health":26,"recovery":2,"Barkskin":20}},
+	"fang_and_fortune":{"name":"Fang and Fortune","slot":"Legs","type":"Leather","tier":3,"skill":"Fang","skill_modifier":"fang_harvest","mods":{"armor":9,"speed":1,"health":22,"Fang":10}},
+	"regrowth_machine":{"name":"The Regrowth Machine","slot":"Shoes","type":"Leather","tier":3,"skill":"Regrowth","skill_modifier":"regrowth_mana","mods":{"health":28,"armor":5,"resource_reduction":2,"Regrowth":12}}
 }
 
-# Spawn-only items need stable IDs even after a restart. Keep them out of the
-# normal loot and market pools, and prefer standard items for each combination.
 const MATERIALS := ["Plate","Chain","Leather","Cloth"]
 const SPAWN_TYPES := {
 	"Helmet":MATERIALS, "Armor":MATERIALS, "Legs":MATERIALS, "Shoes":MATERIALS,
@@ -51,25 +112,31 @@ const RANDOM_NAMES := ["Ashen", "Dawn", "Iron", "Moon", "Raven", "Runed", "Storm
 const RANDOM_WEAPON_NAMES := ["Blade", "Crescent", "Edge", "Hammer", "Scepter", "Scythe", "Staff"]
 const RANDOM_AFFIXES := ["damage", "health", "armor", "recovery", "speed", "resource_reduction"]
 
-static func _static_init() -> void:
-	for slot in SPAWN_TYPES:
-		for kind in SPAWN_TYPES[slot]:
-			if kind=="Accessory":
-				continue
-			for rank in TIERS.size():
-				var id := _test_id(slot,kind,rank)
-				var title: String = kind if slot=="Weapon" else kind+" "+SLOT_LABELS.get(slot,slot)
-				var mods := {"damage":5+rank} if slot=="Weapon" else {"armor":(12 if slot=="Armor" else 4)+rank*2}
-				if rank>=1:
-					mods.health = 8+rank*4
-				if rank>=2:
-					mods.recovery = rank-1
-				if rank>=3:
-					mods.resource_reduction = 1
-				if rank>=4:
-					mods.speed = 1
-				ITEMS[id] = {"name":TIERS[rank]+" "+title,"slot":slot,"type":kind,"tier":rank,"mods":mods}
-	# Generated loot is registered here as a stable save key.
+# Linear growth from the level-one roll. Apply only after rolling so a seed
+# always identifies the same gear, affixes and skill, regardless of level.
+const POWER_PER_LEVEL := 0.02
+const UTILITY_PER_LEVEL := 0.005
+const SPEED_PER_LEVEL := 0.01
+const COST_REDUCTION_INTERVAL := 50
+
+static func _scaled_mods(base: Dictionary, item_level: int) -> Dictionary:
+	var mods := base.duplicate()
+	var levels := maxi(0,item_level-1)
+	if levels==0:
+		return mods
+	for key in base:
+		var stat: String = SKILLS[key][1] if SKILLS.has(key) else key
+		var value: int = base[key]
+		match stat:
+			"speed":
+				mods[key] = snappedf(minf(2.0,value*(1.0+levels*SPEED_PER_LEVEL)),0.01)
+			"resource_reduction":
+				mods[key] = mini(3,value+floori(float(levels)/COST_REDUCTION_INTERVAL))
+			"armor","duration","radius","minion_damage","gain":
+				mods[key] = roundi(value*(1.0+levels*UTILITY_PER_LEVEL))
+			_:
+				mods[key] = roundi(value*(1.0+levels*POWER_PER_LEVEL))
+	return mods
 
 static func random_item(rank: int, item_level := 1) -> String:
 	var seed := randi()
@@ -81,14 +148,38 @@ static func random_legendary(item_level := 1) -> String:
 	var id := "loot_4_%d_%d" % [item_level, seed]
 	return _build_random_item(id,4,seed, "", "", item_level)
 
-static func random_item_for(slot: String, kind: String, rank: int) -> String:
+static func random_item_for(slot: String, kind: String, rank: int, item_level := 1) -> String:
+	# Cheat previews can be discarded. Never reuse the ID of an existing item.
+	var prefix := "loot_%d_%d_%d_%d_" % [rank,item_level,RANDOM_SLOTS.find(slot),RANDOM_MATERIALS[slot].find(kind)]
 	var seed := randi()
-	var id := "loot_%d_1_%d_%d_%d" % [rank, RANDOM_SLOTS.find(slot), RANDOM_MATERIALS[slot].find(kind), seed]
-	return _build_random_item(id, rank, seed, slot, kind, 1)
+	while ITEMS.has(prefix+str(seed)):
+		seed = randi()
+	return _build_random_item(prefix+str(seed),rank,seed,slot,kind,item_level)
+
+# A fixed design can drop at different levels. Never mutate the shared template.
+static func unique_at_level(base: String, level: int) -> String:
+	if not STANDARD_ITEMS.has(base) or level < 1:
+		return ""
+	var id := "unique_%d_%s" % [level,base]
+	if not ITEMS.has(id):
+		var design: Dictionary = STANDARD_ITEMS[base]
+		ITEMS[id] = design.merged({"level":level,"mods":_scaled_mods(design.mods,level)},true)
+	return id
 
 static func ensure_generated(id: String) -> bool:
 	if ITEMS.has(id):
 		return true
+	if not id.begins_with("loot_") and not id.begins_with("unique_"):
+		var record := Legacy.decode(id,STANDARD_ITEMS,SPAWN_TYPES,TIERS,SLOT_LABELS)
+		if record.is_empty():
+			return false
+		ITEMS[id] = record
+		return true
+	if id.begins_with("unique_"):
+		var parts := id.split("_",true,2)
+		if parts.size()!=3 or not parts[1].is_valid_int() or parts[1].length()>10:
+			return false
+		return unique_at_level(parts[2],parts[1].to_int())==id
 	var parts := id.split("_")
 	if parts.size() not in [3,4,5,6] or parts[0]!="loot":
 		return false
@@ -131,30 +222,20 @@ static func _build_random_item(id: String, rank: int, seed: int, forced_slot := 
 	for key in available.slice(0, affix_count):
 		mods[key] = _random_affix_value(key, rank, rng)
 	if rank==4:
-		var skills := _wearable_skills(slot,kind)
+		var skills := _wearable_skills(kind)
 		mods[skills[rng.randi_range(0,skills.size()-1)]] = 5+rng.randi_range(0,5)
 	var prefix: String = RANDOM_NAMES[rng.randi_range(0,RANDOM_NAMES.size()-1)]
 	var base_name: String = RANDOM_WEAPON_NAMES[rng.randi_range(0,RANDOM_WEAPON_NAMES.size()-1)] if slot=="Weapon" else SLOT_LABELS.get(slot,slot)
 	var display_name := "%s %s %s" % [prefix,kind if kind!="Accessory" else "",base_name]
 	display_name = display_name.replace("  "," ").strip_edges()
 	ITEMS[id] = {"name":display_name,
-		"slot":slot,"type":kind,"tier":rank,"level":item_level,"mods":mods}
+		"slot":slot,"type":kind,"tier":rank,"level":item_level,"mods":_scaled_mods(mods,item_level)}
 	return id
 
-static func _wearable_skills(slot: String, kind: String) -> Array[String]:
-	var heroes: Array[String]
-	match kind:
-		"Staff": heroes = ["Mage","Druid"]
-		"Scythe": heroes = ["Necromancer"]
-		"Knife": heroes = ["Rogue"]
-		"Sword": heroes = ["Warrior"]
-		"Cloth": heroes = ["Mage","Necromancer"]
-		"Leather": heroes = ["Rogue","Druid"]
-		"Plate", "Chain": heroes = ["Warrior"]
-		_: heroes = ["Mage","Necromancer","Rogue","Warrior","Druid"]
+static func _wearable_skills(kind: String) -> Array[String]:
 	var result: Array[String] = []
-	for skill in SKILLS:
-		if SKILLS[skill][0] in heroes:
+	for skill in LEGENDARY_SKILLS:
+		if can_wear_type(kind,SKILLS[skill][0]):
 			result.append(skill)
 	return result
 
@@ -168,23 +249,16 @@ static func _random_affix_value(key: String, rank: int, rng: RandomNumberGenerat
 		"resource_reduction": return 1+int(rank>=2)
 	return 1
 
-static func _test_id(slot: String, kind: String, rank: int) -> String:
-	return "test_%s_%s_%d" % [slot.to_lower(),kind.to_lower(),rank]
-
 static func spawn_pool(slot: String, kind: String, rank: int) -> Array[String]:
 	var pool: Array[String] = []
 	for id in STANDARD_ITEMS:
 		if ITEMS[id].slot==slot and gear_type(id)==kind and tier(id)==rank:
 			pool.append(id)
-	if pool.is_empty():
-		var fallback := _test_id(slot,kind,rank)
-		if ITEMS.has(fallback):
-			pool.append(fallback)
 	return pool
 
 static func stock() -> Array:
-	# Fixed Common, Uncommon, and Rare records are legacy compatibility data.
-	# New gameplay does not select them. Unique records remain fixed, while
+	# Common, Uncommon and Rare records are generated at roll time. Unique
+	# records remain fixed, while
 	# Legendary items are generated by random_legendary().
 	return STANDARD_ITEMS.keys().filter(func(id): return id not in STARTERS and tier(id)>=3)
 
@@ -229,8 +303,6 @@ static func gear_type(id: String) -> String:
 			return "Staff"
 		if art(id)=="pike":
 			return "Scythe"
-		if id in ["night_edge"]:
-			return "Knife"
 		return "Sword"
 	if data.slot in ["Armor","Legs","Shoes","Helmet"]:
 		if data.mods.has("Fireball") or data.mods.has("Healing Waters") or data.mods.has("Bone Spear") or data.mods.has("Blood Drain"):
@@ -244,9 +316,9 @@ static func can_wear(id: String, hero: String) -> bool:
 	return can_wear_at_level(id,hero,999)
 
 static func can_wear_at_level(id: String, hero: String, level: int) -> bool:
-	if ITEMS[id].get("level",1)>level:
-		return false
-	var kind := gear_type(id)
+	return ITEMS[id].get("level",1)<=level and can_wear_type(gear_type(id),hero)
+
+static func can_wear_type(kind: String, hero: String) -> bool:
 	if kind=="Accessory":
 		return true
 	if kind=="Staff":
@@ -261,33 +333,32 @@ static func can_wear_at_level(id: String, hero: String, level: int) -> bool:
 		return hero in ["Mage","Necromancer"]
 	if kind=="Leather":
 		return hero in ["Rogue","Druid"]
-	return hero=="Warrior"
+	return kind in ["Plate","Chain"] and hero=="Warrior"
 
 static func quality(id: String) -> String:
 	return TIERS[tier(id)]+"   ·   Item level "+str(ITEMS[id].get("level",1))+"   ·   "+ITEMS[id].slot
 
-static func damage_bonus(id: String, scale: int) -> int:
-	var bonus: int = ITEMS[id].mods.get("damage",0)
-	return 1 if scale==10 and bonus>0 else bonus
+static func stat_text(value: float) -> String:
+	return str(int(value)) if value==int(value) else String.num(value,2)
 
 static func describe(id: String, key: String, hero: String) -> String:
-	var value: int = ITEMS[id].mods[key]
+	var value: float = ITEMS[id].mods[key]
 	match key:
-		"damage":
-			var scale := 10 if hero=="Necromancer" else 1
-			return "+%d damage per hit" % (damage_bonus(id,scale)*scale)
+		"damage": return "+%d damage per hit" % value
 		"health": return "+%d maximum health" % value
 		"armor": return "+%d%% armor" % value
-		"speed": return "+%d move speed" % value
+		"speed": return "+%s move speed" % stat_text(value)
 		"recovery": return "+%d health per kill" % value
 		"resource_reduction": return "-%d Rage per skill" % value if hero=="Warrior" else "-%d spell and skill cost" % value
 	var skill: Array = SKILLS[key]
-	var stat: String = {"heal":"healing","damage":"damage","gain":"Rage"}[skill[1]]
+	var stat: String = SKILL_STATS[skill[1]]
 	var suffix := " (inactive)" if skill[0]!=hero else ""
-	return "%s   ·   +%d %s %s%s" % [skill[0],value,key,stat,suffix]
+	return "%s   ·   +%d%s %s %s%s" % [skill[0],value,stat_unit(key),key,stat,suffix]
 
 static func tooltip(id: String, hero: String) -> String:
 	var lines := PackedStringArray([ITEMS[id].name,quality(id)])
 	for key in ITEMS[id].mods:
 		lines.append(describe(id,key,hero))
+	if ITEMS[id].has("skill_modifier"):
+		lines.append(modifier_text(id,hero))
 	return "\n".join(lines)

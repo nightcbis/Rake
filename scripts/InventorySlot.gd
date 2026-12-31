@@ -38,12 +38,9 @@ func _ready() -> void:
 	add_theme_stylebox_override("focus",Style.box(Color.TRANSPARENT,Style.IVORY,7))
 	if not kind.is_empty():
 		caption = Style.label(self,kind,Rect2(-7,size.y+1,size.x+14,21),13,Style.SILVER)
-		for id in Inventory.GEAR:
-			if Inventory.GEAR[id].slot==kind:
-				placeholder = GearIcon.new(id)
-				placeholder.modulate = Color("acbfce50")
-				_place_icon(placeholder,0.64)
-				break
+		placeholder = GearIcon.new("",kind)
+		placeholder.modulate = Color("acbfce50")
+		_place_icon(placeholder,0.64)
 	else:
 		badge = Style.label(self,"",Rect2(3,2,22,22),14,Style.SILVER)
 		count = Style.label(self,"",Rect2(0,size.y-24,size.x-5,21),14,Style.IVORY)

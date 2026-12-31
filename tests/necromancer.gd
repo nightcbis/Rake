@@ -66,6 +66,7 @@ func run() -> void:
 	await key(KEY_Q)
 	check(battle.allies.is_empty(), "Cast through spellbook")
 	await key(KEY_ESCAPE)
+	battle.level = 9
 	await key(KEY_K)
 	check(paused and necro.hud.page == "Talents", "Talent menu unavailable")
 	check(necro.hud.overlay.get_child(0).learn.disabled,"Early talent")

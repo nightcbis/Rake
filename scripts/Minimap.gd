@@ -202,7 +202,7 @@ func _track() -> void:
 		portal_known = arena.waypoint_open() and exit_cell >= 0 and explored[exit_cell] != 0
 		chart.set_shader_parameter("portal_known",portal_known)
 		if portal_known:
-			var portal: Vector3 = court.exit_position
+			var portal: Vector3 = court.waypoint_position
 			chart.set_shader_parameter("portal_cell",(Vector2(portal.x,portal.z)-origin)*SCALE)
 	var focus := (Vector2(at.x,at.z)-origin)*SCALE
 	chart.set_shader_parameter("focus",focus)

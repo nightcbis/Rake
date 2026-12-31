@@ -77,6 +77,8 @@ func _award_xp(amount: int) -> void:
 		level += 1
 	if level == MAX_LEVEL:
 		xp = 0
+	if master and master.ui:
+		master.ui.request_autosave()
 
 func start(controller, health := 10, damage_scale := 10) -> void:
 	hp_scale = damage_scale
@@ -160,7 +162,7 @@ func _guard() -> void:
 			boss = unit
 			arena.foe = unit.body
 			arena.anim = unit.anim
-			arena.enemy_life = int(unit.hp)
+			arena.enemy_life = ceili(unit.hp)
 			arena.guarding = true
 			arena.intro = false
 			unit.bar.hide()
@@ -275,7 +277,7 @@ func lose_ally(unit: Fighter) -> void:
 	unit.body.fall()
 	master.effect("Ash", unit.body.position, unit.body.position, 0.76)
 
-func hurt(unit: Fighter, amount: int, ally := false) -> void:
+func hurt(unit: Fighter, amount: float, ally := false) -> void:
 	if not unit or unit.hp <= 0 or not enemies.has(unit):
 		return
 	if not court.dungeon and unit.seal>0 and unit!=boss:
@@ -283,20 +285,24 @@ func hurt(unit: Fighter, amount: int, ally := false) -> void:
 			return
 		_guard()
 	var passives = hero.passives
-	var actual := mini(int(unit.hp),passives.damage(hero.bag.hit_damage(amount,hp_scale),ally))
+	# Resolve bonuses in displayed HP. One Necromancer health unit represents 10 HP.
+	var before := roundi(unit.hp*hp_scale)
+	var actual := mini(before,passives.damage(hero.bag.hit_damage(amount,hp_scale)*hp_scale,ally))
 	if not ally and passives.count("drain"):
-		arena.restore_life(actual*hp_scale*0.02*passives.count("drain"))
-	unit.hp -= actual
+		arena.restore_life(actual*0.02*passives.count("drain"))
+	var previous_units := ceili(unit.hp)
+	unit.hp = float(before-actual)/hp_scale
+	var units_lost := previous_units-ceili(unit.hp)
 	unit.alert = true
 	var p := unit.body.position
 	if unit == boss:
-		arena.hit_guardian(actual*hp_scale, actual)
-		_on_boss_hit(actual)
+		arena.hit_guardian(actual, units_lost)
+		_on_boss_hit(units_lost)
 	else:
 		unit.bar.value = unit.hp
 		if court.dungeon and unit.seal>=0:
-			_on_boss_hit(actual)
-		arena._show_damage(unit.body, actual*hp_scale, Color.YELLOW)
+			_on_boss_hit(units_lost)
+		arena._show_damage(unit.body, actual, Color.YELLOW)
 		unit.react_to_hit()
 	unit.delay = maxf(unit.delay, 0.27)
 	if unit.hp > 0:
@@ -487,6 +493,8 @@ func advance(dt: float) -> void:
 			if chest.visible and hero.position.distance_to(chest.position)<1.9:
 				chest.hide()
 				drop_gold(chest.position,8)
+				if master and master.ui:
+					master.ui.request_autosave()
 	for drop in gold_drops.duplicate():
 		if drop.advance(self,dt):
 			gold_drops.erase(drop)

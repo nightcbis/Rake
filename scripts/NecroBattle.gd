@@ -4,7 +4,7 @@ const Undead = preload("res://scripts/Undead.gd")
 var corpses: Array[Node3D] = []
 var loot: Array[Dictionary] = []
 
-func summon(role: String, at: Vector3) -> Fighter:
+func summon(role: String, at: Vector3, raise_bonus := 0) -> Fighter:
 	if allies.size() >= master.capacity():
 		return null
 	var model := Undead.new()
@@ -15,7 +15,8 @@ func summon(role: String, at: Vector3) -> Fighter:
 		model.position = flat(hero.position)
 	model.body.scale *= 0.06
 	model.create_tween().tween_property(model.body, "scale", model.body.scale/0.06, 0.36).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	var unit := Fighter.new(model, role, 4)
+	var unit := Fighter.new(model,role,4)
+	unit.raise_bonus = raise_bonus
 	if not master.knows("Ossuary"):
 		unit.expiry = 45.0
 	unit.delay = 0.4
@@ -131,7 +132,7 @@ func _ally(unit: Fighter, index: int, dt: float) -> void:
 			model.swing = 0.43
 			if unit.ranged:
 				master.effect("Arrow", model.position+UP*1.3, goal+UP*1.04, 0.23)
-			hurt(prey, 1, true)
+			hurt(prey,1.0+unit.raise_bonus/100.0,true)
 
 func _attack_interval(unit: Fighter) -> float:
 	return 2.0 if unit.plague > 0 and master.knows("Wither") else 1.0

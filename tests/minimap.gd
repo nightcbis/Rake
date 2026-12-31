@@ -29,7 +29,7 @@ func check_fullscreen(ui) -> void:
 		check(false,"M did not open the map")
 		return
 	check(paused and not map.visible and view.size==Vector2(1280,720),"Map did not cover or pause the game")
-	check(view.atlas.get_shader_parameter("fog")==map.fog and view.show_portal == (map.court.map_id == Court.VILLAGE),"Fog mismatch or exit spoiler")
+	check(view.atlas.get_shader_parameter("fog")==map.fog and view.show_portal == map.portal_known,"Fog mismatch or exit spoiler")
 	var focus: Vector2 = view.focus
 	var wheel := InputEventMouseButton.new()
 	wheel.pressed = true
@@ -86,6 +86,10 @@ func run() -> void:
 			check(map.portal_known and map.chart.get_shader_parameter("outdoors"),"Village portal or streets missing")
 		else:
 			check(map.explored[map._cell(court.exit_position)]==0,"Unvisited exit visible")
+		check(map.portal_known,"Starting waypoint absent from minimap")
+		var marker: Vector2 = map.chart.get_shader_parameter("portal_cell")
+		var expected := Vector2(court.waypoint_position.x,court.waypoint_position.z)
+		check((marker/map.SCALE+map.origin).is_equal_approx(expected),"Waypoint marker in wrong place")
 		var previous: Vector2 = map.chart.get_shader_parameter("focus")
 		Input.action_press("forward")
 		for frame in 20:

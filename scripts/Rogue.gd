@@ -98,7 +98,11 @@ func _unhandled_input(event: InputEvent) -> void:
 	get_viewport().set_input_as_handled()
 
 func skill_stats(key: String) -> Dictionary:
-	return hero.bag.enhance("Rogue",Skills.stats(key,ranks))
+	var data: Dictionary = hero.bag.enhance("Rogue",Skills.stats(key,ranks))
+	match hero.bag.skill_modifier("Rogue",data.title):
+		"seven_blades": data.count = 7
+		"smoke_decoy": data.dodge += 1.5
+	return data
 
 func dock_attack(slot: String) -> void:
 	var key := loadout.skill_for(slot)
@@ -161,6 +165,8 @@ func attack(key: String, aim: Vector3) -> bool:
 			invulnerable = maxf(invulnerable,data.dodge)
 			for unit in battle.nearby(start,data.reach):
 				unit.stun = maxf(unit.stun,data.stun)
+				if data.damage>0:
+					battle.hurt(unit,data.damage)
 			_effect(key,start,start+heading*data.reach,data.dodge,hero)
 		"Ricochet":
 			var visited := []
@@ -192,15 +198,19 @@ func attack(key: String, aim: Vector3) -> bool:
 			if victim.hp<before:
 				ui.recover_resource(data.restore)
 		"Detonate":
-			var damage: int = data.damage
+			# One base hit per victim, plus every remaining tick on that victim.
+			var damage := {victim:data.damage}
+			var detonate_all: bool = hero.bag.skill_modifier("Rogue","Venom Burst")=="detonate_all"
 			for poison in poisons.duplicate():
-				if poison.target==victim:
-					damage += poison.remaining*poison.damage
+				if detonate_all or poison.target==victim:
+					damage[poison.target] = damage.get(poison.target,data.damage)+poison.remaining*poison.damage
 					if is_instance_valid(poison.fx):
 						poison.fx.queue_free()
 					poisons.erase(poison)
-			_effect(key,start,target,0.64)
-			battle.hurt(victim,damage)
+			for unit in damage:
+				if unit.hp>0:
+					_effect(key,start,unit.body.position,0.64)
+					battle.hurt(unit,damage[unit])
 		"M1":
 			_effect(key,start,start+heading*data.reach,0.31)
 			for unit in battle.nearby(start,data.reach):
@@ -323,6 +333,10 @@ func _physics_process(delta: float) -> void:
 			poison.time += 0.6
 			battle.hurt(poison.target,poison.damage)
 		if poison.remaining<=0 or poison.target.hp<=0 or poison.target not in battle.enemies:
+			if poison.target.hp<=0 and hero.bag.skill_modifier("Rogue","Venom Flask")=="venom_spread":
+				for unit in battle.nearby(poison.target.body.position,3.2):
+					if unit.hp>0:
+						_poison(unit,poison.damage)
 			if is_instance_valid(poison.fx):
 				poison.fx.queue_free()
 			poisons.erase(poison)

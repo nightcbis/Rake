@@ -172,6 +172,7 @@ func _destroy(index: int) -> void:
 	counts[key] = counts.get(key,0)+1
 	panels.player.set_meta("crafting_resources",counts)
 	bag.slots[index] = ""
+	panels.ui.autosave_now()
 	selected = -1
 	_refresh()
 	_apply_slot_cursor()
@@ -193,6 +194,7 @@ func _craft(id: String) -> void:
 		counts.erase(id)
 	panels.player.bag.slots[destination] = id
 	panels.player.set_meta("crafting_resources",counts)
+	panels.ui.autosave_now()
 	selected = -1
 	_refresh()
 	preview.text = "Crafted "+Catalog.ITEMS[id].name

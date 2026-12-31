@@ -14,7 +14,7 @@ const BOOK := {
 		"clip":"Strike","gesture":0.30,"tint":"ffdea4"},
 	"M2":{"title":"Piercing Knife","mana":0,"damage":8,"reach":11.0,"cooldown":0.52,
 		"clip":"Strike","gesture":0.36,"speed":24.0,"tint":"aee2ee"},
-	"Smoke":{"title":"Smoke Bomb","mana":12,"reach":3.5,"cooldown":10.0,"stun":1.0,"dodge":2.0,
+	"Smoke":{"title":"Smoke Bomb","damage":0,"mana":12,"reach":3.5,"cooldown":10.0,"stun":1.0,"dodge":2.0,
 		"clip":"Guard","gesture":0.38,"tint":"c5bafa"},
 	"Ricochet":{"title":"Ricochet","mana":13,"damage":16,"reach":9.0,"jumps":3,"radius":4.5,"cooldown":3.2,
 		"clip":"Strike","gesture":0.43,"tint":"87dfff"},
@@ -66,7 +66,10 @@ static func describe(key: String, data: Dictionary) -> String:
 		"T": return "Cross your blades for %d damage. At half\nhealth or less, the target takes %d instead." % [data.damage,data.damage*2]
 		"M1": return "Slash for %d damage in a wide arc\nin front of you. Costs no mana." % data.damage
 		"M2": return "Throw a blade through every enemy in\nits path for %d damage each. Costs no mana." % data.damage
-		"Smoke": return "Stun nearby enemies for %.1f second and\nevade incoming attacks for %.1f seconds." % [data.stun,data.dodge]
+		"Smoke":
+			if data.damage:
+				return "Deal %d damage and stun for %.1f s.\nEvade incoming hits for %.1f s." % [data.damage,data.stun,data.dodge]
+			return "Stun nearby enemies for %.1f second and\nevade incoming attacks for %.1f seconds." % [data.stun,data.dodge]
 		"Ricochet": return "Bounce a knife between up to %d enemies.\nEach takes %d damage once." % [data.jumps+1,data.damage]
 		"Venom": return "Splash a %s m area for %d damage, then deal\n%d poison damage four times to each enemy." % [data.radius,data.damage,data.tick]
 		"Siphon": return "Stab one enemy for %d damage and\nrestore %d mana on a successful hit." % [data.damage,data.restore]

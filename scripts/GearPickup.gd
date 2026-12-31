@@ -87,3 +87,4 @@ func _take() -> void:
 	current = null
 	hide()
 	battle.arena.show_floating_text(battle.hero,"+"+Catalog.ITEMS[id].name,Catalog.tint(id))
+	battle.arena.get_node("GameUI").autosave_now()

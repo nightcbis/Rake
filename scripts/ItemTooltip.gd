@@ -10,7 +10,6 @@ const STAT_NAMES := {
 	"recovery":"Health per kill", "armor":"Armor", "resource_reduction":"Skill cost reduction"
 }
 const SLOT_NAMES := {"Armor":"Chest armor", "Shoes":"Boots"}
-const SKILL_STATS := {"damage":"damage", "heal":"healing", "gain":"Rage"}
 
 func _init() -> void:
 	add_theme_constant_override("separation",12)
@@ -90,26 +89,26 @@ func _gear_card(id: String, other: String, hero: String, keys: Array, worn: bool
 		if Catalog.SKILLS.has(key):
 			var skill: Array = Catalog.SKILLS[key]
 			active = skill[0]==hero
-			title += " "+SKILL_STATS[skill[1]]
+			title += " "+Catalog.SKILL_STATS[skill[1]]
 			if not active:
 				title += " (inactive)"
 		var hue := Style.IVORY if active else Style.SILVER
-		var amount := _amount(id,key,hero)
-		var unit := "%" if key=="armor" else ""
+		var amount: float = data.mods.get(key,0)
+		var unit := Catalog.stat_unit(key)
 		_label(grid,title,hue,14)
-		_label(grid,str(amount)+unit if amount else "—",hue,15,true)
+		_label(grid,Catalog.stat_text(amount)+unit if amount else "—",hue,15,true)
 		if other:
-			var delta := amount-_amount(other,key,hero)
+			var delta := snappedf(amount-Catalog.ITEMS[other].mods.get(key,0),0.01)
 			var color := GAIN if delta>0 else LOSS
-			var change := ("%+d" % delta)+unit if delta else "—"
+			var change := ("+" if delta>0 else "")+Catalog.stat_text(delta)+unit if delta else "—"
 			_label(grid,change,color if active and delta else Style.SILVER,15,true)
+	if data.has("skill_modifier"):
+		var active: bool = Catalog.SKILLS[data.skill][0]==hero
+		var effect := _label(content,Catalog.modifier_text(id,hero),Catalog.tint(id) if active else Style.SILVER,15)
+		effect.custom_minimum_size.x = 316
+		effect.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	if not worn and not Catalog.can_wear(id,hero):
 		_label(content,"Cannot equip as "+hero,LOSS,14)
-
-func _amount(id: String, key: String, hero: String) -> int:
-	if key=="damage" and hero=="Necromancer":
-		return Catalog.damage_bonus(id,10)*10
-	return Catalog.ITEMS[id].mods.get(key,0)
 
 func potion(icon: Control, title: String, description: String, hue: Color) -> void:
 	var content := _card(icon,title,"Consumable",hue,"HOVERED","Potion")

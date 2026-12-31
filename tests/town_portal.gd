@@ -155,6 +155,7 @@ func run() -> void:
 			var again = ui.town_portal
 			await click(root.get_camera_3d().unproject_position(again.vortex.global_position))
 			check(current_scene.get_node("GameUI").panels.trade.stock==stock,"Town portal rerolled the shop")
+			current_scene.unlock_map(Court.OUTDOOR)
 			current_scene.enter_portal(Court.OUTDOOR)
 			await scene_changed
 			check(current_scene.get_node("GameUI").town_portal.return_map.is_empty(),"Waypoint kept a stale portal")

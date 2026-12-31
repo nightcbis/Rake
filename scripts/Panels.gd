@@ -89,7 +89,7 @@ func _build_pause() -> void:
 	Style.ornament(frame,Vector2(218,97),250)
 	_build_settings()
 	cheats = CheatPanel.new(self)
-	Style.place(pause_panel,cheats,Rect2(338,30,604,660))
+	Style.place(pause_panel,cheats,Rect2(270,30,740,660))
 	Style.button(frame,"Settings",Rect2(50,119,336,50),_open_settings)
 	Style.button(frame,"Cheats",Rect2(50,179,336,50),cheats.open)
 	save_button = Style.button(frame,"Save Game",Rect2(50,239,336,50),_save_game,true)
@@ -219,37 +219,40 @@ func _build_settings() -> void:
 	graphics_panel = Panel.new()
 	graphics_panel.name = "Graphics"
 	graphics_panel.add_theme_stylebox_override("panel",Style.box(Style.INK,Color("947c50"),10))
-	Style.place(pause_panel,graphics_panel,Rect2(402,69,476,582))
+	Style.place(pause_panel,graphics_panel,Rect2(402,25,476,670))
 	graphics_panel.hide()
 	Style.label(graphics_panel,"Graphics",Rect2(0,20,476,60),37,Style.IVORY,true)
 	Style.ornament(graphics_panel,Vector2(238,90),250)
-	_graphics_toggle("Ambient occlusion",115,ui.graphics_ssao,func(value): ui.graphics_ssao=value; ui.apply_graphics(); _save_controls())
-	_graphics_toggle("Glow and bloom",160,ui.graphics_glow,func(value): ui.graphics_glow=value; ui.apply_graphics(); _save_controls())
-	_graphics_toggle("Dynamic shadows",205,ui.graphics_shadows,func(value): ui.graphics_shadows=value; ui.apply_graphics(); _save_controls())
-	_graphics_toggle("Fog",250,ui.graphics_fog,func(value): ui.graphics_fog=value; ui.apply_graphics(); _save_controls())
-	var cap_label := Style.label(graphics_panel,"Frame cap",Rect2(50,300,150,32),18,Style.IVORY)
+	_graphics_toggle("Ambient occlusion",108,ui.graphics_ssao,func(value): ui.graphics_ssao=value; ui.apply_graphics(); _save_controls())
+	_graphics_toggle("Glow and bloom",147,ui.graphics_glow,func(value): ui.graphics_glow=value; ui.apply_graphics(); _save_controls())
+	_graphics_toggle("Dynamic shadows",186,ui.graphics_shadows,func(value): ui.graphics_shadows=value; ui.apply_graphics(); _save_controls())
+	_graphics_toggle("Fog",225,ui.graphics_fog,func(value): ui.graphics_fog=value; ui.apply_graphics(); _save_controls())
+	var cap_label := Style.label(graphics_panel,"Frame cap",Rect2(50,266,150,32),18,Style.IVORY)
 	cap_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	var cap := OptionButton.new()
 	cap.name = "FrameCap"
 	for option in ["30 FPS","60 FPS","120 FPS","Unlimited","Manual"]:
 		cap.add_item(option)
 	cap.select([30,60,120,0].find(ui.frame_cap) if ui.frame_cap!=-1 else 4)
-	Style.place(graphics_panel,cap,Rect2(250,298,176,38))
+	Style.place(graphics_panel,cap,Rect2(250,264,176,38))
 	var manual: HSlider
 	cap.item_selected.connect(func(index: int):
 		ui.frame_cap = [30,60,120,0,-1][index]
 		manual.visible = index==4
 		ui.apply_graphics()
 		_save_controls())
-	manual = _slider_on(graphics_panel,"Manual cap",342,30,ui.manual_frame_cap)
+	manual = _slider_on(graphics_panel,"Manual cap",306,30,ui.manual_frame_cap)
 	manual.max_value = 240
 	manual.visible = ui.frame_cap==-1
 	manual.value_changed.connect(func(value: float): ui.manual_frame_cap=int(value); ui.apply_graphics(); _save_controls())
-	var scale := _slider_on(graphics_panel,"3D render scale",397,70,ui.graphics_scale)
+	var scale := _slider_on(graphics_panel,"3D render scale",382,70,ui.graphics_scale)
 	scale.value_changed.connect(func(value: float): ui.graphics_scale=int(value); ui.apply_graphics(); _save_controls())
-	_graphics_toggle("VSync",452,ui.graphics_vsync,func(value): ui.graphics_vsync=value; ui.apply_graphics(); _save_controls())
-	_graphics_toggle("Show FPS",487,ui.show_fps,func(value): ui.show_fps=value; _save_controls())
-	Style.button(graphics_panel,"Esc   ·   Back",Rect2(143,525,190,42),_close_graphics)
+	var hud_size := _slider_on(graphics_panel,"HUD scale",458,50,ui.hud_scale)
+	hud_size.max_value = 150
+	hud_size.value_changed.connect(func(value: float): ui.hud_scale=int(value); ui.apply_hud_scale(); _save_controls())
+	_graphics_toggle("VSync",536,ui.graphics_vsync,func(value): ui.graphics_vsync=value; ui.apply_graphics(); _save_controls())
+	_graphics_toggle("Show FPS",575,ui.show_fps,func(value): ui.show_fps=value; _save_controls())
+	Style.button(graphics_panel,"Esc   ·   Back",Rect2(143,622,190,42),_close_graphics)
 
 func _slider(title: String, y: int, minimum: int, initial: int) -> HSlider:
 	return _slider_on(settings_panel,title,y,minimum,initial)
@@ -506,6 +509,7 @@ func use_flask(index: int, from_bag := false) -> void:
 		return
 	if not flasks[index].drink(arena,ui):
 		return
+	ui.autosave_now()
 	var active = arena.active_controller()
 	if active:
 		active.hud._refresh()
@@ -517,10 +521,8 @@ func equip_boots() -> void:
 		toggle_gear("boots")
 
 func toggle_gear(id: String, destination := -1, source := -1) -> void:
-	var old_speed: int = player.bag.bonus("speed")
 	if not player.bag.toggle(id,destination,source,ui.chosen_class,arena.population.level):
 		return
-	player.speed += player.bag.bonus("speed")-old_speed
 	arena.life = minf(arena.life,arena.max_life)
 	arena._refresh()
 	var active = arena.active_controller()
@@ -528,6 +530,7 @@ func toggle_gear(id: String, destination := -1, source := -1) -> void:
 		if active.hud.has_method("_update_details"):
 			active.hud._update_details()
 		active.hud._refresh()
+	ui.autosave_now()
 	update_inventory()
 
 func update_skill_tree():
@@ -562,16 +565,19 @@ func unlock_element(name: String):
 	var points = 1 + arena.total_seals() - learned.size()
 	if name not in learned and points > 0:
 		learned.append(name)
+		ui.request_autosave()
 		update_skill_tree()
 
 func learn_focus():
 	if "Focus" not in learned and 1 <= (1 + arena.total_seals() - learned.size()):
 		ui.max_mana += 20
 		learned.append("Focus")
+		ui.request_autosave()
 		update_skill_tree()
 
 func learn_agility():
 	if "Agility" not in learned and 1 <= (1 + arena.total_seals() - learned.size()) and learned.size() >= 1:
-		player.speed += 1
+		player.base_speed += 1
 		learned.append("Agility")
+		ui.request_autosave()
 		update_skill_tree()

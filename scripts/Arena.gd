@@ -29,6 +29,7 @@ var population
 var resume: Dictionary = {}
 var destination := {}
 var maps_cleared := 0
+var map_credited := false
 var last_map := -1
 var visited_maps: Array[int] = []
 
@@ -121,7 +122,7 @@ func _ready() -> void:
 	destination = {}
 
 func total_seals() -> int:
-	return maps_cleared*$Court.SEALS+cleared
+	return maps_cleared*$Court.SEALS + (0 if map_credited else cleared)
 
 var heading: Label
 var castle_room := -1
@@ -143,6 +144,9 @@ func damage_player(amount: float) -> void:
 	player_damaged.emit()
 	_show_damage(player,amount,Color.RED)
 	_refresh()
+	var ui = get_node_or_null("GameUI")
+	if ui:
+		ui.request_autosave()
 
 func restore_life(amount: float) -> float:
 	if life <= 0 or won or amount <= 0:
@@ -150,6 +154,9 @@ func restore_life(amount: float) -> float:
 	var before := life
 	life = minf(max_life,life+amount*player.passives.rate("heal",0.08))
 	_refresh()
+	var ui = get_node_or_null("GameUI")
+	if ui and life!=before:
+		ui.request_autosave()
 	return life-before
 
 func portal_open() -> bool:
@@ -170,17 +177,22 @@ func unlock_map(id: int) -> void:
 	if id not in visited_maps:
 		visited_maps.append(id)
 		visited_maps.sort()
+		var ui = get_node_or_null("GameUI")
+		if ui:
+			ui.request_autosave()
 
 func unlock_all_maps() -> void:
 	visited_maps.clear()
 	for id in $Court.NAMES.size():
 		visited_maps.append(id)
+	var ui = get_node_or_null("GameUI")
+	if ui:
+		ui.request_autosave()
 
 func waypoint_destinations() -> Array:
-	var result: Array = []
-	for id in $Court.connected_maps():
-		if id in visited_maps:
-			result.append(id)
+	# Roads govern physical portals. Any other discovered waypoint is available.
+	var result := visited_maps.duplicate()
+	result.erase($Court.map_id)
 	return result
 
 func _can_waypoint_to(id: int) -> bool:
@@ -224,9 +236,15 @@ func _refresh() -> void:
 		pulse.hide()
 
 func map_completed() -> void:
+	if not map_credited and $Court.map_id!=$Court.VILLAGE:
+		maps_cleared += 1
+		map_credited = true
 	result.text = "MAP COMPLETED"
 	result.position.y = 112
 	result.show()
+	var ui = get_node_or_null("GameUI")
+	if ui:
+		ui.request_autosave()
 
 func _strike() -> void:
 	pulse.position = player.position + Vector3(-player.hero_model.global_basis.z.x, 0.12, -player.hero_model.global_basis.z.z) * 1.25
@@ -283,10 +301,12 @@ func _physics_process(delta: float) -> void:
 	if population and not active_controller():
 		population.advance(delta)
 func inside_exit(point: Vector3) -> bool:
-	if $Court.map_id == $Court.VILLAGE or not portal_open():
-		return false
-	var offset: Vector3 = $Court.portal.global_basis.inverse()*(point-$Court.exit_position)
-	return absf(offset.x)<1.9 and absf(offset.z)<0.65
+	if point.distance_to($Court.waypoint_position)<2.3:
+		return true
+	for road in $Court.travel_portals:
+		if point.distance_to(road.position)<2.0:
+			return true
+	return false
 
 func enter_portal(next := -1) -> void:
 	if won or life <= 0 or not waypoint_open():
@@ -296,8 +316,11 @@ func enter_portal(next := -1) -> void:
 			next = $Court.VILLAGE
 		else:
 			# Only random travel skips the last map. The picker allows a replay.
-			var choices := range($Court.COMBAT_COUNT)
-			choices.erase(last_map)
+			var choices := waypoint_destinations()
+			if choices.is_empty():
+				return
+			if choices.size()>1:
+				choices.erase(last_map)
 			next = choices.pick_random()
 	if next < 0 or next > $Court.VILLAGE or not _can_waypoint_to(next):
 		return
@@ -315,9 +338,6 @@ func _travel_to(next: int) -> void:
 func _next_map(next: int) -> void:
 	var ui = get_node("GameUI")
 	var hero := preload("res://scripts/RunSave.gd").capture_hero(ui)
-	var completed: bool = $Court.map_id != $Court.VILLAGE and (($Court.dungeon != null and $Court.dungeon.boss_defeated) or ($Court.dungeon == null and cleared >= $Court.SEALS))
-	if next == $Court.VILLAGE and completed:
-		hero.maps_cleared += 1
 	load_destination({
 		"id": next, "hero": ui.chosen_class, "carry": hero, "last_map": $Court.map_id if next == $Court.VILLAGE else -1
 	})
@@ -332,7 +352,7 @@ func load_destination(data: Dictionary, restoring := false) -> void:
 		get_tree().remove_meta(key)
 		won = false
 		if inside_exit(player.position):
-			player.position = $Court.exit_position+Vector3.BACK*2
+			player.position = $Court.spawn_points[0]
 		status.text = "The next map could not load. Please try again."
 
 func _process(delta: float) -> void:

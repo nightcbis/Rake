@@ -40,7 +40,7 @@ func _process(_dt: float) -> void:
 	var camera := get_viewport().get_camera_3d()
 	var pointer: Vector2 = panels.arena.aim_pointer(get_viewport().get_mouse_position())
 	var court = panels.arena.get_node("Court")
-	var waypoint_near: bool = player.position.distance_squared_to(court.exit_position) <= 3.25*3.25
+	var waypoint_near: bool = player.position.distance_squared_to(court.waypoint_position) <= 3.25*3.25
 	var waypoint_pointed: bool = court.village_portal_at(pointer)
 	waypoint_hint.visible = waypoint_near or waypoint_pointed
 	if waypoint_hint.visible and not get_tree().paused:
@@ -119,6 +119,7 @@ func _restore_at_well() -> void:
 	if not arena.warrior:
 		panels.ui.mana = panels.ui.max_mana
 	arena._refresh()
+	panels.ui.autosave_now()
 	var active = arena.active_controller()
 	if active and active.hud:
 		active.hud._refresh()

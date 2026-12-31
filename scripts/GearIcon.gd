@@ -32,17 +32,20 @@ const ACCENTS := {
 var rarity_color: Color
 var illustration: Texture2D
 
-func _init(id: String) -> void:
+func _init(id: String, empty_slot := "") -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
-	rarity_color = Catalog.tint(id)
+	# Empty slots must work before the player has rolled any gear of that kind.
+	var slot: String = empty_slot if empty_slot else Catalog.ITEMS[id].slot
+	if empty_slot:
+		id = "empty_"+empty_slot
+	rarity_color = Color("7e8993") if empty_slot else Catalog.tint(id)
 	if not Art.textures.has(id):
-		var slot: String = Catalog.ITEMS[id].slot
 		var art: Art
 		match slot:
 			"Weapon":
 				var weapon := Weapon.new()
-				weapon.paint(id,Catalog.gear_type(id))
+				weapon.paint(id,"Sword" if empty_slot else Catalog.gear_type(id))
 				art = weapon
 			"Ring","Charm":
 				var jewelry := Jewelry.new()
@@ -50,7 +53,7 @@ func _init(id: String) -> void:
 				art = jewelry
 			_:
 				var armor := Armor.new()
-				armor.paint(id,slot,Catalog.gear_type(id))
+				armor.paint(id,slot,"Plate" if empty_slot else Catalog.gear_type(id))
 				art = armor
 		art.accent = Color(ACCENTS.get(id,"58bade"))
 		art.cache_texture(id)

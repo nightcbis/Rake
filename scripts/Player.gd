@@ -4,12 +4,15 @@ signal strike
 signal skill_used
 signal dash_started(from: Vector3, to: Vector3)
 signal dash_step(from: Vector3, to: Vector3)
-@export var speed := 6.0
+@export var base_speed := 6.0
 @onready var animator := $Hero.find_child("AnimationPlayer", true, false) as AnimationPlayer
 var cooldown := 0.0
 var passives := preload("res://scripts/Passives.gd").new()
 var gold := 0
 var bag := preload("res://scripts/Inventory.gd").new()
+var speed: float:
+	get:
+		return base_speed+bag.bonus("speed")
 var hero_model: Node3D
 var cast_animation: StringName
 
@@ -83,6 +86,7 @@ func _start_travel(direction: Vector2) -> void:
 	travel_start = global_position
 	travel_end = travel_start+motion
 	travel_cooldown = TRAVEL_COOLDOWN
+	get_parent().get_node("GameUI").request_autosave()
 	velocity = Vector3.ZERO
 	if travel_name == "Bound":
 		travel_time = BOUND_TIME

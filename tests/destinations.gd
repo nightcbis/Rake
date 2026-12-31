@@ -34,7 +34,42 @@ func key(code: Key) -> void:
 		root.push_input(event,true)
 		await process_frame
 
+func _first_visit() -> void:
+	var w = Main.instantiate()
+	root.add_child(w)
+	current_scene = w
+	w.get_node("GameUI").choose("Mage")
+	await physics_frame
+	var town = w.get_node("Court")
+	for road in town.travel_portals:
+		w.player.position = road.position+Vector3.BACK*1.6
+		w.get_node("GameUI/Crosshair")._follow()
+		var pt := root.get_camera_3d().unproject_position(road.node.global_position)
+		check(town.connected_portal_at(pt,w.player.position)==road.id,"Town portal hit test failed")
+		if road.id==Court.OUTDOOR:
+			await click(pt)
+			break
+	w = current_scene
+	var court = w.get_node("Court")
+	check(court.map_id==Court.OUTDOOR and w.visited_maps==[Court.VILLAGE],"Physical travel unlocked a map")
+	w.get_node("GameUI/Crosshair")._follow()
+	await click(root.get_camera_3d().unproject_position(court.waypoint_position+Vector3.UP*0.9))
+	check(Court.OUTDOOR in w.visited_maps,"Click did not discover the waypoint")
+	await key(KEY_ESCAPE)
+	for enemy in w.population.enemies.duplicate():
+		if enemy.seal in [0,2,4]:
+			w.population.hurt(enemy,9999)
+	w.population.hurt(w.population.enemies.back(),9999)
+	await w.population.wait_for_drops()
+	w.enter_connected_portal(1)
+	await scene_changed
+	check(current_scene.maps_cleared==1 and current_scene.get_node("Court").map_id==1,"Lost credit between combat maps")
+	var next = current_scene
+	root.remove_child(next)
+	next.free()
+
 func run() -> void:
+	await _first_visit()
 	for id in Court.COMBAT_COUNT:
 		var who: String = Save.CLASSES.keys()[id % Save.CLASSES.size()]
 		var w = Main.instantiate()
@@ -47,39 +82,45 @@ func run() -> void:
 		w.maps_cleared = 2
 		w.population._award_xp(249)
 		w.life = 72
-		w.player.position.x += id*0.5
-		# Keep the portal below the HUD shortcuts in the overhead view.
-		w.player.position.z -= 2
+		var town = w.get_node("Court")
+		check(w.waypoint_destinations().is_empty(),"Fresh character has unlocked destinations")
+		check(town.connected_maps()==[4,5],"Wrong roads from town")
+		w.player.position = town.waypoint_position+Vector3.BACK*2
 		await physics_frame
 		await physics_frame
-		var center: Vector3 = w.get_node("Court").portal.global_position
 		var camera := root.get_camera_3d()
-		var point := camera.unproject_position(center)
+		var point := camera.unproject_position(town.waypoint_position+Vector3.UP*0.9)
+		await click(point)
+		check(paused and panels.portal_menu!=null,"Town waypoint failed to open")
+		if not panels.portal_menu:
+			break
+		panels.portal_menu._show_hover(id)
+		check(panels.portal_menu.hover_detail.text.contains("Locked"),"Locked marker says travel")
+		check(panels.portal_menu.get_node("Map%02d"%id).disabled,"Locked map selectable")
+		await key(KEY_ESCAPE)
+		w.unlock_all_maps()
 		if who == "Mage":
 			w.mage.prepare("Q")
-			await click(camera.unproject_position(center+Vector3(2,1.7,0)),MOUSE_BUTTON_RIGHT)
-			check(not paused and w.mage.chain.is_empty(),"A click outside the rim should clear the spell")
 			w.mage.prepare("Q")
-			w.mage.prepare("Q")
-			await click(point,MOUSE_BUTTON_RIGHT)
+			await click(point)
 			check(paused and panels.portal_menu != null and w.mage.chain=="QQ","Portal click consumed the prepared spell or failed to open")
 			await key(KEY_I)
 			check(not panels.inventory_panel.visible,"Inventory opened behind the map picker")
 			await key(KEY_ESCAPE)
 			check(not paused and panels.portal_menu==null and not w.won,"Escape should return to the village")
-		await click(point,MOUSE_BUTTON_RIGHT)
+		await click(point)
 		if not paused or not panels.portal_menu:
 			check(false,who+" could not open the village portal")
 			break
 		var rows = panels.portal_menu.find_children("*","Button",true,false)
-		check(rows.size()==Court.COMBAT_COUNT+1,"Expected all combat maps and Cancel")
+		check(rows.size()==Court.NAMES.size()+1,"Expected all combat maps and Cancel")
 		for i in Court.COMBAT_COUNT:
 			check(rows[i].text==Court.NAMES[i] and rows[i].is_visible_in_tree(),"Wrong destination at row "+str(i))
 			check(root.get_visible_rect().encloses(rows[i].get_global_rect()),"Destination outside the viewport")
 		if id == 0:
 			await click(rows.back().get_global_rect().get_center())
 			check(not paused and panels.portal_menu==null and not w.won,"Cancel should return to the village")
-			await click(point,MOUSE_BUTTON_RIGHT)
+			await click(point)
 			rows = panels.portal_menu.find_children("*","Button",true,false)
 		await click(rows[id].get_global_rect().get_center())
 		await process_frame
@@ -89,16 +130,28 @@ func run() -> void:
 		check(w.population.level==3 and w.population.xp==9 and w.population.enemies.size()==(20 if id<=Court.OUTDOOR else 21),"Lost progress or missing encounter")
 		if who == "Mage":
 			check(w.mage.prepared_spell=="Fireball","Travel lost the prepared spell")
-		if id == 0:
-			var court = w.get_node("Court")
-			court.dungeon.boss_defeated = true
-			w.guarding = false
-			w._refresh()
-			w.player.position = court.exit_position+Vector3.BACK*3
-			await physics_frame
-			await physics_frame
-			await click(root.get_camera_3d().unproject_position(court.portal.global_position),MOUSE_BUTTON_RIGHT)
-			check(court.portal.visible and not paused and w.mage.chain.is_empty(),"Combat exits should leave right-click to the hero")
+		var court = w.get_node("Court")
+		check(court.travel_portals.size()==court.connected_maps().size(),"Missing road in "+Court.NAMES[id])
+		for portal in court.travel_portals:
+			var spot: Vector3 = portal.position
+			w.player.position = spot+spot.direction_to(court.spawn_points[0])*1.5
+			w.get_node("GameUI/Crosshair")._follow()
+			var pointer := root.get_camera_3d().unproject_position(portal.node.global_position)
+			check(court.walkable(spot) and court.connected_portal_at(pointer,w.player.position)==portal.id,"Blocked portal")
+			check(court.connected_portal_hover(pointer,spot+Vector3.BACK*10)==Court.NAMES[portal.id],"Missing distant hover")
+			check(court.connected_portal_at(pointer,spot+Vector3.BACK*10)==-1,"Distant portal allowed travel")
+		w.player.position = court.spawn_points[0]
+		w.get_node("GameUI/Crosshair")._follow()
+		var crystal := root.get_camera_3d().unproject_position(court.waypoint_position+Vector3.UP*0.9)
+		await click(crystal)
+		var menu = w.get_node("GameUI").panels.portal_menu
+		check(menu!=null and w.waypoint_destinations().size()==Court.COMBAT_COUNT,"Missing unlocked waypoint")
+		if not menu:
+			break
+		check(menu.get_node("Map%02d"%id).disabled,"Current destination enabled")
+		await click(menu.get_node("Map07").get_global_rect().get_center())
+		w = current_scene
+		check(w.get_node("Court").map_id==Court.VILLAGE and w.maps_cleared==2,"Failed town return or false credit")
 		root.remove_child(w)
 		w.free()
 	if not failed:

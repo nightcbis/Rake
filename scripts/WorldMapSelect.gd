@@ -3,30 +3,15 @@ extends ColorRect
 const Style = preload("res://scripts/MenuStyle.gd")
 const MapIcon = preload("res://scripts/WorldMapIcon.gd")
 
-# The positions form a country shape rather than a menu grid. The buttons sit
-# over the map as transparent hit areas, while the icons are drawn as
-# children so the existing portal test can still identify every destination.
-const NODE_RECTS := [
-	Rect2(118,416,196,98),
-	Rect2(268,275,196,98),
-	Rect2(466,165,196,98),
-	Rect2(640,280,196,98),
-	Rect2(892,410,196,98),
-	Rect2(490,475,196,98),
-	Rect2(760,125,196,98),
-	Rect2(900,510,196,80)
-]
-const NODE_CENTERS := [
-	Vector2(216,465), Vector2(366,324), Vector2(564,214), Vector2(738,329),
-	Vector2(990,459), Vector2(588,524), Vector2(858,174), Vector2(998,550)
-]
+const Court = preload("res://scripts/Court.gd")
+const NODE_CENTERS := Court.MAP_POINTS
 const NODE_COLORS := [
 	Color("a2e8a5"), Color("ff994d"), Color("55ebdb"), Color("b6dcff"),
 	Color("d5a5ff"), Color("ffda76"), Color("d0c0a0"), Color("66ffdc")
 ]
 const MAP_KIND := ["dungeon", "dungeon", "dungeon", "dungeon", "dungeon", "outdoor", "castle", "town"]
 const MAP_KIND_LABELS := ["DUNGEON", "DUNGEON", "DUNGEON", "DUNGEON", "DUNGEON", "OUTSIDE", "CASTLE", "TOWN"]
-const ROAD_LINKS := [[0,1],[1,2],[2,3],[3,4],[1,5],[5,4],[2,6],[6,3],[4,7],[5,7]]
+const ROAD_LINKS := Court.ROAD_LINKS
 var country := PackedVector2Array([
 	Vector2(130,252), Vector2(210,172), Vector2(350,138), Vector2(490,150),
 	Vector2(615,122), Vector2(760,150), Vector2(930,136), Vector2(1096,205),
@@ -46,7 +31,7 @@ func open(map_court, choose: Callable, close: Callable, unlocked: Array = []) ->
 	available = unlocked.duplicate()
 	name = "WorldMapSelect"
 	size = Vector2(1280,720)
-	color = Color("030910e8")
+	color = Color("070e16")
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	Style.label(self,"WORLD MAP",Rect2(40,22,520,58),39,Style.IVORY,true).horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	Style.label(self,"Choose a destination",Rect2(44,72,540,34),18,Style.SILVER).horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
@@ -56,40 +41,34 @@ func open(map_court, choose: Callable, close: Callable, unlocked: Array = []) ->
 	map_frame.add_theme_stylebox_override("panel",Style.box(Color("09141e66"),Color("806f50"),10))
 	Style.place(self,map_frame,Rect2(40,116,1200,530))
 	for id in court.NAMES.size():
-		var region := Style.button(self,court.NAMES[id],NODE_RECTS[id],choose.bind(id))
+		var hit_area := Rect2(NODE_CENTERS[id]-Vector2(30,30),Vector2(60,60))
+		var region := Style.button(self,"",hit_area,choose.bind(id))
+		region.clip_text = true
+		region.text = court.NAMES[id]
 		region.name = "Map%02d" % id
 		var unlocked_map: bool = id in available
 		region.disabled = not unlocked_map
-		region.tooltip_text = ("%s\n%s map" % [court.NAMES[id],MAP_KIND_LABELS[id].capitalize()]) if unlocked_map else ("%s\nLocked — visit its waypoint first" % court.NAMES[id])
-		region.add_theme_color_override("font_color",Color.TRANSPARENT)
-		region.add_theme_color_override("font_hover_color",Color.TRANSPARENT)
-		region.add_theme_color_override("font_pressed_color",Color.TRANSPARENT)
-		region.add_theme_color_override("font_focus_color",Color.TRANSPARENT)
-		var normal := Style.box(Color.TRANSPARENT,Color.TRANSPARENT,12)
-		normal.content_margin_left = 4
-		normal.content_margin_right = 4
-		var hover := Style.box(Color.TRANSPARENT,Color.TRANSPARENT,12)
-		hover.content_margin_left = 4
-		hover.content_margin_right = 4
-		var pressed := Style.box(Color.TRANSPARENT,Color.TRANSPARENT,12)
-		pressed.content_margin_left = 4
-		pressed.content_margin_right = 4
-		region.add_theme_stylebox_override("normal",normal)
-		region.add_theme_stylebox_override("hover",hover)
-		region.add_theme_stylebox_override("pressed",pressed)
-		region.add_theme_stylebox_override("focus",Style.box(Color.TRANSPARENT,Color.TRANSPARENT,12))
+		if region.disabled:
+			region.mouse_default_cursor_shape = Control.CURSOR_ARROW
+		for state in ["normal","hover","pressed","disabled","focus","hover_pressed"]:
+			region.add_theme_stylebox_override(state,StyleBoxEmpty.new())
+		for state in ["font_color","font_hover_color","font_pressed_color","font_focus_color","font_disabled_color","font_hover_pressed_color"]:
+			region.add_theme_color_override(state,Color.TRANSPARENT)
 		region.mouse_entered.connect(_show_hover.bind(id))
 		region.mouse_exited.connect(_hide_hover)
 		var icon := MapIcon.new()
 		icon.setup(MAP_KIND[id],NODE_COLORS[id])
-		Style.place(region,icon,Rect2(72,23,52,52))
+		if not unlocked_map and id!=court.map_id:
+			icon.modulate = Color(0.52,0.52,0.52)
+		Style.place(region,icon,Rect2(4,4,52,52))
 	Style.button(self,"Esc   ·   Cancel",Rect2(1038,26,190,44),close).add_theme_font_size_override("font_size",17)
-	Style.ornament(self,Vector2(640,666),260)
+	Style.ornament(self,Vector2(640,652),260)
 	Style.label(self,"DUNGEONS",Rect2(190,656,150,28),13,Style.SILVER)
 	Style.label(self,"OUTSIDE",Rect2(365,656,150,28),13,Style.SILVER)
 	Style.label(self,"CASTLE",Rect2(540,656,150,28),13,Style.SILVER)
 	Style.label(self,"TOWN",Rect2(680,656,100,28),13,Style.SILVER)
 	Style.label(self,"Roads connect every region",Rect2(820,656,330,28),13,Style.SILVER)
+	Style.label(self,"N",Rect2(1082,506,16,18),13,Style.IVORY,true)
 	queue_redraw()
 
 func _build_hover_card() -> void:
@@ -102,12 +81,18 @@ func _build_hover_card() -> void:
 	hover_detail = Style.label(hover_card,"Select an icon to travel",Rect2(16,42,358,24),13,Style.SILVER)
 	hover_card.hide()
 
+func _destination_detail(id: int) -> String:
+	var kind := "Town" if id==court.VILLAGE else "%s map" % MAP_KIND_LABELS[id].capitalize()
+	if id==court.map_id:
+		return kind+"  ·  You are here"
+	return kind+("  ·  Select to travel" if id in available else "  ·  Locked — visit its waypoint first")
+
 func _show_hover(id: int) -> void:
 	if not is_instance_valid(hover_card):
 		return
 	hover_title.text = court.NAMES[id]
 	hover_title.add_theme_color_override("font_color",NODE_COLORS[id])
-	hover_detail.text = ("Town" if id==court.VILLAGE else "%s map" % MAP_KIND_LABELS[id].capitalize())+"  ·  Select to travel"
+	hover_detail.text = _destination_detail(id)
 	hover_card.show()
 
 func _hide_hover() -> void:
@@ -150,4 +135,3 @@ func _draw() -> void:
 	draw_line(compass+Vector2(0,-18),compass+Vector2(0,18),Color("dfc58e"),2.0,true)
 	draw_line(compass+Vector2(-18,0),compass+Vector2(18,0),Color("dfc58e"),2.0,true)
 	draw_colored_polygon(PackedVector2Array([compass+Vector2(0,-22),compass+Vector2(-4,-10),compass+Vector2(4,-10)]),Color("f5e2af"))
-	Style.label(self,"N",Rect2(compass.x-8,compass.y-42,16,18),13,Style.IVORY,true)

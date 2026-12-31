@@ -129,6 +129,7 @@ func _refresh() -> void:
 
 func _swap(source: Slot, destination: Slot) -> void:
 	source.bag.swap(source.index,destination.index)
+	panels.ui.autosave_now()
 	_refresh()
 	_select(destination)
 
@@ -136,11 +137,12 @@ func _move_equipment(source: Slot, destination: Slot) -> void:
 	if source.bag!=panels.player.bag or destination.bag!=panels.player.bag:
 		return
 	if source.kind.is_empty() and not destination.kind.is_empty():
-		panels.player.bag.toggle(source.item,-1,source.index,panels.ui.chosen_class)
+		panels.toggle_gear(source.item,-1,source.index)
 	elif not source.kind.is_empty() and destination.kind.is_empty():
-		panels.player.bag.toggle(source.item,destination.index)
+		panels.toggle_gear(source.item,destination.index)
 	else:
 		return
+	panels.ui.autosave_now()
 	_refresh()
 	_select(destination)
 
@@ -207,6 +209,7 @@ func _buy() -> void:
 	elif selected in stock_slots:
 		panels.trade.stock.erase(selected.item)
 	player.gold -= price
+	panels.ui.autosave_now()
 	_refresh()
 	_select(selected if selected.item.is_empty() else stock_slots[0])
 
@@ -229,5 +232,6 @@ func _sell() -> void:
 		if id not in panels.trade.stock and panels.trade.stock.size()<CAPACITY:
 			panels.trade.stock.append(id)
 	panels.player.gold += _resale(id)
+	panels.ui.autosave_now()
 	_refresh()
 	_select(selected)

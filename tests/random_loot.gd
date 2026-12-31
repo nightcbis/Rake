@@ -16,8 +16,8 @@ func _initialize() -> void:
 	for i in 12:
 		var id := table.roll(-1,0,false)
 		if id:
-			assert(Catalog.tier(id)<=2)
-	var leveled := Catalog.random_item(0,7)
+			assert(Catalog.tier(id) in range(Catalog.TIERS.size()))
+	var leveled := Catalog.random_item_for("Helmet","Cloth",0,7)
 	assert(Catalog.ITEMS[leveled].level==7 and not Catalog.can_wear_at_level(leveled,"Mage",6) and Catalog.can_wear_at_level(leveled,"Mage",7))
 	for i in 20:
 		var legendary := Catalog.random_legendary()

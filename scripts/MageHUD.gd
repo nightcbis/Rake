@@ -236,7 +236,7 @@ func _select(panel: Panel, spell: String) -> void:
 func _attributes(spell: String, data: Dictionary) -> Array:
 	var result := [["Target",data.shape],["Max range","Self" if data.range==0 else str(data.range)+" m"]]
 	if data.damage:
-		var hits: int = data.get("ticks",1)
+		var hits: int = data.get("salvo",data.get("ticks",1))
 		result.append(["Damage","%d × %d  (%d total)" % [data.damage,hits,data.damage*hits] if hits>1 else str(data.damage)])
 	if data.has("radius"):
 		result.append(["Radius",str(data.radius)+" m"])

@@ -3,7 +3,7 @@ extends RefCounted
 const BOOK := {
 	"Q":{"id":"Wolf","title":"Wolf Form","mana":0,"cooldown":0.85,"reach":0,"tint":"aee0ff"},
 	"E":{"id":"Bloom","title":"Regrowth","mana":20,"cooldown":10.0,"reach":0,"heal":20,"tint":"90ef98"},
-	"R":{"id":"Bark","title":"Barkskin","mana":15,"cooldown":15.0,"reach":0,"duration":8,"tint":"f1bf73"},
+	"R":{"id":"Bark","title":"Barkskin","mana":15,"cooldown":15.0,"reach":0,"duration":8,"heal":0,"tint":"f1bf73"},
 	"T":{"id":"Moon","title":"Moonfall","mana":30,"cooldown":12.0,"reach":12.0,"damage":18,"radius":3.8,"tint":"c6c2ff"},
 	"M1":{"id":"Thorn","title":"Thorn Dart","mana":0,"cooldown":0.4,"reach":12.0,"damage":10,"tint":"cbec78"},
 	"M2":{"id":"Roots","title":"Entangle","mana":12,"cooldown":5.0,"reach":10.0,"damage":12,"radius":3.0,"stun":2.5,"tint":"72e3c2"},
@@ -16,7 +16,7 @@ const BOOK := {
 # Both forms share the same cooldown slots. Changing form never clears a timer.
 const WOLF := {
 	"Q":{"id":"Human","title":"Human Form"},
-	"M1":{"id":"Fang","title":"Fang","damage":13,"reach":2.6,"cooldown":0.31},
+	"M1":{"id":"Fang","title":"Fang","heal":0,"damage":13,"reach":2.6,"cooldown":0.31},
 	"M2":{"id":"Rend","title":"Rend","damage":22,"reach":3.25,"heal":5}
 }
 const TRACKS := ["The Hunt","Moonlight","Old Growth"]
@@ -69,11 +69,17 @@ static func describe(_key: String, data: Dictionary) -> String:
 		"Wolf": return "Move 25% faster and fight with Fang and Rend.\nUse again to return to human form."
 		"Human": return "Return to ranged combat with Thorn Dart\nand Entangle. Keep your health and mana."
 		"Thorn": return "Shoot a thorn for %d damage to the first enemy\nin its path. Hold to fire repeatedly." % data.damage
-		"Fang": return "Bite one enemy in front of you for %d damage.\nHold to keep biting." % data.damage
+		"Fang":
+			if data.heal>0:
+				return "Bite for %d damage and restore %d HP.\nHold to keep biting." % [data.damage,data.heal]
+			return "Bite one enemy in front of you for %d damage.\nHold to keep biting." % data.damage
 		"Roots": return "Deal %d damage in a 3 m circle. Vines stop\nenemies from moving or attacking for %s s." % [data.damage,data.stun]
 		"Rend": return "Claw all enemies in front of you for %d damage.\nRestore %d HP once if the attack hits." % [data.damage,data.heal]
 		"Bloom": return "Heal yourself for %d HP in either form.\nCannot be used at full health." % data.heal
-		"Bark": return "Take 50%% less damage for %d seconds.\nProtection persists when you change form." % data.duration
+		"Bark":
+			if data.heal>0:
+				return "Heal %d HP and take 75%% less damage\nfor %d seconds in either form." % [data.heal,data.duration]
+			return "Take 50%% less damage for %d seconds.\nProtection persists when you change form." % data.duration
 		"Moon": return "Call down three beams of moonlight. Each hits\nfor %d damage within %s m of the target." % [data.damage,data.radius]
 		"Briar": return "Whip a cone of thorns for %d damage and\nroot enemies for %.1f seconds." % [data.damage,data.stun]
 		"Storm": return "Strike one enemy with lightning for %d damage.\nRooted or stunned targets take %d instead." % [data.damage,data.damage*2]

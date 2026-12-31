@@ -59,6 +59,7 @@ func cast() -> void:
 		return
 	remaining = CAST_TIME
 	cast_origin = hero.position
+	ui.request_autosave()
 	set_physics_process(true)
 	if not circle:
 		circle = court.ring(0.9,TINT,1.8)
@@ -158,7 +159,7 @@ func _transfer() -> void:
 		arena.load_destination(resumed,true)
 		return
 	# Only this temporary village visit owns the return trip. A waypoint trip
-	# or a return to the menu drops it without awarding a map clear.
+	# or a return to the menu discards the return trip. Kills are already credited.
 	await arena.population.wait_for_drops()
 	var snapshot := Save.capture(ui)
 	snapshot.position = position

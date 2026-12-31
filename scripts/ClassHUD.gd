@@ -17,6 +17,9 @@ var key_color := Color("301b21")
 var mouse_color := Color("22212b")
 const RED := Color("ff9387")
 const STEEL := Color("b1ddec")
+const HUD_BASE_SIZE := Vector2(1280,720)
+const TOP_ANCHOR_Y := 18.0
+const BOTTOM_ANCHOR_Y := 704.0
 var buttons := {}
 var costs := {}
 var timers := {}
@@ -46,6 +49,8 @@ var travel_status: Label
 var travel_bar: ProgressBar
 var school := ""
 var book_title := "Grimoire"
+var top_layer: Control
+var bottom_layer: Control
 
 func _style(bg: Color, edge: Color, radius := 6) -> StyleBoxFlat:
 	var s := StyleBoxFlat.new()
@@ -56,9 +61,33 @@ func _style(bg: Color, edge: Color, radius := 6) -> StyleBoxFlat:
 	return s
 
 func _place(parent: Node, child: Control, rect: Rect2) -> void:
-	parent.add_child(child)
+	var destination := parent
+	if parent==self and is_instance_valid(top_layer) and child!=top_layer and child!=bottom_layer and child!=overlay:
+		destination = top_layer if rect.position.y<300 else bottom_layer
+	destination.add_child(child)
 	child.position = rect.position
 	child.size = rect.size
+
+func _build_edge_layers() -> void:
+	top_layer = Control.new()
+	bottom_layer = Control.new()
+	for layer_control in [top_layer,bottom_layer]:
+		layer_control.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		layer_control.clip_contents = false
+		_place(self,layer_control,Rect2(Vector2.ZERO,HUD_BASE_SIZE))
+
+func set_edge_scale(percent: int, viewport_size: Vector2) -> void:
+	if not is_instance_valid(top_layer) or not is_instance_valid(bottom_layer):
+		return
+	var factor := clampf(float(percent)/100.0,0.5,1.5)
+	var horizontal_offset := (viewport_size.x-HUD_BASE_SIZE.x*factor)*0.5
+	var size := Vector2(factor,factor)
+	top_layer.scale = size
+	bottom_layer.scale = size
+	# Keep the shortcut buttons at their original top margin while they scale.
+	top_layer.position = Vector2(horizontal_offset,TOP_ANCHOR_Y*(1.0-factor))
+	# The dock ends at y=704, leaving its original 16 px bottom margin intact.
+	bottom_layer.position = Vector2(horizontal_offset,BOTTOM_ANCHOR_Y*(1.0-factor))
 
 func _panel(parent: Node, rect: Rect2, color := PANEL, edge := EDGE) -> Panel:
 	var panel := Panel.new()
@@ -110,6 +139,7 @@ func _build_dock(shortcut: String) -> void:
 	master.ui.bindings_changed.connect(refresh_controls)
 	layer = 15
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	_build_edge_layers()
 	dock = _panel(self,Rect2(48,579,1184,125),backdrop,trim)
 	_resources()
 	travel.add_theme_stylebox_override("panel",_style(backdrop,trim,7))

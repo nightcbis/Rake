@@ -38,10 +38,20 @@ func _make_icon(key: String, _from_book := false) -> Control:
 
 func _description(key: String) -> String:
 	if key=="M1":
-		var damage: int = master.hero.bag.hit_damage(master.spear_damage(),master.battle.hp_scale)
-		return "Pierce enemies for %d damage each.\nFree to cast. 400 ms cooldown." % (damage*master.battle.hp_scale)
+		var damage: float = master.hero.bag.hit_damage(master.spear_damage(),master.battle.hp_scale)
+		var count := 3 if master.hero.bag.skill_modifier("Necromancer","Bone Spear")=="triple_spear" else 1
+		return "%d piercing spear%s for %d damage each.\nFree to cast. 400 ms cooldown." % [count,"s" if count>1 else "",roundi(damage*master.battle.hp_scale)]
 	if key=="M2":
 		return "Drain an enemy to restore %d health.\nAim at its head, body or feet." % master.drain_healing()
+	if key=="Q" and master.has_union_bonus():
+		var bonus: int = master.hero.bag.skill_bonus("Necromancer","Raise Skeleton")
+		return "Raise a skeleton with +%d%% damage.\nMaximum %d skeletons, or %d in Lich Form." % [bonus,master.capacity(false),master.capacity(true)]
+	if key=="T":
+		return "Cast freely and raise nearby dead for 15 seconds.\nCommand up to %d skeletons." % master.capacity(true)
+	if key=="R" and master.hero.bag.skill_modifier("Necromancer","Plague Storm")=="storm_follow":
+		return "A cloud follows you for %.1f s, leaving\na trail of plague." % master.storm_duration()
+	if key=="E" and master.hero.bag.skill_modifier("Necromancer","Corpse Explosion")=="corpse_chain":
+		return "Blast enemies within %.1f m. Kills ignite\nthe nearest corpse within 6 m." % master.blast_radius()
 	return Skills.describe(key,master.battle.hp_scale)
 
 func _update_details() -> void:
@@ -54,7 +64,8 @@ func _refresh() -> void:
 	_refresh_resources()
 	stats[2].text = "Souls   %d / 100" % master.souls
 	bars[2].value = master.souls
-	army.text = "Skeletons  %d / %d" % [master.battle.allies.size(),master.capacity()]
+	var limit: int = master.capacity()
+	army.text = "Skeletons  %d / %d" % [master.battle.allies.size(),limit]
 	prompt.text = master.message if master.message_time>0 else ""
 	for slot in buttons:
 		var key: String = master.loadout.skill_for(slot)
@@ -80,7 +91,7 @@ func _refresh() -> void:
 			hue = MINT
 			timers[slot].value = master.lich_time/15.0 if master.lich_time>0 else master.souls/100.0
 		else:
-			var full: bool = key in ["Q","Archer"] and master.battle.allies.size()>=master.capacity()
+			var full: bool = key in ["Q","Archer"] and master.battle.allies.size()>=limit
 			var missing: bool = key=="Pact" and master.battle.allies.is_empty()
 			b.disabled = not master.ui.can_pay(mana) or full or missing or master.souls<data.get("souls",0)
 			cost.text = "Full" if full else ("No ally" if missing else _price(data,mana))

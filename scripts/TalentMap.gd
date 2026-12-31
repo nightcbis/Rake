@@ -126,6 +126,7 @@ func _changed() -> void:
 		master.ui.mana = 0
 	master.arena._refresh()
 	master.hud._refresh()
+	master.ui.autosave_now()
 	_refresh()
 
 func _pos(id: int) -> Vector2:

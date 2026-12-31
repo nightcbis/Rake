@@ -33,4 +33,5 @@ func advance(battle, dt: float) -> bool:
 		return false
 	hero.gold += amount
 	battle.arena.show_floating_text(hero,"+%d gold" % amount,Color("ffda63"))
+	battle.arena.get_node("GameUI").request_autosave()
 	return true

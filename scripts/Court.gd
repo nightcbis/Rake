@@ -38,7 +38,7 @@ const NAMES = ["Mosslight Grotto", "Embermaw Tunnels", "Glassroot Caverns", "Fro
 const COMBAT_COUNT := 7
 const VILLAGE := COMBAT_COUNT
 const PORTAL_RADIUS := 2.25
-const ROUTES := [[1],[0,2,5],[1,3,6],[2,4,6],[3,5,7],[1,4,7],[2,3],[4,5]]
+const ROAD_LINKS := [[0,1],[1,2],[2,3],[3,4],[1,5],[5,4],[2,6],[6,3],[4,7],[5,7]]
 # These mirror the world-map node positions. X is east/west and Y is north/south.
 const MAP_POINTS := [Vector2(216,465),Vector2(366,324),Vector2(564,214),Vector2(738,329),
 	Vector2(990,459),Vector2(588,524),Vector2(858,174),Vector2(998,550)]
@@ -137,6 +137,7 @@ func _ready() -> void:
 		_look()
 		Castle.new(rng).build(self)
 		_seals()
+		_build_travel_portals()
 		return
 	if map_id==OUTDOOR:
 		_layout()
@@ -536,25 +537,29 @@ func waypoint_at(pointer: Vector2, at: Vector3) -> bool:
 		return false
 	return _portal_pointer_at(pointer)
 
-func connected_portal_at(pointer: Vector2, at: Vector3) -> int:
+func connected_portal_at(pointer: Vector2, at: Vector3, require_near := true) -> int:
 	for entry in travel_portals:
 		var base: Vector3 = entry.position
-		if at.distance_squared_to(base) > 3.25*3.25:
+		if require_near and at.distance_squared_to(base) > 3.25*3.25:
 			continue
 		var node: Node3D = entry.node
 		var face := Plane(node.global_basis.z,node.global_position)
 		var camera := get_viewport().get_camera_3d()
 		var hit = face.intersects_ray(camera.project_ray_origin(pointer),camera.project_ray_normal(pointer))
-		if hit != null and hit.y >= 0 and node.global_position.distance_squared_to(hit) <= 1.75*1.75:
+		if hit != null and hit.y >= 0 and node.global_position.distance_squared_to(hit) <= 1.26*1.26:
 			return entry.id
 	return -1
 
 func connected_portal_hover(pointer: Vector2, at: Vector3) -> String:
-	var id := connected_portal_at(pointer,at)
+	var id := connected_portal_at(pointer,at,false)
 	return NAMES[id] if id>=0 else ""
 
 func connected_maps() -> Array:
-	return ROUTES[map_id].duplicate()
+	var destinations: Array[int] = []
+	for link in ROAD_LINKS:
+		if map_id in link:
+			destinations.append(link[1] if link[0]==map_id else link[0])
+	return destinations
 
 func _travel_direction(destination: int) -> Vector3:
 	var delta: Vector2 = MAP_POINTS[destination]-MAP_POINTS[map_id]
@@ -563,14 +568,21 @@ func _travel_direction(destination: int) -> Vector3:
 
 func _travel_position(destination: int) -> Vector3:
 	if map_id==VILLAGE:
-		# Keep both town exits on the north side of the square, clear of the arch.
-		return Vector3(-1.65 if destination==OUTDOOR else 1.65,0,-7.0)
+		return Vector3(-5.9,0,-1.6) if destination==OUTDOOR else Vector3(0,0,-9.5)
+	var origin := spawn_points[0]
 	var direction := _travel_direction(destination)
-	var candidate := spawn_points[0]+direction*6.2
-	if walkable(candidate):
-		return candidate
-	candidate = spawn_points[0]+direction*3.6
-	return candidate if walkable(candidate) else spawn_points[0]+direction*2.0
+	# Search near the road bearing first, leaving room around the waypoint and other exits.
+	for angle in [0,20,-20,40,-40,60,-60,80,-80,100,-100,135,-135,180]:
+		var bearing := direction.rotated(Vector3.UP,deg_to_rad(angle))
+		for distance in [6.2,5.0,3.8,3.0]:
+			var candidate: Vector3 = origin+bearing*distance
+			if candidate.distance_to(waypoint_position)<3.1 or not walkable(candidate):
+				continue
+			if travel_portals.any(func(p): return candidate.distance_to(p.position)<3.1):
+				continue
+			if walkable(origin.lerp(candidate,0.5)) and walkable(origin.lerp(candidate,0.8)):
+				return candidate
+	return origin+direction*2.0
 
 func _build_travel_portals() -> void:
 	travel_portals.clear()
@@ -579,11 +591,10 @@ func _build_travel_portals() -> void:
 		var node := Node3D.new()
 		node.name = "PortalTo"+NAMES[destination].replace(" ","")
 		node.position = base+Vector3.UP*1.55
-		node.rotation.y = atan2(-_travel_direction(destination).x,-_travel_direction(destination).z)
 		add_child(node)
 		var rim := ring(1.18,Color(LIGHT[destination]),2.0)
 		rim.rotation.x = PI/2
-		rim.reparent(node)
+		rim.reparent(node,false)
 		rim.position = Vector3.ZERO
 		var vortex := portal_surface(Vector2(2.35,2.35),Color(LIGHT[destination]))
 		vortex.position.z = 0.02

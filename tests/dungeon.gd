@@ -147,7 +147,12 @@ func _open_dungeon(game, court, who: String) -> void:
 	assert(battle.gear_drops.size()==2)
 	assert(preload("res://scripts/ItemCatalog.gd").tier(battle.gear_drops.back().item)==3)
 	assert(game.portal_open() and court.portal.visible)
-	game.player.position = court.exit_position
+	assert(game.maps_cleared==1 and game.result.text=="MAP COMPLETED")
+	game.player.position = court.waypoint_position
+	await physics_frame
+	assert(not game.won)
+	game.visit_waypoint()
+	game.enter_portal(Court.VILLAGE)
 	await scene_changed
 	assert(current_scene.get_node("Court").map_id==Court.VILLAGE and current_scene.maps_cleared==1)
 	assert(current_scene.population.gear_drops.is_empty())
@@ -239,16 +244,13 @@ func run() -> void:
 			quit(1)
 			return
 		var level: int = game.active_controller().battle.level
-		var forward := Vector2.UP.rotated(camera.rotation.y)
-		Input.action_press("left" if forward.x<0 else "right",absf(forward.x))
-		Input.action_press("forward" if forward.y<0 else "back",absf(forward.y))
-		for step in 60:
-			await physics_frame
-			if not is_instance_valid(game) or game.won:
-				break
-		_stop_moving()
-		for frame in 3:
-			await process_frame
+		assert(game.maps_cleared==1 and game.result.text=="MAP COMPLETED")
+		hero.position = court.waypoint_position
+		await physics_frame
+		assert(not game.won)
+		game.visit_waypoint()
+		game.enter_portal(Court.VILLAGE)
+		await scene_changed
 		var next = current_scene
 		if not next or next.get_node("Court").map_id!=Court.VILLAGE or next.cleared!=0 or next.maps_cleared!=1:
 			push_error("Portal failed on "+Court.NAMES[id])

@@ -29,8 +29,8 @@ func run() -> void:
 	ui.choose("Mage")
 	if "loot" in OS.get_cmdline_user_args():
 		preview = "loot"
-		world.population.drop_gear(Vector3(-2,0,-0.75),"night_edge")
-		world.population.drop_gear(Vector3(3.5,0,-4),"bastion")
+		world.population.drop_gear(Vector3(-2,0,-0.75),"seven_sisters")
+		world.population.drop_gear(Vector3(3.5,0,-4),"iron_encore")
 		world.get_node("HUD/GearPickup")._physics_process(0.0)
 		return
 	ui.hide()

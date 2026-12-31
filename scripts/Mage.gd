@@ -84,6 +84,7 @@ func clear() -> void:
 	chain = ""
 	prepared_spell = ""
 	message_time = 0
+	ui.request_autosave()
 
 func prepare(key: String) -> void:
 	if get_tree().paused or arena.won or arena.life <= 0:
@@ -132,6 +133,12 @@ func spell_stats(spell: String) -> Dictionary:
 	var data := Catalog.stats(spell,levels)
 	if data.has("heal_fraction"):
 		data.heal = arena.max_life * data.heal_fraction
+	if hero.bag.skill_modifier("Mage",spell)=="triple_fireball":
+		data.salvo = 3
+		data.summary = "Launch three fireballs in a fan. Each explodes at the distance you aimed."
+	if hero.bag.skill_modifier("Mage",spell)=="wall_ring":
+		data.enclosure = true
+		data.summary = "Enclose the target in four stone walls. The rising stones damage enemies inside once."
 	return hero.bag.enhance("Mage",data,spell)
 
 func cast_spell(spell: String, aim: Vector3) -> bool:
@@ -168,10 +175,27 @@ func cast_spell(spell: String, aim: Vector3) -> bool:
 	hero.skill_used.emit()
 	ui.pay(cost)
 	hero.play_cast("Magic/"+spell,data.speed)
+	_say(spell)
+	if spell=="Fireball":
+		var salvo: int = data.get("salvo",1)
+		for i in salvo:
+			var shot_dir := dir.rotated(UP,(i-(salvo-1)*0.5)*0.13)
+			var end := battle.line_end(start,start+shot_dir*start.distance_to(target))
+			_queue_cast(spell,data,start,end,shot_dir)
+		return true
+	if spell=="Stone Wall" and data.get("enclosure",false):
+		var half_width: float = data.width*0.5
+		for i in 4:
+			var normal := dir.rotated(UP,i*PI/2)
+			_queue_cast(spell,data,start,target+normal*half_width,normal)
+		for unit in battle.nearby(target,half_width*sqrt(2.0)):
+			var delta: Vector3 = unit.body.position-target
+			if maxf(absf(delta.dot(dir)),absf(delta.dot(dir.cross(UP))))<=half_width:
+				battle.hurt(unit,data.damage)
+		return true
 	var fx := SpellEffects.new()
 	arena.add_child(fx)
 	fx.play(spell,hero,target)
-	_say(spell)
 	if spell=="Fire Shield":
 		if is_instance_valid(fire_ward):
 			fire_ward.queue_free()
@@ -184,13 +208,26 @@ func cast_spell(spell: String, aim: Vector3) -> bool:
 			ward = fx
 			blocks = data.blocks
 		var healed: float = arena.restore_life(data.heal)
+		if spell=="Healing Waters" and hero.bag.skill_modifier("Mage","Healing Waters")=="healing_ripple":
+			ui.recover_resource(20)
 		if healed > 0:
 			_say("%s   •   +%s life" % [spell,String.num(healed,2).trim_suffix(".0")])
 		return true
+	_queue_cast(spell,data,start,target,dir,fx)
+	return true
+
+func _queue_cast(spell: String, data: Dictionary, start: Vector3, target: Vector3, dir: Vector3, fx: SpellEffects = null) -> void:
+	if not fx:
+		fx = SpellEffects.new()
+		arena.add_child(fx)
+		fx.play(spell,hero,target)
+		if spell=="Stone Wall":
+			fx.direction = dir
+			fx.across = dir.cross(UP)
+			fx.sample(0.0)
 	var impact: float = fx.flight_time() if spell=="Fireball" else data.get("delay",0.0)
 	casts.append({"spell":spell,"stats":data,"fx":fx,"start":start,"end":target,"dir":dir,
 		"time":0.0,"next":impact,"remaining":data.get("ticks",1),"hits":[]})
-	return true
 
 func fire_time() -> float:
 	if not is_instance_valid(fire_ward) or fire_ward.is_queued_for_deletion():
@@ -229,6 +266,8 @@ func _blocked(enemy: Vector3, player: Vector3) -> bool:
 
 func _hit(cast: Dictionary, unit: Encounter.Fighter) -> void:
 	var stats: Dictionary = cast.stats
+	if cast.spell=="Tidal Wave" and hero.bag.skill_modifier("Mage","Tidal Wave")=="frozen_wave":
+		unit.stun = maxf(unit.stun,1.2)
 	if stats.has("stun"):
 		unit.stun = maxf(unit.stun,stats.stun)
 	if stats.has("push"):

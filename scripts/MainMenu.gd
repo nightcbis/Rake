@@ -25,6 +25,7 @@ var delete_row: SavedCharacter
 var naming: ColorRect
 var name_input: LineEdit
 var selected_card: HeroCard
+var name_status: Label
 
 func _ready() -> void:
 	name = "MainMenu"
@@ -58,6 +59,9 @@ func _ready() -> void:
 func _name_character(hero: String) -> void:
 	if naming:
 		return
+	if RunSave.character_limit_reached():
+		status.text = "Character limit reached   ·   %d / %d" % [RunSave.MAX_CHARACTERS,RunSave.MAX_CHARACTERS]
+		return
 	selected_card = cards[RunSave.CLASSES.keys().find(hero)]
 	for button in selection.find_children("*","Button",true,false):
 		button.focus_mode = Control.FOCUS_NONE
@@ -73,6 +77,8 @@ func _name_character(hero: String) -> void:
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	var count := Style.label(frame,"",Rect2(355,110,105,30),15,Style.SILVER)
 	count.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	name_status = Style.label(frame,"",Rect2(44,205,416,28),14,Style.SILVER)
+	name_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	name_input = LineEdit.new()
 	name_input.max_length = RunSave.Inventory.NAME_LENGTH
 	name_input.placeholder_text = "Enter a name"
@@ -85,12 +91,30 @@ func _name_character(hero: String) -> void:
 	Style.button(frame,"Cancel",Rect2(44,240,196,54),_cancel_name)
 	var create := Style.button(frame,"Create",Rect2(264,240,196,54),_create,true)
 	name_input.text_changed.connect(func(value: String):
-		count.text = "%d / %d" % [value.length(),name_input.max_length]
-		create.disabled = value.strip_edges().is_empty()
+		_update_name_check(value,count,create)
 	)
-	name_input.text_changed.emit("")
+	_update_name_check("",count,create)
 	name_input.text_submitted.connect(func(_value: String): _create())
 	name_input.grab_focus()
+
+func _update_name_check(value: String, count: Label, create: Button) -> void:
+	var clean := value.strip_edges()
+	count.text = "%d / %d" % [value.length(),name_input.max_length]
+	var duplicate := RunSave.character_name_taken(clean)
+	var full := RunSave.character_limit_reached()
+	if full:
+		name_status.text = "Character limit reached"
+		name_status.add_theme_color_override("font_color",Color("ffaa96"))
+	elif clean.is_empty():
+		name_status.text = "Enter a unique name"
+		name_status.add_theme_color_override("font_color",Style.SILVER)
+	elif duplicate:
+		name_status.text = "That name is already in use"
+		name_status.add_theme_color_override("font_color",Color("ffaa96"))
+	else:
+		name_status.text = "Name available"
+		name_status.add_theme_color_override("font_color",Color("8ce5b5"))
+	create.disabled = clean.is_empty() or duplicate or full
 
 func _cancel_name() -> void:
 	naming.hide()
@@ -101,9 +125,12 @@ func _cancel_name() -> void:
 	selected_card.grab_focus()
 
 func _create() -> void:
-	if not naming or name_input.text.strip_edges().is_empty():
+	if not naming:
 		return
-	arena.player.bag.character_name = name_input.text.strip_edges()
+	var clean := name_input.text.strip_edges()
+	if clean.is_empty() or RunSave.character_limit_reached() or RunSave.character_name_taken(clean):
+		return
+	arena.player.bag.character_name = clean
 	ui.choose(selected_card.text)
 
 func _frame_portal() -> void:
@@ -165,10 +192,15 @@ func _input(event: InputEvent) -> void:
 func _refresh_saves() -> Dictionary:
 	var runs := RunSave.saved_runs()
 	load_button.disabled = runs.is_empty()
-	match runs.size():
-		0: status.text = "No saved characters"
-		1: status.text = "1 saved character"
-		_: status.text = "%d saved characters" % runs.size()
+	if runs.size()>=RunSave.MAX_CHARACTERS:
+		status.text = "%d / %d characters   ·   character limit reached" % [runs.size(),RunSave.MAX_CHARACTERS]
+		start_button.disabled = true
+	else:
+		start_button.disabled = false
+		match runs.size():
+			0: status.text = "No saved characters"
+			1: status.text = "1 saved character"
+			_: status.text = "%d saved characters" % runs.size()
 	return runs
 
 func _show_saves() -> void:
@@ -193,6 +225,7 @@ func _show_saves() -> void:
 	var scroll := ScrollContainer.new()
 	scroll.follow_focus = true
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
 	Style.place(load_panel,scroll,Rect2(0,134,width+24,height-210))
 	var list := VBoxContainer.new()
 	list.add_theme_constant_override("separation",9)

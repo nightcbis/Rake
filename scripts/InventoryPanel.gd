@@ -6,6 +6,7 @@ const Catalog = preload("res://scripts/ItemCatalog.gd")
 const Crafting = preload("res://scripts/CraftingCatalog.gd")
 const Slot = preload("res://scripts/InventorySlot.gd")
 const HeroView = preload("res://scripts/HeroView.gd")
+const RunSave = preload("res://scripts/RunSave.gd")
 const COLUMNS := 5
 const LEFT := 40
 const CENTER := 248
@@ -182,9 +183,15 @@ func _finish_edit() -> void:
 		_save_name(editor.text)
 
 func _save_name(value: String) -> void:
-	bag.character_name = value.strip_edges()
+	var candidate := value.strip_edges()
+	var id := RunSave.character_id(panels.ui.chosen_class,panels.ui.character_slot)
+	if not candidate.is_empty() and RunSave.character_name_taken(candidate,id):
+		cancel_name()
+		return
+	bag.character_name = candidate
 	name_button.text = bag.character_name if bag.character_name else hero
 	cancel_name()
+	panels.ui.autosave_now()
 	_progress()
 
 func cancel_name() -> void:
@@ -228,7 +235,7 @@ func refresh() -> void:
 	var skill := _attack(active)
 	var scale: int = active.battle.hp_scale
 	captions[2].text = "Damage  ·  "+skill.title
-	values[2].text = str(bag.hit_damage(skill.damage,scale)*scale)
+	values[2].text = str(roundi(bag.hit_damage(skill.damage,scale)*scale))
 	values[3].text = "%s%%" % String.num(arena.armor_rating(),1).trim_suffix(".0")
 	values[4].text = String.num(panels.player.movement_speed(),2).trim_suffix(".0")
 	var resource := "Rage" if arena.warrior else ("HP" if panels.ui.blood_magic() else "MP")
@@ -275,6 +282,7 @@ func _move(source: Slot, destination: Slot) -> void:
 		panels.toggle_gear(selected,destination.index,source.index)
 	else:
 		bag.swap(source.index,destination.index)
+		panels.ui.autosave_now()
 		refresh()
 
 static func build_backpack(parent: Control, origin: Vector2) -> Array[Slot]:

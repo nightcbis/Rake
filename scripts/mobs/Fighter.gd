@@ -13,6 +13,7 @@ var plague_tick := 0.0
 var expiry := -1.0
 var alert := false
 var ranged := false
+var raise_bonus := 0
 # -1 is a sentry, 0 is the opening guardian, 1..5 protect their own seals.
 var seal := -1
 var home: Vector3

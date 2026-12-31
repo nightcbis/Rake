@@ -2,6 +2,12 @@ extends "res://tests/menus.gd"
 
 const Items = preload("res://scripts/ItemCatalog.gd")
 
+const WEARABLE := {
+	"Mage":["Cloth","Staff"],"Necromancer":["Cloth","Scythe"],
+	"Warrior":["Plate","Chain","Sword"],"Druid":["Leather","Staff"],"Rogue":["Leather","Knife"]
+}
+var combinations := 0
+
 func run() -> void:
 	Save.legacy_slot = "user://test-cheats-%s.save" % Time.get_ticks_usec()
 	var w = Main.instantiate()
@@ -34,28 +40,11 @@ func run() -> void:
 	await click("Level up")
 	check(panel.up.disabled and battle.level==battle.MAX_LEVEL and battle.xp==0,"Level cap")
 	var bag = w.player.bag
-	var combinations := 0
-	for i in panel.item_type.item_count:
-		panel.item_type.select(i)
-		var choice: Array = panel.item_type.get_selected_metadata()
-		if choice[0]=="Potion":
-			panel.item_type.item_selected.emit(i)
-			var stack = ui.panels.potion_stacks[choice[1]]
-			var before: int = stack.charges
-			await click("Spawn item")
-			check(stack.charges==before+1 and panel.rarity.disabled,"Potion stack "+stack.title())
-			continue
-		for rank in Items.TIERS.size():
-			panel.rarity.select(rank)
-			panel.rarity.item_selected.emit(rank)
-			var id: String = panel.preview.item
-			check(Items.ITEMS[id].slot==choice[0] and Items.gear_type(id)==choice[1] and Items.tier(id)==rank,"Wrong gear "+id)
-			check(not id.begins_with("test_") or id not in Items.stock(),"Test item in market or loot")
-			panel.spawn_button.pressed.emit()
-			check(bag.slots[2]==id and Save.Inventory.valid(bag.snapshot()),"Wrong item in backpack "+id)
-			bag.slots[2] = ""
-			combinations += 1
-	check(combinations==110,"Missing type or rarity")
+	await click("Unlock map")
+	check(w.waypoint_destinations()==[0],"Specific map unlock")
+	await click("Unlock all maps")
+	check(w.waypoint_destinations()==range(Court.COMBAT_COUNT),"Unlock all maps in town")
+	await test_items(panel,"Mage")
 	panel.item_type.select(0)
 	panel.item_type.item_selected.emit(0)
 	for i in bag.slots.count(""):
@@ -77,6 +66,78 @@ func run() -> void:
 	if not failed:
 		print("PASS: gold, level bounds, talents, %d gear combinations, potions, save/load and confirmed character deletion" % combinations)
 	quit(1 if failed else 0)
+
+func test_items(panel, hero: String) -> void:
+	var bag = current_scene.player.bag
+	var battle = current_scene.population
+	var offered := []
+	var potions := []
+	for i in panel.item_type.item_count:
+		panel.item_type.select(i)
+		var choice: Array = panel.item_type.get_selected_metadata()
+		if choice[0]=="Potion":
+			panel.item_type.item_selected.emit(i)
+			check_effect(panel,hero)
+			var stack = panel.panels.potion_stacks[choice[1]]
+			potions.append(stack.title())
+			var before: int = stack.charges
+			await click("Spawn item")
+			check(stack.charges==before+1 and panel.rarity.disabled and panel.randomize_button.disabled,"Potion stack "+stack.title())
+			continue
+		offered.append(choice)
+		for rank in Items.TIERS.size():
+			panel.rarity.select(rank)
+			panel.rarity.item_selected.emit(rank)
+			check_effect(panel,hero)
+			var id: String = panel.preview.item
+			combinations += 1
+			var variants := Items.spawn_pool(choice[0],choice[1],rank)
+			if rank==3 and variants.is_empty():
+				check(id=="" and panel.spawn_button.disabled and panel.randomize_button.disabled,"Missing Unique must be disabled")
+				check(panel.missing_icon.is_visible_in_tree() and panel.title.text=="No uniques exist for this slot" and panel.detail.text=="","Missing Unique state")
+				continue
+			check(not panel.missing_icon.visible and not panel.spawn_button.disabled,"Stale missing Unique state")
+			check(panel.randomize_button.disabled==(rank==3 and variants.size()==1),"Wrong Randomize state "+id)
+			if rank==3:
+				check(id.begins_with("unique_") and Items.ITEMS[id].has("skill_modifier"),"Placeholder Unique offered")
+				if variants.size()>1:
+					check(Items.SKILLS[Items.ITEMS[id].skill][0]==hero,"Class variant not shown first")
+			if not panel.randomize_button.disabled:
+				var previous := id
+				var snapshot: Dictionary = bag.snapshot()
+				if i==0:
+					await click("Randomize")
+				else:
+					panel.randomize_button.pressed.emit()
+				check_effect(panel,hero)
+				id = panel.preview.item
+				check(id!=previous and bag.snapshot()==snapshot,"Reroll failed or spawned an item")
+				check(panel.item_type.selected==i and panel.rarity.selected==rank,"Reroll changed selection")
+				if rank!=3:
+					check(not Items.ITEMS.has(previous),"Discarded roll still cached")
+			check(Items.ITEMS[id].level==battle.level and Items.can_wear(id,hero),"Unusable gear "+id)
+			check(Items.ITEMS[id].slot==choice[0] and Items.gear_type(id)==choice[1] and Items.tier(id)==rank,"Wrong gear "+id)
+			check(panel.detail.position.x+panel.detail.get_minimum_size().x<panel.randomize_button.position.x,"Stats overlap buttons for "+id)
+			for key in Items.ITEMS[id].mods:
+				check(panel.detail.text.contains(Items.describe(id,key,hero)),"Missing preview stat "+key)
+			panel.spawn_button.pressed.emit()
+			check_effect(panel,hero)
+			check(bag.slots[2]==id and Items.ITEMS.has(id) and Save.Inventory.valid(bag.snapshot()),"Wrong item in backpack "+id)
+			bag.slots[2] = ""
+	var expected := []
+	for slot in Items.SPAWN_TYPES:
+		for kind in Items.SPAWN_TYPES[slot]:
+			if kind=="Accessory" or kind in WEARABLE[hero]:
+				expected.append([slot,kind])
+	check(offered==expected,hero+" type filters")
+	check(potions==["Health Potion","Rage Potion" if hero=="Warrior" else "Mana Potion"],hero+" potion filters")
+
+func check_effect(panel, hero: String) -> void:
+	var id: String = panel.preview.item
+	var expected := Items.modifier_text(id,hero) if Items.ITEMS.has(id) else ""
+	check(panel.effect.text==expected and panel.effect.is_visible_in_tree()==(expected!=""),"Incorrect Unique effect for "+id)
+	if id.ends_with("_threefold_agony"):
+		check(panel.effect.text=="Fire three piercing spears in a fan.","Threefold Agony effect missing")
 
 func test_delete() -> void:
 	var first: Dictionary = Save.saved_runs().Mage
@@ -129,6 +190,7 @@ func test_other_classes() -> void:
 		await escape()
 		await click("Cheats")
 		var panel = ui.panels.cheats
+		await test_items(panel,hero)
 		for i in 9:
 			panel.up.pressed.emit()
 		var skills = w.player.passives

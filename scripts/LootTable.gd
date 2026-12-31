@@ -62,7 +62,7 @@ func roll(seal: int, final_seal: int, elite: bool, character_level := 1) -> Stri
 	if tier==Catalog.TIERS.find("Legendary"):
 		return Catalog.random_legendary(item_level)
 	var pool := Catalog.stock().filter(func(id): return Catalog.tier(id)==tier)
-	return pool.pick_random()
+	return Catalog.unique_at_level(pool.pick_random(),item_level)
 
 func _roll_tier() -> int:
 	var result := _percent()

@@ -1,5 +1,7 @@
 extends RefCounted
 
+signal equipment_changed
+
 # A flask slot points at the same stack used by the hotbar and shared stash.
 const CAPACITY := 20
 const HOTBAR := ["health","resource"]
@@ -66,27 +68,35 @@ func toggle(id: String, destination := -1, source := -1, hero := "", level := 99
 		if previous:
 			worn.erase(previous)
 		worn.append(id)
+	equipment_changed.emit()
 	return true
 
-func bonus(key: String) -> int:
-	var total := 0
+func bonus(key: String) -> float:
+	var total := 0.0
 	for id in worn:
 		total += GEAR[id].mods.get(key,0)
 	return total
 
 func resource_reduction() -> int:
-	return bonus("resource_reduction")
+	return int(bonus("resource_reduction"))
 
 func reduced_cost(base: int) -> int:
 	return maxi(0,base-resource_reduction())
 
 func armor() -> int:
-	return bonus("armor")
+	return int(bonus("armor"))
 
 func skill_bonus(hero: String, skill: String) -> int:
 	if not Catalog.SKILLS.has(skill) or Catalog.SKILLS[skill][0]!=hero:
 		return 0
-	return bonus(skill)
+	return int(bonus(skill))
+
+func skill_modifier(hero: String, skill: String) -> String:
+	for id in worn:
+		var data: Dictionary = GEAR[id]
+		if data.get("skill","")==skill and Catalog.SKILLS.get(skill,[""])[0]==hero:
+			return data.get("skill_modifier","")
+	return ""
 
 # Skill tables return a fresh dictionary after applying talents. Apply each
 # class-specific modifier here so the spellbook and combat use the same value.
@@ -101,15 +111,30 @@ func enhance(hero: String, data: Dictionary, spell := "") -> Dictionary:
 		data[Catalog.SKILLS[skill][1]] += amount
 	return data
 
-func hit_damage(base: int, scale: int) -> int:
+func hit_damage(base: float, scale: int) -> float:
 	if base<=0:
 		return base
-	for id in worn:
-		base += Catalog.damage_bonus(id,scale)
-	return base
+	# Gear is expressed in displayed HP. Necromancer combat uses ten HP per unit.
+	return base+bonus("damage")/scale
 
 func snapshot() -> Dictionary:
 	return {"version":3,"slots":slots.duplicate(),"worn":worn.duplicate(),"name":character_name}
+
+# A prototype Unique may have moved from jewelry to armor. Preserve an old
+# equipped copy if moving it would displace gear or bypass class restrictions.
+static func restore_moved_slots(data: Dictionary, hero: String) -> void:
+	if not data.get("worn") is Array:
+		return
+	for i in data.worn.size():
+		var id = data.worn[i]
+		if not id is String or not Catalog.Legacy.MOVED.has(id):
+			continue
+		var conflict := not Catalog.can_wear(id,hero)
+		for other in data.worn:
+			if other is String and other!=id and Catalog.ensure_generated(other) and GEAR[other].slot==GEAR[id].slot:
+				conflict = true
+		if conflict:
+			data.worn[i] = "legacy_"+id
 
 static func valid(data: Dictionary) -> bool:
 	if not data.get("slots") is Array or data.slots.size()!=CAPACITY or not data.get("worn") is Array:

@@ -1,0 +1,84 @@
+extends "res://tests/trade.gd"
+
+func run() -> void:
+	Save.legacy_slot = "user://test-scaling-%s.save" % Time.get_ticks_usec()
+	check_rolls()
+	await check_equipment()
+	if not failed:
+		print("PASS: item level scaling, drops, shop, combat, tooltips and save/load")
+	quit(1 if failed else 0)
+
+func check_rolls() -> void:
+	# Change only the level in the same seeded roll, including targeted cheat IDs.
+	for rank in [0,1,2,4]:
+		for suffix in ["37","0_3_37"]:
+			var low := "loot_%d_1_%s" % [rank,suffix]
+			var high := "loot_%d_51_%s" % [rank,suffix]
+			check(Catalog.ensure_generated(low) and Catalog.ensure_generated(high),"Invalid seeded ID")
+			var first: Dictionary = Catalog.ITEMS[low]
+			var last: Dictionary = Catalog.ITEMS[high]
+			check(first.name==last.name and first.slot==last.slot and first.type==last.type,"Level changed item identity")
+			check(first.mods.keys()==last.mods.keys(),"Level changed affix selection")
+			for key in first.mods:
+				check(last.mods[key]>first.mods[key],"No growth for "+key)
+			check_reload(high)
+	var ember := Catalog.unique_at_level("triune_ember",21)
+	check(Catalog.ITEMS[ember].mods=={"damage":20,"health":22,"resource_reduction":2,"Fireball":14},"Incorrect level 21 stats")
+	check(Catalog.ITEMS.triune_ember.mods.damage==14 and Catalog.ITEMS[ember].skill_modifier=="triple_fireball","Corrupted design")
+	var max_hood := Catalog.unique_at_level("forecast_rot",Save.Passives.MAX_LEVEL)
+	check(Catalog.ITEMS[max_hood].mods.speed==2 and Catalog.ITEMS[max_hood].mods.resource_reduction==3,"Utility caps")
+	for rank in Catalog.TIERS.size():
+		var roll: int = [99,20,10,2,1][rank]
+		var item := FixedLoot.new([1,roll]).roll(-1,5,false,60)
+		check(Catalog.tier(item)==rank and Catalog.ITEMS[item].level in range(58,63),"Loot level or rarity")
+		check_reload(item)
+	for id in Catalog.market_stock(53):
+		check(Catalog.ITEMS[id].level==51,"Merchant level")
+		check_reload(id)
+
+func check_reload(id: String) -> void:
+	var record: Dictionary = Catalog.ITEMS[id].duplicate(true)
+	Catalog.ITEMS.erase(id)
+	check(Catalog.ensure_generated(id) and Catalog.ITEMS[id]==record,"Item changed after loading "+id)
+
+func check_equipment() -> void:
+	await start("Necromancer",Court.OUTDOOR)
+	var arena = current_scene
+	var ui = arena.get_node("GameUI")
+	arena.population.level = 51
+	var player = arena.player
+	var bag = player.bag
+	var weapon := Catalog.unique_at_level("threefold_agony",51)
+	var hood := Catalog.unique_at_level("forecast_rot",51)
+	var chest := Catalog.unique_at_level("dead_union",51)
+	var health: float = arena.max_life
+	for id in [weapon,hood,chest]:
+		bag.slots[2] = id
+		ui.panels.toggle_gear(id,-1,2)
+	check(arena.max_life==health+96 and bag.armor()==19 and bag.reduced_cost(10)==4,"Equipment totals")
+	check(player.speed==7.5 and Catalog.tooltip(hood,"Necromancer").contains("+1.5 move speed"),"Fractional speed")
+	var active = arena.active_controller()
+	check(active.hud._description("M1").contains("60 damage") and active.hud._description("Q").contains("31%"),"Scaled skill descriptions")
+	var target = arena.population.spawn(Vector3.FORWARD*2)
+	target.maximum = 1000
+	target.hp = 1000
+	check(active.cast("M1",target.body.position),"Could not cast Bone Spear")
+	active._projectiles(0.13)
+	check(is_equal_approx(target.hp,1000-3*6.0),"Actual damage differs from tooltip")
+	arena.population.level = 60
+	check(bag.bonus("damage")==24,"Character level changed existing gear")
+	check(Save.write_run(ui)==OK,"Save failed")
+	for id in [weapon,hood,chest]:
+		Catalog.ITEMS.erase(id)
+	await resume("Necromancer")
+	player = current_scene.player
+	check(player.speed==7.5 and player.bag.bonus("damage")==24,"Reload changed equipped bonuses")
+	ui = current_scene.get_node("GameUI")
+	var legacy := Save.capture_hero(ui)
+	legacy.erase("base_speed")
+	legacy.speed = 7.0
+	Save.restore_hero(ui,legacy)
+	check(player.speed==7.5,"Old speed bonus counted twice")
+	ui.panels.toggle_gear(hood)
+	check(player.speed==6.0,"Unequipping left residual speed")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(Save.slot_for("Necromancer")))

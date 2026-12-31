@@ -8,9 +8,12 @@ const Skills = preload("res://scripts/NecroSkills.gd")
 const BOOK := Skills.BOOK
 const SPEAR_COOLDOWN: float = BOOK.M1.cooldown
 const UP := Vector3.UP
+const BASE_SKELETON_LIMIT := 4
+const LEGION_SKELETON_BONUS := 2
+const UNION_SKELETON_BONUS := 4
 const BRANCHES := ["Lord of Bones", "Blood Ritualist", "Plaguebringer"]
 const TRAITS := [
-	["Legion", "Raise two more allies."],
+	["Legion", "Increase max skeletons by 2."],
 	["Bone Archers", "Every second skeleton\nwields a bow."],
 	["Ossuary", "Skeletons last until slain."],
 	["Siphon", "Drain heals 2 life."],
@@ -44,6 +47,7 @@ func _ready() -> void:
 		hint.hide()
 	add_child(battle)
 	battle.start(self)
+	hero.bag.equipment_changed.connect(trim_army)
 	reset_cooldowns(BOOK)
 	loadout = SkillLoadout.new(BOOK,battle)
 	hud = HUD.new()
@@ -62,14 +66,28 @@ func knows(trait_name: String) -> bool:
 func points() -> int:
 	return hero.passives.points(battle.level)
 
-func capacity() -> int:
-	return (6 if knows("Legion") else 4) * (2 if lich_time > 0 else 1)
+func has_union_bonus() -> bool:
+	return hero.bag.skill_modifier("Necromancer","Raise Skeleton")=="double_raise"
+
+func capacity(in_lich_form: bool = lich_time>0) -> int:
+	var maximum := BASE_SKELETON_LIMIT
+	if knows("Legion"):
+		maximum += LEGION_SKELETON_BONUS
+	if has_union_bonus():
+		maximum += UNION_SKELETON_BONUS
+	return maximum * (2 if in_lich_form else 1)
+
+func trim_army() -> void:
+	var limit := capacity()
+	while battle.allies.size()>limit:
+		battle.lose_ally(battle.allies.back())
 
 func say(text: String) -> void:
 	show_message(text,1.65)
 
 func collect(amount: int) -> void:
 	souls = mini(100, souls+amount)
+	ui.request_autosave()
 	if knows("Second Heart"):
 		harvested += amount
 		while harvested >= 25:
@@ -85,9 +103,9 @@ func take_hit(amount := Battle.MOB_DAMAGE) -> void:
 	invulnerable_time = 0.52
 	arena.damage_player(amount)
 
-func raise_skeleton(at: Vector3) -> void:
+func raise_skeleton(at: Vector3, raise_bonus := 0) -> void:
 	raised += 1
-	battle.summon("Archer" if knows("Bone Archers") and raised%2 == 0 else "Skeleton", at)
+	battle.summon("Archer" if knows("Bone Archers") and raised%2 == 0 else "Skeleton",at,raise_bonus)
 
 func _transform_lich() -> bool:
 	if get_tree().paused or arena.won or arena.life <= 0 or lich_time > 0:
@@ -98,7 +116,7 @@ func _transform_lich() -> bool:
 	hero.skill_used.emit()
 	souls = 0
 	_enter_lich(15.0)
-	say("Lich Form   •   Free casting and double capacity")
+	say("Lich Form   •   Free casting and up to %d skeletons" % capacity())
 	return true
 
 func _enter_lich(duration: float) -> void:
@@ -114,8 +132,7 @@ func _revert() -> void:
 	hero.hero_model.show()
 	lich.queue_free()
 	lich = null
-	while battle.allies.size() > capacity():
-		battle.lose_ally(battle.allies.back())
+	trim_army()
 	effect("Ash", hero.position, hero.position, 0.68)
 
 func _input(event: InputEvent) -> void:
@@ -149,8 +166,14 @@ func dock_cast(slot: String) -> void:
 				point = corpse.position
 	cast(key,point)
 
-func spear_damage() -> int:
-	return SPEAR_DAMAGE+int(hero.bag.skill_bonus("Necromancer","Bone Spear")/battle.hp_scale)
+func spear_damage() -> float:
+	return SPEAR_DAMAGE+float(hero.bag.skill_bonus("Necromancer","Bone Spear"))/battle.hp_scale
+
+func storm_duration() -> float:
+	return (5.2 if knows("Contagion") else 3.2)+hero.bag.skill_bonus("Necromancer","Plague Storm")
+
+func blast_radius() -> float:
+	return 4.0*(1.0+hero.bag.skill_bonus("Necromancer","Corpse Explosion")/100.0)
 
 func drain_healing() -> int:
 	return (2 if knows("Siphon") else 1)+hero.bag.skill_bonus("Necromancer","Blood Drain")
@@ -232,10 +255,15 @@ func cast(key: String, aim: Vector3) -> bool:
 				battle.hurt(enemy,data.damage)
 			_heal(data.heal)
 		"M1":
-			var end := start+dir*12.0+UP
-			var seconds := end.distance_to(muzzle)/21.0
-			var visual := effect("Spear", muzzle, end, seconds)
-			shots.append({"visual":visual, "from":muzzle, "to":end, "at":muzzle, "t":0.0, "duration":seconds, "hits":[]})
+			var spear_dirs: Array[Vector3] = [dir]
+			if hero.bag.skill_modifier("Necromancer","Bone Spear")=="triple_spear":
+				spear_dirs = [dir.rotated(UP,-0.16),dir,dir.rotated(UP,0.16)]
+			for spear_dir in spear_dirs:
+				var spear_muzzle: Vector3 = hero.position+UP*1.28+spear_dir*0.36
+				var end := start+spear_dir*12.0+UP
+				var seconds := end.distance_to(spear_muzzle)/21.0
+				var visual := effect("Spear", spear_muzzle, end, seconds)
+				shots.append({"visual":visual, "from":spear_muzzle, "to":end, "at":spear_muzzle, "t":0.0, "duration":seconds, "hits":[]})
 		"M2":
 			var victim := battle.nearest(point,2.85)
 			if not victim or victim.body.position.distance_to(start)>11.0:
@@ -249,25 +277,21 @@ func cast(key: String, aim: Vector3) -> bool:
 					ally.hp = minf(ally.maximum,ally.hp+1)
 					ally.bar.value = ally.hp
 		"R":
-			var duration := 5.2 if knows("Contagion") else 3.2
+			var duration := storm_duration()
 			var cloud := effect("Storm",start,start,duration)
-			fields.append({"p":start, "velocity":dir*3.1, "time":duration, "tick":0.0, "fx":cloud})
+			var follows: bool = hero.bag.skill_modifier("Necromancer","Plague Storm")=="storm_follow"
+			fields.append({"p":start, "velocity":dir*3.1, "time":duration, "tick":0.0, "fx":cloud, "follow":follows, "trail":[]})
 		"Q":
-			if battle.allies.size() >= capacity():
+			var summons := mini(1,capacity()-battle.allies.size())
+			if summons<=0:
 				say("Army at capacity")
 				return false
-			raise_skeleton(start+offset.limit_length(2.5))
+			var bonus: int = hero.bag.skill_bonus("Necromancer","Raise Skeleton")
+			for i in summons:
+				var spread := (i-(summons-1)*0.5)*0.8
+				raise_skeleton(start+offset.limit_length(2.5)+Vector3.RIGHT*spread,bonus)
 		"E":
-			var used := false
-			for corpse in battle.corpses.duplicate():
-				if corpse.position.distance_to(point) > 3.7 or not battle.clear_path(start,corpse.position):
-					continue
-				used = true
-				effect("Burst",corpse.position,corpse.position,0.78)
-				for enemy in battle.nearby(corpse.position,4.0):
-					battle.hurt(enemy,5)
-				battle.consume(corpse)
-			if not used:
+			if not _explode_corpses(start,point):
 				say("Aim at a fallen enemy")
 				return false
 	hero.skill_used.emit()
@@ -279,6 +303,38 @@ func cast(key: String, aim: Vector3) -> bool:
 		lich.swing = 0.43
 	say(data.title)
 	return true
+
+func _explode_corpses(start: Vector3, point: Vector3) -> bool:
+	# A kill may chain to the nearest unused corpse present before this cast.
+	var available := battle.corpses.duplicate()
+	var chain: bool = hero.bag.skill_modifier("Necromancer","Corpse Explosion")=="corpse_chain"
+	var radius := blast_radius()
+	var used := false
+	for initial in available.duplicate():
+		if initial not in available or initial.position.distance_to(point)>3.7 or not battle.clear_path(start,initial.position):
+			continue
+		var corpse: Node3D = initial
+		while corpse:
+			used = true
+			var at := corpse.position
+			available.erase(corpse)
+			battle.consume(corpse)
+			effect("Burst",at+Vector3.RIGHT*radius,at,0.78)
+			var killed := false
+			for enemy in battle.nearby(at,radius):
+				if enemy.hp>0:
+					battle.hurt(enemy,5)
+					killed = killed or enemy.hp<=0
+			if not chain or not killed:
+				break
+			corpse = null
+			var closest := 6.0
+			for other in available:
+				var distance := at.distance_to(other.position)
+				if distance<=closest and battle.clear_path(at,other.position):
+					closest = distance
+					corpse = other
+	return used
 
 func _projectiles(dt: float) -> void:
 	for shot in shots.duplicate():
@@ -302,18 +358,33 @@ func _projectiles(dt: float) -> void:
 
 func _poison(dt: float) -> void:
 	for field in fields.duplicate():
-		var next: Vector3 = field.p + field.velocity*dt
-		if battle.clear_path(field.p,next):
-			field.p = next
+		if field.get("follow",false):
+			field.p = battle.flat(hero.position)
 		else:
-			field.velocity = Vector3.ZERO
+			var next: Vector3 = field.p + field.velocity*dt
+			if battle.clear_path(field.p,next):
+				field.p = next
+			else:
+				field.velocity = Vector3.ZERO
 		if is_instance_valid(field.fx):
 			field.fx.target = field.p
 		field.tick -= dt
 		field.time -= dt
 		if field.tick <= 0.0:
 			field.tick += 0.73
-			for enemy in battle.nearby(field.p,2.67):
+			var targets := battle.nearby(field.p,2.67)
+			if field.get("follow",false):
+				var trail: Array = field.get("trail",[])
+				for at in trail:
+					for enemy in battle.nearby(at,1.8):
+						if enemy not in targets:
+							targets.append(enemy)
+				if trail.size()>=2:
+					trail.pop_front()
+				trail.append(field.p)
+				field.trail = trail
+				effect("Rot",field.p,field.p+Vector3.RIGHT*1.8,1.46)
+			for enemy in targets:
 				battle.infect(enemy,2.3)
 				battle.hurt(enemy,1)
 		if field.time <= 0.0:

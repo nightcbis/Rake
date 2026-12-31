@@ -140,7 +140,7 @@ func count(key: String) -> int:
 func rate(key: String,step: float) -> float:
 	return 1.0+count(key)*step
 
-func damage(base: int,ally: bool) -> int:
+func damage(base: float,ally: bool) -> int:
 	var factor := rate("minion",0.25)*rate("pack",1.0) if ally else rate("force",0.04)+0.4*count("glass")-0.3*count("pack")
 	if not ally and count("crit") and randf()<0.03*count("crit"):
 		factor *= 2.0
@@ -195,6 +195,7 @@ func sync_training(controller) -> void:
 	if controller.arena.mage:
 		controller.levels.assign(ranks)
 	elif controller.arena.necromancer:
+		controller.trim_army()
 		if controller.knows("Ossuary"):
 			for ally in controller.battle.allies:
 				ally.expiry = -1.0

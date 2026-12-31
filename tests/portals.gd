@@ -24,9 +24,12 @@ func run() -> void:
 		ui.choose(who)
 		await physics_frame
 		await physics_frame
-		w.player.bag.slots[2] = "boots"
-		ui.panels.equip_boots()
-		check(ui.panels.equipped and w.player.speed==7,who+" test boots failed to equip")
+		var kind := "cloth" if who in ["Mage","Necromancer"] else ("plate" if who=="Warrior" else "leather")
+		var boots := "test_shoes_"+kind+"_4"
+		check(Save.Inventory.Catalog.ensure_generated(boots),"Legacy test boots failed to decode")
+		w.player.bag.slots[2] = boots
+		ui.panels.toggle_gear(boots)
+		check(w.player.bag.worn.has(boots) and w.player.speed==7,who+" test boots failed to equip")
 		ui.panels.flasks[0].charges = 2
 		ui.panels.flasks[1].charges = 1
 		var a = w.active_controller()
@@ -49,7 +52,9 @@ func run() -> void:
 		for lap in 2:
 			var court = w.get_node("Court")
 			var old_id: int = court.map_id
-			check(not court.portal.visible and not ui.minimap.portal_known,"Early portal")
+			check(court.portal.visible and ui.minimap.portal_known,"Starting waypoint missing")
+			check(old_id not in w.visited_maps,"Map unlocked just by arriving")
+			w.visit_waypoint()
 			# Stage the last guardian. Full movement and all six fights run in dungeon.gd.
 			if court.dungeon:
 				for unit in w.population.enemies.duplicate():
@@ -64,8 +69,9 @@ func run() -> void:
 				w.player.position = court.path.back()
 				w.population.hurt(w.population.boss,999)
 			ui.minimap._track()
-			check(court.portal.visible and not ui.minimap.portal_known,"Portal missing or announced through fog")
-			w.player.position = court.exit_position+court.portal.basis.z*2
+			check(w.map_credited and w.maps_cleared==lap+1,"Credit missing at boss death")
+			await w.population.wait_for_drops()
+			w.player.position = court.waypoint_position
 			w.life = 63
 			ui.minimap._track()
 			check(ui.minimap.portal_known,"Discovered portal missing on map")
@@ -81,12 +87,11 @@ func run() -> void:
 				ui = w.get_node("GameUI")
 				a = w.active_controller()
 				court = w.get_node("Court")
-				check(court.portal.visible and ui.minimap.portal_known and w.maps_cleared==1,"Lost discovered exit on load")
+				check(court.portal.visible and ui.minimap.portal_known and w.maps_cleared==lap+1 and w.map_credited,"Repeated credit on load")
 			var before := Save.capture_hero(ui)
 			var points: int = a.points() if a else 0
-			w.player.position = court.exit_position
-			for frame in 6:
-				await process_frame
+			w.enter_portal(Court.VILLAGE)
+			await scene_changed
 			w = current_scene
 			court = w.get_node("Court")
 			ui = w.get_node("GameUI")
@@ -106,18 +111,18 @@ func run() -> void:
 				court = w.get_node("Court")
 				check(court.map_id == Court.VILLAGE and w.last_map == old_id and is_equal_approx(w.player.position.x, 1.0), "Village save lost return route")
 				check(w.population.enemies.is_empty() and court.portal.visible, "Village reload started combat")
-			w.player.position = court.exit_position
-			for frame in 6:
-				await process_frame
+			check(w.waypoint_destinations().has(old_id),"Visited map missing from town")
+			w.enter_connected_portal(4 if old_id==Court.OUTDOOR else Court.OUTDOOR)
+			await scene_changed
 			w = current_scene
 			court = w.get_node("Court")
 			ui = w.get_node("GameUI")
 			a = w.active_controller()
 			check(not paused and ui.chosen_class==who and court.map_id in range(Court.COMBAT_COUNT) and court.map_id!=old_id,who+" did not enter a new map")
 			check(w.maps_cleared==lap+1 and w.cleared==0 and w.total_seals()==(lap+1)*Court.SEALS,"Incorrect total seals")
-			check(not court.portal.visible and not ui.minimap.portal_known and ui.minimap.explored[ui.minimap._cell(court.exit_position)]==0,"Stale map discovery")
+			check(court.portal.visible and ui.minimap.portal_known and ui.minimap.explored[ui.minimap._cell(court.exit_position)]==0,"Stale map discovery")
 			check(w.intro and w.guarding and w.player.position.distance_to(court.spawn_points[0])<0.2,"Unsafe arrival")
-			check(w.life==before.life and ui.panels.equipped and w.player.speed==7 and ui.panels.flasks[0].charges==2 and ui.panels.flasks[1].charges==1,who+" lost health or items")
+			check(w.life==before.life and w.player.bag.worn.has(boots) and w.player.speed==7 and ui.panels.flasks[0].charges==2 and ui.panels.flasks[1].charges==1,who+" lost health or items")
 			check(w.population.level==before.level and w.population.xp==before.xp and w.population.xp_per_level==460 and w.player.passives.chosen==before.passives,who+" lost XP or talents")
 			if a:
 				check(a.points()==points,who+" lost skill points")
@@ -134,5 +139,5 @@ func run() -> void:
 		print("Checked ",who," • two village round trips and save/load")
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(Save.slot_for(who)))
 	if not failed:
-		print("PASS: locked exit, discovery, village round trips, character progression, summons, items, save/load")
+		print("PASS: waypoint discovery, boss credit, village round trips, character progression, summons, items, save/load")
 	quit(1 if failed else 0)
