@@ -296,7 +296,7 @@ func cast(key: String, aim: Vector3) -> bool:
 				return false
 	hero.skill_used.emit()
 	ui.pay(mana)
-	cooldowns[key] = data.get("cooldown",0.0)
+	cooldowns[key] = hero.passives.gems.cooldown(data.get("cooldown",0.0))
 	var clip := "Consume" if key=="M2" else ("Strike" if key=="M1" else "Channel")
 	hero.play_cast(clip, 0.62)
 	if lich_time > 0:

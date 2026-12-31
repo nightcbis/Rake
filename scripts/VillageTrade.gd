@@ -6,6 +6,8 @@ const Catalog = preload("res://scripts/ItemCatalog.gd")
 const MarketPanel = preload("res://scripts/MarketPanel.gd")
 const StashPanel = preload("res://scripts/StashPanel.gd")
 const CraftingPanel = preload("res://scripts/CraftingPanel.gd")
+const GemStation = preload("res://scripts/GemStation.gd")
+const HINTS := {"Market":"Open shop","Crafting":"Craft items","Well":"Restore health","Stash":"Shared stash","Gems":"Gem Station"}
 
 @onready var panels = get_parent()
 @onready var player = panels.player
@@ -59,7 +61,7 @@ func _process(_dt: float) -> void:
 		hint.visible = near or _points_at(bounds,pointer)
 		if hint.visible:
 			hint.position = camera.unproject_position(top)-Vector2(79,44)
-			hint.text = "Open shop" if site=="Market" else ("Craft items" if site=="Crafting" else ("Restore health" if site=="Well" else "Shared stash"))
+			hint.text = HINTS[site]
 			if not near:
 				hint.text = "Move closer"
 
@@ -75,14 +77,12 @@ func interact(pointer: Vector2) -> bool:
 			continue
 		# Clicking a distant stall should never fire the player's primary ability.
 		if Village.in_reach(bounds,player.position):
-			if site=="Market":
-				_open_market()
-			elif site=="Crafting":
-				_open_crafting()
-			elif site=="Well":
-				_restore_at_well()
-			else:
-				_open_stash()
+			match site:
+				"Market": _open_market()
+				"Crafting": _open_crafting()
+				"Well": _restore_at_well()
+				"Stash": _open_stash()
+				"Gems": _open(GemStation.new())
 		return true
 	return false
 
@@ -93,25 +93,19 @@ func close() -> void:
 	get_tree().paused = false
 
 func _open_market() -> void:
-	get_tree().paused = true
-	var market := MarketPanel.new()
-	dialog = market
-	add_child(market)
-	market.open(panels,close)
+	_open(MarketPanel.new())
 
 func _open_stash() -> void:
-	get_tree().paused = true
-	var stash := StashPanel.new()
-	dialog = stash
-	add_child(stash)
-	stash.open(panels,close)
+	_open(StashPanel.new())
 
 func _open_crafting() -> void:
+	_open(CraftingPanel.new())
+
+func _open(view: ColorRect) -> void:
 	get_tree().paused = true
-	var crafting := CraftingPanel.new()
-	dialog = crafting
-	add_child(crafting)
-	crafting.open(panels,close)
+	dialog = view
+	add_child(view)
+	view.open(panels,close)
 
 func _restore_at_well() -> void:
 	var arena = panels.arena

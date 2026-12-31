@@ -9,7 +9,7 @@ signal dash_step(from: Vector3, to: Vector3)
 var cooldown := 0.0
 var passives := preload("res://scripts/Passives.gd").new()
 var gold := 0
-var bag := preload("res://scripts/Inventory.gd").new()
+var bag := preload("res://scripts/Inventory.gd").new(passives.gems)
 var speed: float:
 	get:
 		return base_speed+bag.bonus("speed")
@@ -70,6 +70,9 @@ func _space_unlocked() -> bool:
 	var controller = get_parent().active_controller()
 	return controller != null and controller.battle.unlocked("Space")
 
+func travel_recharge() -> float:
+	return passives.gems.cooldown(TRAVEL_COOLDOWN)
+
 func _start_travel(direction: Vector2) -> void:
 	if not _space_unlocked():
 		return
@@ -85,7 +88,7 @@ func _start_travel(direction: Vector2) -> void:
 		return
 	travel_start = global_position
 	travel_end = travel_start+motion
-	travel_cooldown = TRAVEL_COOLDOWN
+	travel_cooldown = travel_recharge()
 	get_parent().get_node("GameUI").request_autosave()
 	velocity = Vector3.ZERO
 	if travel_name == "Bound":

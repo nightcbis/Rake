@@ -97,6 +97,8 @@ const SPAWN_TYPES := {
 	"Weapon":["Sword","Knife","Scythe","Staff"], "Ring":["Accessory"], "Charm":["Accessory"]
 }
 const SLOT_LABELS := {"Armor":"Chest","Shoes":"Boots"}
+const Gems = preload("res://scripts/Gemcraft.gd")
+const SOCKET_LIMITS := {"Helmet":1,"Armor":2,"Weapon":2,"Ring":1}
 static var ITEMS: Dictionary = STANDARD_ITEMS.duplicate()
 
 const RANDOM_SLOTS := ["Helmet", "Armor", "Legs", "Shoes", "Weapon", "Ring", "Charm"]
@@ -169,6 +171,11 @@ static func unique_at_level(base: String, level: int) -> String:
 static func ensure_generated(id: String) -> bool:
 	if ITEMS.has(id):
 		return true
+	if id.begins_with("socket|"):
+		var parts := id.split("|")
+		if parts.size() not in [3,4] or parts[1]=="socket" or not ensure_generated(parts[1]):
+			return false
+		return with_gems(parts[1],parts.slice(2))==id
 	if not id.begins_with("loot_") and not id.begins_with("unique_"):
 		var record := Legacy.decode(id,STANDARD_ITEMS,SPAWN_TYPES,TIERS,SLOT_LABELS)
 		if record.is_empty():
@@ -230,7 +237,55 @@ static func _build_random_item(id: String, rank: int, seed: int, forced_slot := 
 	display_name = display_name.replace("  "," ").strip_edges()
 	ITEMS[id] = {"name":display_name,
 		"slot":slot,"type":kind,"tier":rank,"level":item_level,"mods":_scaled_mods(mods,item_level)}
+	# Roll last so restoring an existing seed never changes its name or affixes.
+	if rank==2 and SOCKET_LIMITS.has(slot):
+		ITEMS[id].sockets = rng.randi_range(0,SOCKET_LIMITS[slot])
 	return id
+
+static func socket_count(id: String) -> int:
+	if not ITEMS.has(id):
+		return 0
+	var data: Dictionary = ITEMS[id]
+	var limit: int = SOCKET_LIMITS.get(data.slot,0)
+	match tier(id):
+		2: return mini(limit,data.get("sockets",0))
+		3,4: return limit
+	return 0
+
+static func gem_slots(id: String) -> PackedStringArray:
+	if id.begins_with("socket|"):
+		return id.split("|").slice(2)
+	var empty := PackedStringArray()
+	empty.resize(socket_count(id))
+	return empty
+
+static func base_item(id: String) -> String:
+	return id.get_slice("|",1) if id.begins_with("socket|") else id
+
+# Encode the contents in this copy's save key. The base roll and any other
+# copies of the same Unique stay immutable, even across a shared stash transfer.
+static func with_gems(id: String, slots: PackedStringArray) -> String:
+	var base := base_item(id)
+	if not ITEMS.has(base) or slots.size()!=socket_count(base):
+		return ""
+	if slots.count("")==slots.size():
+		return base
+	var result := "socket|"+base+"|"+"|".join(slots)
+	if ITEMS.has(result):
+		return result
+	var data: Dictionary = ITEMS[base].duplicate(true)
+	data.tier = tier(base)
+	data.type = gear_type(base)
+	for gem in slots:
+		if gem.is_empty():
+			continue
+		if not Gems.valid_gem(gem):
+			return ""
+		var stats: Dictionary = Gems.PER_LEVEL[Gems.color_of(gem)]
+		for key in stats:
+			data.mods[key] = data.mods.get(key,0)+stats[key]*Gems.level_of(gem)
+	ITEMS[result] = data
+	return result
 
 static func _wearable_skills(kind: String) -> Array[String]:
 	var result: Array[String] = []
@@ -361,4 +416,6 @@ static func tooltip(id: String, hero: String) -> String:
 		lines.append(describe(id,key,hero))
 	if ITEMS[id].has("skill_modifier"):
 		lines.append(modifier_text(id,hero))
+	for gem in gem_slots(id):
+		lines.append(Gems.socket_label(gem))
 	return "\n".join(lines)

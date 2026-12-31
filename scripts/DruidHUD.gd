@@ -30,7 +30,7 @@ func _stats(key: String, from_book := false) -> Dictionary:
 	return master.skill_stats(key,preview_wolf if from_book else master.wolf_form)
 
 func _update_space_help() -> void:
-	space_help = "Bound     ·     4 m     ·     2 s cooldown     ·     Deal %d damage within 2.4 m when you land." % master.bound_damage()
+	space_help = "Bound     ·     4 m     ·     %s s cooldown     ·     Deal %d damage within 2.4 m when you land." % [master.hero.travel_recharge(),_damage(master.bound_damage())]
 
 func _update_details() -> void:
 	super()

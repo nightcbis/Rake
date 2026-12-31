@@ -158,11 +158,14 @@ func _select(slot: Slot) -> void:
 		# The lower-left panel is reserved for the character preview.
 	elif Catalog.ITEMS.has(id):
 		pass
-	sell.visible = slot in bag_slots and not id.is_empty()
+	sell.visible = slot in bag_slots and (flask_index>=0 or Catalog.ITEMS.has(id))
 	buy.visible = slot in stock_slots or slot in potion_slots
 	if sell.visible:
 		sell.disabled = flask_index>=0 and panels.potion_stacks[flask_index].charges<=0
 		sell.text = "No potions left" if sell.disabled else "Sell   ·   %d gold" % _resale(id)
+		if Catalog.ITEMS.has(id) and not slot.bag.can_take_gear(id):
+			sell.disabled = true
+			sell.text = "Make room for gems"
 	if not buy.visible:
 		return
 	var price := _price(id)
@@ -227,10 +230,14 @@ func _sell() -> void:
 		flask.charges -= 1
 		if id==Inventory.RESERVE and flask.charges==0:
 			selected.bag.slots[selected.index] = ""
-	else:
-		selected.bag.slots[selected.index] = ""
+	elif Catalog.ITEMS.has(id):
+		id = selected.bag.take_gear(selected.index)
+		if id.is_empty():
+			return
 		if id not in panels.trade.stock and panels.trade.stock.size()<CAPACITY:
 			panels.trade.stock.append(id)
+	else:
+		return
 	panels.player.gold += _resale(id)
 	panels.ui.autosave_now()
 	_refresh()

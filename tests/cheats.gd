@@ -29,6 +29,14 @@ func run() -> void:
 	panel.amount.text = "1234"
 	await click("Add gold")
 	check(w.player.gold==gold+1234,"Gold did not reach player")
+	w.player.set_meta("crafting_resources",{"Red Particle":7,"Rare Material":2})
+	var initial: Dictionary = w.player.bag.snapshot()
+	for i in 2:
+		await click("Gem particles   +100 each")
+		var counts: Dictionary = Save.saved_runs().Mage.crafting_resources
+		for color in Items.Gems.COLORS:
+			check(counts[Items.Gems.particle(color)]==100*(i+1)+(7 if color=="Red" else 0),"Wrong "+color+" particle balance")
+		check(counts["Rare Material"]==2 and initial==w.player.bag.snapshot(),"Particle cheat changed other materials or items")
 	for i in 9:
 		panel.up.pressed.emit()
 	var skills = w.player.passives
@@ -58,13 +66,14 @@ func run() -> void:
 	await click("Load Game")
 	await click("Load Mage")
 	check(current_scene.player.gold==gold+1234 and current_scene.population.level==Save.Passives.MAX_LEVEL,"Cheat progress failed to load")
+	check(current_scene.player.get_meta("crafting_resources")["Red Particle"]==207,"Particle cheat did not survive reload")
 	await escape()
 	await click("Main Menu")
 	await click("Don't Save")
 	await test_delete()
 	await test_other_classes()
 	if not failed:
-		print("PASS: gold, level bounds, talents, %d gear combinations, potions, save/load and confirmed character deletion" % combinations)
+		print("PASS: gold, gem particles, level bounds, talents, %d gear combinations, potions, save/load and confirmed character deletion" % combinations)
 	quit(1 if failed else 0)
 
 func test_items(panel, hero: String) -> void:

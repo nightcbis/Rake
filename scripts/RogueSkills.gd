@@ -63,7 +63,7 @@ static func describe(key: String, data: Dictionary) -> String:
 		"Q": return "Throw %d knives in a fan. Each enemy takes\n%d damage once, even if several blades hit." % [data.count,data.damage]
 		"E": return "Spin twice for %d damage per swing.\nMove to catch enemies on the second turn." % data.damage
 		"R": return "Hit the first enemy for %d damage, then\ndeal %d poison damage four times." % [data.damage,data.tick]
-		"T": return "Cross your blades for %d damage. At half\nhealth or less, the target takes %d instead." % [data.damage,data.damage*2]
+		"T": return "Cross your blades for %d damage. At half\nhealth or less, the target takes %d instead." % [data.damage,data.get("double_damage",data.damage*2)]
 		"M1": return "Slash for %d damage in a wide arc\nin front of you. Costs no mana." % data.damage
 		"M2": return "Throw a blade through every enemy in\nits path for %d damage each. Costs no mana." % data.damage
 		"Smoke":

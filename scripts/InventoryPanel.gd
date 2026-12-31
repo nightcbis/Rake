@@ -7,6 +7,10 @@ const Crafting = preload("res://scripts/CraftingCatalog.gd")
 const Slot = preload("res://scripts/InventorySlot.gd")
 const HeroView = preload("res://scripts/HeroView.gd")
 const RunSave = preload("res://scripts/RunSave.gd")
+const Gems = preload("res://scripts/Gemcraft.gd")
+const GemIcon = preload("res://scripts/GemIcon.gd")
+const TalentMap = preload("res://scripts/TalentMap.gd")
+const DEFAULT_HINT := "Drag gear to its slot   ·   Right-click to equip or remove"
 const COLUMNS := 5
 const LEFT := 40
 const CENTER := 248
@@ -35,6 +39,9 @@ var equipment: Dictionary[String,Slot] = {}
 var selected := "sword"
 var selected_index := -1
 var material_values: Array[Label] = []
+var particle_values := {}
+var rune_map: TalentMap
+var hint: Label
 
 func _ready() -> void:
 	color = Color("030910b8")
@@ -101,10 +108,10 @@ func _build_profile() -> void:
 	Style.place(frame,editor,Rect2(CENTER-145,307,290,43))
 	editor.hide()
 	Style.ornament(frame,Vector2(CENTER,359),416)
-	var names := ["Health","Rage" if hero=="Warrior" else "Mana","Damage","Armor","Move speed","Skill cost reduction"]
+	var names := ["Health","Rage" if hero=="Warrior" else "Mana","Damage","Armor","Move speed","Skill cost reduction","Cooldown reduction"]
 	var colors := [Color("de6269"),Color("f6ae57" if hero=="Warrior" else "61b5ef")]
 	for i in names.size():
-		var y: int = [373,425,474,508,542,576][i]
+		var y: int = [366,411,455,485,515,545,575][i]
 		var label := Style.label(frame,names[i],Rect2(LEFT,y,217,30),16,Style.SILVER)
 		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 		captions.append(label)
@@ -127,6 +134,7 @@ func _wire_slot(slot: Slot) -> void:
 	slot.pressed.connect(_click.bind(slot))
 	slot.context_pressed.connect(_right_click.bind(slot))
 	slot.moved.connect(_move)
+	slot.socket_requested.connect(_socket_gem)
 
 func _build_grid() -> void:
 	Style.label(frame,"Inventory",Rect2(RIGHT,17,210,56),36,Style.IVORY,true).horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
@@ -137,16 +145,58 @@ func _build_grid() -> void:
 	var details := Panel.new()
 	details.add_theme_stylebox_override("panel",Style.box(Color("111e29"),Color("374451"),7))
 	Style.place(frame,details,Rect2(RIGHT,396,WIDTH,179))
-	var materials_title := Style.label(details,"Crafting materials",Rect2(18,16,220,28),17,Style.GOLD,true)
+	var materials_title := Style.label(details,"Crafting materials",Rect2(18,12,175,28),17,Style.GOLD,true)
 	materials_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	gold_label = Style.label(details,"",Rect2(260,16,220,28),17,Style.GOLD,true)
+	Style.label(details,"Gem particles",Rect2(201,12,138,28),17,Style.GOLD,true).horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	gold_label = Style.label(details,"",Rect2(338,12,144,28),17,Style.GOLD,true)
 	gold_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	for tier in ["Common","Uncommon","Rare","Legendary","Unique"]:
 		var material: String = tier+" Material"
 		var line := Style.label(details,"",Rect2(18,54+material_values.size()*22,220,22),15,Crafting.color(material))
 		line.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 		material_values.append(line)
-	Style.label(frame,"Drag gear to its slot   ·   Right-click to equip or remove",Rect2(RIGHT,583,WIDTH,30),15,Style.SILVER)
+	for color: String in Gems.COLORS:
+		var y := 54+particle_values.size()*22
+		Style.place(details,GemIcon.new(color),Rect2(201,y+2,18,18))
+		var line := Style.label(details,"",Rect2(228,y,245,22),15,Gems.tint(color))
+		line.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		particle_values[color] = line
+	hint = Style.label(frame,DEFAULT_HINT,Rect2(RIGHT,583,WIDTH,30),15,Style.SILVER)
+
+func _notification(what: int) -> void:
+	if what==NOTIFICATION_DRAG_END and rune_map:
+		rune_map.hide()
+	if not is_visible_in_tree() or not hint:
+		return
+	if what==NOTIFICATION_DRAG_END:
+		hint.text = DEFAULT_HINT
+		_refresh_selection()
+	elif what==NOTIFICATION_DRAG_BEGIN:
+		var source = get_viewport().gui_get_drag_data()
+		if not source is Slot or source.bag!=bag or not Gems.is_item(source.item):
+			return
+		if source.item==Gems.RUNE:
+			if not rune_map:
+				rune_map = TalentMap.new()
+				Style.place(frame,rune_map,Rect2(10,10,470,612))
+				rune_map.setup_drop_view(panels.arena.active_controller())
+			rune_map.show_targets()
+			hint.text = "Drop on an open passive socket to insert the rune."
+		else:
+			var found := false
+			for target in slots+equipment.values():
+				var valid := Catalog.gem_slots(target.item).has("")
+				target.set_highlight(valid)
+				found = found or valid
+			hint.text = "Drop on highlighted gear or aim at an empty socket." if found else "No gear with empty sockets."
+
+func _socket_gem(source: Slot, destination: Slot, socket: int) -> void:
+	var equipped := not destination.kind.is_empty()
+	var index := bag.worn.find(destination.item) if equipped else destination.index
+	if bag.set_gem(equipped,index,socket,source.item,source.index):
+		selected = bag.worn[index] if equipped else bag.slots[index]
+		selected_index = destination.index
+		panels.refresh_equipment()
 
 func _on_visibility_changed() -> void:
 	if not visible:
@@ -224,6 +274,8 @@ func refresh() -> void:
 		var tier: String = ["Common","Uncommon","Rare","Legendary","Unique"][i]
 		var key: String = tier+" Material"
 		material_values[i].text = "%s  %d" % [tier,resources.get(key,0)]
+	for color in particle_values:
+		particle_values[color].text = "%s  %d" % [color,resources.get(Gems.particle(color),0)]
 	name_button.text = bag.character_name if bag.character_name else hero
 	_progress()
 	var amounts := [arena.life,active.rage if arena.warrior else int(panels.ui.mana)]
@@ -235,11 +287,12 @@ func refresh() -> void:
 	var skill := _attack(active)
 	var scale: int = active.battle.hp_scale
 	captions[2].text = "Damage  ·  "+skill.title
-	values[2].text = str(roundi(bag.hit_damage(skill.damage,scale)*scale))
+	values[2].text = str(bag.displayed_damage(skill.damage,scale))
 	values[3].text = "%s%%" % String.num(arena.armor_rating(),1).trim_suffix(".0")
 	values[4].text = String.num(panels.player.movement_speed(),2).trim_suffix(".0")
 	var resource := "Rage" if arena.warrior else ("HP" if panels.ui.blood_magic() else "MP")
 	values[5].text = "%d %s" % [bag.resource_reduction(),resource]
+	values[6].text = "%d%%" % bag.gems.reduction()
 	for i in slots.size():
 		slots[i].display(bag.slots[i],panels.potion_stacks)
 	for kind in equipment:

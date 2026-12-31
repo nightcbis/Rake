@@ -3,6 +3,7 @@ extends HBoxContainer
 const Style = preload("res://scripts/MenuStyle.gd")
 const Catalog = preload("res://scripts/ItemCatalog.gd")
 const GearIcon = preload("res://scripts/GearIcon.gd")
+const Gems = Catalog.Gems
 const GAIN := Color("87edbf")
 const LOSS := Color("ff9387")
 const STAT_NAMES := {
@@ -107,9 +108,27 @@ func _gear_card(id: String, other: String, hero: String, keys: Array, worn: bool
 		var effect := _label(content,Catalog.modifier_text(id,hero),Catalog.tint(id) if active else Style.SILVER,15)
 		effect.custom_minimum_size.x = 316
 		effect.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	if Catalog.socket_count(id)>0:
+		var slots := Catalog.gem_slots(id)
+		_label(content,"Sockets   ·   %d / %d filled" % [slots.size()-slots.count(""),slots.size()],Style.GOLD,14)
+		for gem in slots:
+			if not gem.is_empty():
+				var color := Catalog.Gems.color_of(gem)
+				var text := Catalog.Gems.socket_label(gem)+"    "+Catalog.Gems.effect(color,Catalog.Gems.level_of(gem))
+				_label(content,text,Catalog.Gems.tint(color),13)
+		_label(content,"Drag a gem onto this item in your inventory.",Style.SILVER,13)
+		_label(content,"Remove or upgrade gems at the Gem Station.",Style.SILVER,13)
 	if not worn and not Catalog.can_wear(id,hero):
 		_label(content,"Cannot equip as "+hero,LOSS,14)
 
 func potion(icon: Control, title: String, description: String, hue: Color) -> void:
 	var content := _card(icon,title,"Consumable",hue,"HOVERED","Potion")
 	_label(content,description,Style.IVORY,15)
+
+func stone(icon: Control, id: String) -> void:
+	var kind := Gems.item_kind(id)
+	var rune := kind==Gems.RUNE
+	var subtitle := "Passive tree" if rune else "Equipment   ·   Level %d" % Gems.level_of(id)
+	var content := _card(icon,Gems.title(kind),subtitle,Gems.tint(kind),"RUNE" if rune else "GEM","")
+	_label(content,Gems.effect(kind,Gems.level_of(id)),Style.IVORY,16)
+	_label(content,"Drag to reveal unlocked passive sockets." if rune else "Drag onto gear with an empty socket.",Style.SILVER,14)

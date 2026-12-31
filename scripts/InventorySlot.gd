@@ -8,6 +8,8 @@ const FlaskIcon = preload("res://scripts/FlaskIcon.gd")
 const Flask = preload("res://scripts/Flask.gd")
 const CraftingIcon = preload("res://scripts/CraftingIcon.gd")
 const Crafting = preload("res://scripts/CraftingCatalog.gd")
+const Gems = Inventory.Gemcraft
+const GemIcon = preload("res://scripts/GemIcon.gd")
 const MINT := Color("87edbf")
 const Catalog = Inventory.Catalog
 var comparison_hero := ""
@@ -26,11 +28,14 @@ var flask_kind := -1
 var tint: Color
 var normal: StyleBoxFlat
 var highlighted: StyleBoxFlat
+var drag_pointer := Vector2.INF
 
 signal moved(source: Button, destination: Button)
+signal socket_requested(source: Button, destination: Button, socket: int)
 signal context_pressed
 
 func _ready() -> void:
+	set_process_input(false)
 	# Leave descriptive button text available to accessibility and keyboard users.
 	clip_text = true
 	for state in ["font_color","font_hover_color","font_pressed_color","font_hover_pressed_color","font_focus_color"]:
@@ -59,6 +64,8 @@ func _place_icon(node: Control, ratio: float) -> void:
 
 func _icon() -> Control:
 	if flask_kind<0:
+		if Gems.is_item(item):
+			return GemIcon.new(Gems.item_kind(item))
 		if Crafting.ITEMS.has(item):
 			return CraftingIcon.icon(item)
 		return GearIcon.new(item)
@@ -92,6 +99,9 @@ func display_item(id: String, stack: Flask, hotkey := "") -> void:
 			if stack:
 				tint = FlaskIcon.TINTS[flask_kind]
 				glyph = _icon()
+			elif Gems.is_item(item):
+				tint = Gems.tint(Gems.item_kind(item))
+				glyph = _icon()
 			elif Crafting.ITEMS.has(item):
 				tint = Crafting.color(item)
 				glyph = CraftingIcon.icon(item)
@@ -114,7 +124,13 @@ func display_item(id: String, stack: Flask, hotkey := "") -> void:
 		tooltip_text = text
 		glyph.modulate = Color.WHITE if stack.charges>0 else Color("707983")
 	elif occupied:
-		if Crafting.ITEMS.has(id):
+		if Gems.is_item(id):
+			var rune := id==Gems.RUNE
+			text = Gems.title(Gems.RUNE) if rune else Gems.socket_label(id)
+			tooltip_text = text
+			if not rune:
+				count.text = "Lv %d" % Gems.level_of(id)
+		elif Crafting.ITEMS.has(id):
 			text = Crafting.ITEMS[id].name+"   ·   Relic"
 		else:
 			text = Inventory.GEAR[id].name+"   ·   "+Inventory.Catalog.quality(id)
@@ -137,24 +153,54 @@ func set_highlight(selected: bool) -> void:
 func _get_drag_data(_at: Vector2) -> Variant:
 	if item.is_empty():
 		return null
+	if Gems.is_item(item):
+		set_process_input(true)
 	var ghost := Control.new()
-	Style.place(ghost,_icon(),Rect2(-28,-28,56,56))
+	Style.place(ghost,_icon(),Rect2(10,8,40,40) if Gems.is_item(item) else Rect2(-28,-28,56,56))
 	set_drag_preview(ghost)
 	return self
 
-func _can_drop_data(_at: Vector2, data: Variant) -> bool:
+func _input(event: InputEvent) -> void:
+	if event is InputEventMouse:
+		drag_pointer = event.position
+
+func _notification(what: int) -> void:
+	if what==NOTIFICATION_DRAG_END:
+		set_process_input(false)
+		drag_pointer = Vector2.INF
+
+# Forwarded viewport input can have a different position from the OS cursor.
+# Use the mouse event in the destination's coordinate system in that case.
+func drop_position(target: Control, at: Vector2) -> Vector2:
+	if drag_pointer.is_finite():
+		return target.get_global_transform_with_canvas().affine_inverse()*drag_pointer
+	return at
+
+func _socket_drag(data: Button) -> bool:
+	return not socket_requested.get_connections().is_empty() and Gems.is_item(data.item) and Inventory.GEAR.has(item)
+
+func _can_drop_data(at: Vector2, data: Variant) -> bool:
 	if not data is Button or data.get_script()!=get_script() or data.bag!=bag or data==self or data.item=="":
 		return false
+	if _socket_drag(data):
+		return data.item!=Gems.RUNE and glyph.empty_socket_at(data.drop_position(self,at)-glyph.position)>=0
 	if not kind.is_empty():
 		return data.kind=="" and item!=data.item and Inventory.GEAR.has(data.item) and Inventory.GEAR[data.item].slot==kind
 	return data.kind=="" or item==""
 
-func _drop_data(_at: Vector2, data: Variant) -> void:
-	moved.emit(data,self)
+func _drop_data(at: Vector2, data: Variant) -> void:
+	if _socket_drag(data):
+		socket_requested.emit(data,self,glyph.empty_socket_at(data.drop_position(self,at)-glyph.position))
+	else:
+		moved.emit(data,self)
 
 func _make_custom_tooltip(description: String) -> Object:
 	if item.is_empty():
 		return null
+	if Gems.is_item(item):
+		var tooltip := ItemTooltip.new()
+		tooltip.stone(_icon(),item)
+		return tooltip
 	if flask_kind>=0:
 		var title: String = Flask.TITLES[flask_kind]
 		var tooltip := ItemTooltip.new()

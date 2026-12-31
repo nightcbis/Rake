@@ -10,11 +10,13 @@ const STASH := Vector3(-3.72,0,0.2)
 const WELL := Vector3(-6.3,0,2.05)
 # The salvage table sits on the southwest lawn, away from the central paving.
 const WORKBENCH := Vector3(-5.2,0,5.3)
+const GEM_STATION := Vector3(4.6,0,5.8)
 const TARGETS := {
 	"Market": AABB(MARKET-Vector3(1.8,0,1.1),Vector3(3.6,2.7,2.2)),
 	"Stash": AABB(STASH-Vector3(0.94,0,0.57),Vector3(1.88,1.36,1.14)),
 	"Well": AABB(WELL-Vector3(1.05,0,1.05),Vector3(2.1,2.7,2.1)),
-	"Crafting": AABB(WORKBENCH-Vector3(0.8,0,0.6),Vector3(1.6,1.4,1.2))
+	"Crafting": AABB(WORKBENCH-Vector3(0.8,0,0.6),Vector3(1.6,1.4,1.2)),
+	"Gems": AABB(GEM_STATION-Vector3(1.1,0,1.1),Vector3(2.2,2.55,2.2))
 }
 
 static func in_reach(target: AABB, at: Vector3) -> bool:
@@ -92,6 +94,8 @@ func _buildings(mesh: VillageMesh) -> void:
 	_obstacle(STASH,TARGETS.Stash.size)
 	mesh.workbench(WORKBENCH)
 	_obstacle(WORKBENCH,TARGETS.Crafting.size)
+	mesh.gem_station(GEM_STATION)
+	_obstacle(GEM_STATION,Vector3(2.1,1.0,2.1))
 	mesh.stall(MARKET)
 	mesh.crate(MARKET+Vector3(2.13,0,0.47))
 	_obstacle(MARKET+Vector3(2.13,0,0.47), Vector3(0.9,0.93,0.9))

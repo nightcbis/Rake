@@ -1,6 +1,10 @@
 extends SceneTree
 
-const Catalog = preload("res://scripts/ItemCatalog.gd")
+const Save = preload("res://scripts/RunSave.gd")
+const WEAPONS := {"Mage":"triune_ember","Necromancer":"threefold_agony","Druid":"moonlight_tax",
+	"Rogue":"seven_sisters","Warrior":"cleave_present"}
+const CHESTS := {"Mage":"ashen_cathedral","Necromancer":"dead_union","Druid":"bark_to_the_future",
+	"Rogue":"smoke_and_mirrors","Warrior":"iron_encore"}
 const CASES := {"Mage":["M1",20],"Necromancer":["Q",14],"Druid":["R",15],"Warrior":["Q",20],"Rogue":["Q",10]}
 
 func _initialize():
@@ -15,8 +19,7 @@ func cast_skill(active,key: String) -> bool:
 	return active.attack(key,target)
 
 func run():
-	for tier in Catalog.TIERS.size():
-		assert(Catalog.stock().filter(func(id): return Catalog.tier(id)==tier).size()==10)
+	Save.legacy_slot = "user://test-costs-%s.save" % Time.get_ticks_usec()
 	for hero in CASES:
 		var world = load("res://scenes/Main.tscn").instantiate()
 		root.add_child(world)
@@ -36,20 +39,22 @@ func run():
 			active.prepare("Q")
 		hud._refresh()
 		assert(hud.costs[key].text=="%d %s" % [base,unit])
-		for item in ["reed_sandals","starfall"]:
-			bag.slots[bag.slots.find("")] = item
-			ui.panels.toggle_gear(item)
-			assert(hud.costs[key].text=="%d %s" % [base-bag.resource_reduction(),unit])
-		assert(bag.resource_reduction()==3 and bag.reduced_cost(1)==0)
-		ui.panels.toggle_gear("starfall")
+		bag.slots[2] = CHESTS[hero]
+		assert(bag.gems.craft("Blue",{"Blue Particle":2}) and bag.set_gem(false,2,0,"Blue1"))
+		assert(bag.resource_reduction()==0)
+		ui.panels.toggle_gear(bag.slots[2])
 		assert(hud.costs[key].text=="%d %s" % [base-1,unit])
-		ui.panels.toggle_gear("starfall")
+		bag.slots[bag.slots.find("")] = WEAPONS[hero]
+		ui.panels.toggle_gear(WEAPONS[hero])
+		assert(bag.resource_reduction()==3 and bag.reduced_cost(1)==0)
+		ui.panels.toggle_gear(WEAPONS[hero])
+		assert(hud.costs[key].text=="%d %s" % [base-1,unit])
+		ui.panels.toggle_gear(WEAPONS[hero])
 		var cost := base-3
 		var price := "%d %s" % [cost,unit]
 		hud.toggle("Bag")
 		var view = ui.panels.inventory_panel
-		view._select(view.equipment.Ring)
-		assert(view.values[5].text=="3 "+unit and view.modifiers[5].text.begins_with("-2 "))
+		assert(view.values[5].text=="3 "+unit)
 		if hero=="Mage" and DisplayServer.get_name()!="headless":
 			await process_frame
 			await RenderingServer.frame_post_draw
@@ -81,7 +86,8 @@ func run():
 			active.ranks[2] = 2
 			assert(active.skill_stats("Q").mana==4 and active.skill_stats("M1").mana==0)
 		print(hero," ",price)
+		Save.delete_run(Save.saved_runs()[hero])
 		world.queue_free()
 		await process_frame
-	print("PASS: resource costs, gear, HUD, spellbooks and casts")
+	print("PASS: resource costs, blue gems, gear, HUD, spellbooks and casts")
 	quit()

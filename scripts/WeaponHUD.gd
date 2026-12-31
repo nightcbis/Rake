@@ -42,14 +42,25 @@ func _ability_name(key: String) -> String:
 func _range_label(data: Dictionary) -> String:
 	return "Self" if data.reach==0 else str(data.reach).trim_suffix(".0")+" m"
 
+func _description(key: String, data: Dictionary) -> String:
+	var shown := data.duplicate()
+	if data.has("damage"):
+		shown.damage = _damage(data.damage)
+		# Conditional hits double the skill's base before flat damage is added.
+		shown.double_damage = _damage(data.damage*2)
+	if data.has("tick"):
+		shown.tick = _damage(data.tick)
+	return skills.describe(key,shown)
+
 func _update_details() -> void:
+	super()
 	_update_space_help()
 	travel.tooltip_text = space_help
 	for slot in buttons:
 		var skill: String = master.loadout.skill_for(slot)
 		var data := _stats(skill)
 		details[slot] = data
-		var tooltip: String = skills.describe(skill,data)+"\n%s   ·   %s s cooldown" % [_range_label(data),data.cooldown]
+		var tooltip: String = _description(skill,data)+"\n%s   ·   %s s cooldown" % [_range_label(data),String.num(_cooldown_seconds(data.cooldown),3)]
 		_set_skill(slot,data.title,data.get("id",skill),Color(data.tint),tooltip)
 
 func _update_space_help() -> void:
@@ -86,7 +97,7 @@ func _refresh() -> void:
 		var enough := _can_pay(data)
 		buttons[slot].disabled = remaining>0 or not enough or _busy()
 		timers[slot].value = 1.0-remaining/data.cooldown
-		costs[slot].text = "%.1f s" % (ceilf(remaining*10)/10) if remaining>0 else _price(data)
+		costs[slot].text = "%.1f s" % (ceilf(_cooldown_seconds(remaining)*10)/10) if remaining>0 else _price(data)
 		costs[slot].add_theme_color_override("font_color",GOLD if remaining>0 else (STEEL if enough else RED))
 
 func _book(panel: Panel) -> void:
@@ -94,6 +105,6 @@ func _book(panel: Panel) -> void:
 	for key in master.loadout.catalog:
 		var data := _stats(key,true)
 		var cost := _price(data)
-		var numbers := "%s  ·  %s  ·  %s s" % [cost,_range_label(data),String.num(data.cooldown,2).trim_suffix(".0")]
-		_book_row(content,key,_make_icon(key,true),Color(data.tint),data.title,numbers,skills.describe(key,data))
+		var numbers := "%s  ·  %s  ·  %s s" % [cost,_range_label(data),String.num(_cooldown_seconds(data.cooldown),3).trim_suffix(".0")]
+		_book_row(content,key,_make_icon(key,true),Color(data.tint),data.title,numbers,_description(key,data))
 	_refresh_book_status()

@@ -167,11 +167,14 @@ func _destroy(index: int) -> void:
 	var id := bag.slots[index]
 	if not Inventory.GEAR.has(id) or slots[index].item!=id:
 		return
+	if not bag.can_take_gear(id):
+		status.text = "Free a slot for the returned gems."
+		return
 	var counts: Dictionary = panels.player.get_meta("crafting_resources",{})
 	var key := Catalog.material_key(id)
 	counts[key] = counts.get(key,0)+1
 	panels.player.set_meta("crafting_resources",counts)
-	bag.slots[index] = ""
+	bag.take_gear(index)
 	panels.ui.autosave_now()
 	selected = -1
 	_refresh()

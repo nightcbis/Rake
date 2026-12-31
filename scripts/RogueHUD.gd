@@ -8,4 +8,4 @@ func _init() -> void:
 	flask_help = "Dash while moving or aim while standing still. Health and mana potions each restore 75%."
 
 func _update_space_help() -> void:
-	space_help = "Dash     ·     4 m     ·     2 s cooldown     ·     %d damage per enemy passed" % master.dash_damage()
+	space_help = "Dash     ·     4 m     ·     %s s cooldown     ·     %d damage per enemy passed" % [master.hero.travel_recharge(),_damage(master.dash_damage())]

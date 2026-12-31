@@ -5,6 +5,7 @@ const Art = preload("res://scripts/ItemArt.gd")
 const Armor = preload("res://scripts/ArmorArt.gd")
 const Weapon = preload("res://scripts/WeaponArt.gd")
 const Jewelry = preload("res://scripts/JewelryArt.gd")
+const GemIcon = preload("res://scripts/GemIcon.gd")
 
 # Dye and stones distinguish individual pieces without recoloring their material.
 const ACCENTS := {
@@ -31,6 +32,7 @@ const ACCENTS := {
 
 var rarity_color: Color
 var illustration: Texture2D
+var sockets := PackedStringArray()
 
 func _init(id: String, empty_slot := "") -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -39,6 +41,9 @@ func _init(id: String, empty_slot := "") -> void:
 	var slot: String = empty_slot if empty_slot else Catalog.ITEMS[id].slot
 	if empty_slot:
 		id = "empty_"+empty_slot
+	else:
+		sockets = Catalog.gem_slots(id)
+		id = Catalog.base_item(id)
 	rarity_color = Color("7e8993") if empty_slot else Catalog.tint(id)
 	if not Art.textures.has(id):
 		var art: Art
@@ -59,8 +64,26 @@ func _init(id: String, empty_slot := "") -> void:
 		art.cache_texture(id)
 	illustration = Art.textures.get(id)
 
+func socket_center(index: int) -> Vector2:
+	var radius := clampf(size.x*0.135,4,10)
+	return Vector2(size.x-radius-1,size.y-radius-1-index*(2*radius+2))
+
+func empty_socket_at(at: Vector2) -> int:
+	var radius := clampf(size.x*0.135,4,10)
+	for i in sockets.size():
+		if at.distance_to(socket_center(i))<=radius:
+			return i if sockets[i].is_empty() else -1
+	return sockets.find("")
+
 func _draw() -> void:
 	var rect := Rect2(Vector2.ZERO,size)
 	draw_rect(rect,rarity_color.darkened(0.55))
 	if illustration:
 		draw_texture_rect(illustration,rect,false)
+	var radius := clampf(size.x*0.135,4,10)
+	for i in sockets.size():
+		var at := socket_center(i)
+		draw_circle(at,radius,Color("060d16"),true,-1,true)
+		draw_circle(at,radius,Color("edcf91"),false,1.3,true)
+		if not sockets[i].is_empty():
+			GemIcon.paint(self,at,radius*0.88,Catalog.Gems.color_of(sockets[i]))

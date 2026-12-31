@@ -25,6 +25,12 @@ const RARITY_CHANCE := {
 }
 
 const Catalog = preload("res://scripts/ItemCatalog.gd")
+const Gems = preload("res://scripts/Gemcraft.gd")
+# Independent of the equipment roll. Each bundle contains one random color.
+const PARTICLES := {
+	"Normal":{"chance":25,"amount":1}, "Elite":{"chance":50,"amount":2},
+	"Guardian":{"chance":75,"amount":3}, "Boss":{"chance":100,"amount":5}
+}
 
 func _init() -> void:
 	var total := 0
@@ -40,11 +46,19 @@ func _init() -> void:
 func _percent() -> int:
 	return randi_range(1,100)
 
-func roll(seal: int, final_seal: int, elite: bool, character_level := 1) -> String:
-	# 1. Only the last seal is the boss. The opening guardian has seal zero.
-	var category := "Elite" if elite else "Normal"
+func _category(seal: int, final_seal: int, elite: bool) -> String:
 	if seal>=0:
-		category = "Boss" if seal==final_seal else "Guardian"
+		return "Boss" if seal==final_seal else "Guardian"
+	return "Elite" if elite else "Normal"
+
+func roll_particles(seal: int, final_seal: int, elite: bool) -> Dictionary:
+	var drop: Dictionary = PARTICLES[_category(seal,final_seal,elite)]
+	if randi_range(1,100)>drop.chance:
+		return {}
+	return {"color":Gems.COLORS.keys().pick_random(),"amount":drop.amount}
+
+func roll(seal: int, final_seal: int, elite: bool, character_level := 1) -> String:
+	var category := _category(seal,final_seal,elite)
 	if _percent()>DROP_CHANCE[category]:
 		return ""
 

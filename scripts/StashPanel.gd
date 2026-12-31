@@ -26,6 +26,9 @@ var gold_amount: LineEdit
 var status: Label
 var save_button: Button
 var selected_slot: Slot
+var tab_buttons: Array[Button] = []
+var tab_label: Label
+var buy_button: Button
 
 func open(owner_panels, on_close: Callable) -> void:
 	panels = owner_panels
@@ -41,7 +44,7 @@ func open(owner_panels, on_close: Callable) -> void:
 	var nickname: String = panels.player.bag.character_name
 	var identity := nickname+"   ·   "+hero if nickname else hero
 	bag_count = _heading(LEFT,BAG_WIDTH,"Backpack",identity)
-	chest_count = _heading(RIGHT,STASH_WIDTH,"Shared Stash","Available to all characters")
+	chest_count = _heading(RIGHT,STASH_WIDTH,"Shared Stash","")
 	Style.button(frame,"Esc   ·   Cancel",Rect2(791,544,181,46),close).add_theme_font_size_override("font_size",17)
 	save_button = Style.button(frame,"Save & Close",Rect2(988,544,200,46),_save,true)
 	save_button.disabled = true
@@ -52,6 +55,7 @@ func open(owner_panels, on_close: Callable) -> void:
 		_message("The stash could not be read. Your belongings are unchanged.",true)
 		return
 	session = Stash.new(panels,original)
+	_build_tabs()
 	_grid(false,LEFT,5,Vector2(76,82),bag_slots)
 	_grid(true,RIGHT,10,Vector2(64,64),chest_slots)
 	bag_gold = Style.label(frame,"",Rect2(LEFT,457,182,46),22,Style.GOLD,true)
@@ -78,19 +82,71 @@ func open(owner_panels, on_close: Callable) -> void:
 		preset.add_theme_font_size_override("font_size",16)
 	chest_gold = Style.label(frame,"",Rect2(1006,457,182,46),22,Style.GOLD,true)
 	chest_gold.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	var help := Style.label(frame,"Enter a gold amount or choose a preset   ·   Shift-click to transfer all",Rect2(LEFT,535,743,30),16,Style.IVORY)
+	var help := Style.label(frame,"Right-click to transfer   ·   Drag onto a tab to move items   ·   Shift-click for all gold",Rect2(LEFT,535,743,30),16,Style.IVORY)
 	help.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	_refresh()
 
 func _heading(x: int, width: int, title: String, subtitle: String) -> Label:
 	var heading := Style.label(frame,title,Rect2(x,10,width-100,47),32,Style.IVORY,true)
 	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	var sub := Style.label(frame,subtitle,Rect2(x,53,width-5,25),15,Style.SILVER)
-	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	sub.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	if not subtitle.is_empty():
+		var sub := Style.label(frame,subtitle,Rect2(x,53,width-5,25),15,Style.SILVER)
+		sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		sub.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	var count := Style.label(frame,"",Rect2(x+width-94,17,94,34),17,Style.GOLD)
 	count.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	return count
+
+func _build_tabs() -> void:
+	tab_label = Style.label(frame,"",Rect2(RIGHT+207,17,280,34),16,Style.SILVER)
+	tab_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	for i in Stash.MAX_TABS:
+		var button := Style.button(frame,str(i+1),Rect2(RIGHT+i*48,52,42,32),_select_tab.bind(i))
+		button.name = "Tab%d" % (i+1)
+		button.toggle_mode = true
+		button.add_theme_font_size_override("font_size",18)
+		for state in ["pressed","hover_pressed"]:
+			button.add_theme_stylebox_override(state,Style.box(Style.GOLD,Style.IVORY))
+			button.add_theme_color_override("font_"+state+"_color",Style.INK)
+		button.set_drag_forwarding(Callable(),_can_drop_on_tab.bind(i),_drop_on_tab.bind(i))
+		tab_buttons.append(button)
+	buy_button = Style.button(frame,"",Rect2(RIGHT+488,52,215,32),_buy_tab)
+	buy_button.name = "BuyTab"
+	buy_button.add_theme_font_size_override("font_size",17)
+	buy_button.add_theme_color_override("font_color",Style.GOLD)
+
+func _refresh_tabs() -> void:
+	var count := Stash.tab_count(session.staged)
+	tab_label.text = "%d of %d tabs unlocked" % [count,Stash.MAX_TABS]
+	for i in tab_buttons.size():
+		var button := tab_buttons[i]
+		button.disabled = i>=count
+		button.set_pressed_no_signal(i==session.active_tab)
+		button.mouse_default_cursor_shape = CURSOR_ARROW if button.disabled else CURSOR_POINTING_HAND
+		if button.disabled:
+			button.tooltip_text = "Locked"
+		else:
+			var free: int = session.tab(i).slots.count("")
+			button.tooltip_text = "Tab %d   ·   %d free slots" % [i+1,free]
+	var full := count==Stash.MAX_TABS
+	buy_button.disabled = full or session.gold(false)<Stash.TAB_PRICE
+	buy_button.text = "All tabs unlocked" if full else "+ Buy tab  ·  %d gold" % Stash.TAB_PRICE
+	buy_button.tooltip_text = "" if full else "Spend %d backpack gold to add %d shared slots. Save & Close to confirm." % [Stash.TAB_PRICE,Stash.CAPACITY]
+
+func _select_tab(index: int) -> void:
+	if session.select_tab(index):
+		_refresh()
+
+func _buy_tab() -> void:
+	if session.buy_tab():
+		_refresh()
+
+func _can_drop_on_tab(_at: Vector2, data: Variant, index: int) -> bool:
+	return data is Slot and data.session==session and session.tab_target(data.in_stash,data.index,index)>=0
+
+func _drop_on_tab(_at: Vector2, data: Slot, index: int) -> void:
+	if session.move_to_tab(data.in_stash,data.index,index):
+		_refresh()
 
 func _lines() -> void:
 	frame.draw_line(Vector2(461,29),Vector2(461,440),Color("675c45"),1)
@@ -114,18 +170,24 @@ func _grid(stored: bool, x: int, columns: int, cell: Vector2, cells: Array[Slot]
 		cells.append(slot)
 
 func _refresh() -> void:
+	selected_slot = null
+	_refresh_tabs()
 	for slot in bag_slots:
 		slot.refresh()
 	for slot in chest_slots:
 		slot.refresh()
 	bag_count.text = "%d / %d" % [bag_slots.size()-session.backpack.count(""),bag_slots.size()]
-	chest_count.text = "%d / %d" % [chest_slots.size()-session.staged.slots.count(""),chest_slots.size()]
+	chest_count.text = "%d / %d" % [chest_slots.size()-session.slots(true).count(""),chest_slots.size()]
 	bag_gold.text = "Gold   %d" % session.gold(false)
 	chest_gold.text = "Gold   %d" % session.gold(true)
 	deposit.disabled = session.gold(false)==0
 	withdraw.disabled = session.gold(true)==0
 	save_button.disabled = not session.changed()
-	_message("Saving updates this character and the shared stash." if save_button.disabled else "Unsaved changes. Esc cancels all transfers.")
+	var price := Stash.tab_cost(session.original,session.staged)
+	if price>0:
+		_message("New tabs cost %d gold. Save & Close to confirm or Esc to cancel all changes." % price)
+	else:
+		_message("All characters share these tabs and the gold in the stash." if save_button.disabled else "Unsaved changes. Esc cancels all transfers.")
 
 func _message(message: String, warning := false) -> void:
 	status.text = message

@@ -38,9 +38,10 @@ func _make_icon(key: String, _from_book := false) -> Control:
 
 func _description(key: String) -> String:
 	if key=="M1":
-		var damage: float = master.hero.bag.hit_damage(master.spear_damage(),master.battle.hp_scale)
+		var damage := _damage(master.spear_damage())
 		var count := 3 if master.hero.bag.skill_modifier("Necromancer","Bone Spear")=="triple_spear" else 1
-		return "%d piercing spear%s for %d damage each.\nFree to cast. 400 ms cooldown." % [count,"s" if count>1 else "",roundi(damage*master.battle.hp_scale)]
+		var duration := _cooldown_seconds(master.hero.passives.gems.cooldown(Skills.BOOK.M1.cooldown))
+		return "%d piercing spear%s for %d damage each.\nFree to cast. %d ms cooldown." % [count,"s" if count>1 else "",damage,roundi(duration*1000)]
 	if key=="M2":
 		return "Drain an enemy to restore %d health.\nAim at its head, body or feet." % master.drain_healing()
 	if key=="Q" and master.has_union_bonus():
@@ -52,9 +53,10 @@ func _description(key: String) -> String:
 		return "A cloud follows you for %.1f s, leaving\na trail of plague." % master.storm_duration()
 	if key=="E" and master.hero.bag.skill_modifier("Necromancer","Corpse Explosion")=="corpse_chain":
 		return "Blast enemies within %.1f m. Kills ignite\nthe nearest corpse within 6 m." % master.blast_radius()
-	return Skills.describe(key,master.battle.hp_scale)
+	return Skills.describe(key,master.battle.hp_scale,int(master.hero.bag.bonus("damage")))
 
 func _update_details() -> void:
+	super()
 	for slot in buttons:
 		var skill: String = master.loadout.skill_for(slot)
 		var data: Dictionary = master.loadout.catalog[skill]
@@ -82,9 +84,9 @@ func _refresh() -> void:
 			timers[slot].value = 0
 		elif remaining>0:
 			b.disabled = true
-			cost.text = "Free" if key=="M1" else "%.1f s" % (ceilf(remaining*10)/10)
+			cost.text = "Free" if key=="M1" else "%.1f s" % (ceilf(_cooldown_seconds(remaining)*10)/10)
 			hue = STEEL if key=="M1" else GOLD
-			timers[slot].value = 1.0-remaining/data.cooldown
+			timers[slot].value = 1.0-remaining/master.hero.passives.gems.cooldown(data.cooldown)
 		elif key=="T":
 			b.disabled = master.souls<100 or master.lich_time>0
 			cost.text = "%.1f s" % master.lich_time if master.lich_time>0 else ("100 souls" if b.disabled else "Ready")
@@ -106,7 +108,7 @@ func _price(data: Dictionary, mana: int) -> String:
 	return master.ui.cost_label(mana) if mana>0 else "Free"
 
 func _book(panel: Panel) -> void:
-	var mist := "Mist Form     ·     %d m     ·     %d s cooldown" % [master.hero.TRAVEL_RANGE,master.hero.TRAVEL_COOLDOWN]
+	var mist := "Mist Form     ·     %d m     ·     %s s cooldown" % [master.hero.TRAVEL_RANGE,master.hero.travel_recharge()]
 	var hint := "Collect green souls and wound guardians to fuel Soul Tap and Lich Form."
 	var content := _book_body(panel,"Raise skeletons, spread plague and draw power from the fallen.",mist,hint)
 	for key in master.loadout.catalog:
@@ -114,7 +116,7 @@ func _book(panel: Panel) -> void:
 		var mana: int = master.mana_cost(key)
 		var cost := _price(info,mana)
 		if info.has("cooldown") and key!="M1":
-			cost += "  ·  %s s" % info.cooldown
+			cost += "  ·  %s s" % String.num(_cooldown_seconds(master.hero.passives.gems.cooldown(info.cooldown)),3)
 		var icon := _make_icon(key)
 		_book_row(content,key,icon,icon.tint,info.title,cost,_description(key))
 	_refresh_book_status()

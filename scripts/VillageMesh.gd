@@ -117,6 +117,34 @@ func workbench(p: Vector3) -> void:
 		beam(base,tip,0.11,0.075,Color(0.05,0.43,0.94),5)
 		beam(tip,tip+UP*0.1,0.075,0.001,Color(0.37,0.86,1),5)
 
+func gem_station(p: Vector3) -> void:
+	var brass := Color("e6ad50").srgb_to_linear()
+	var slate := Color("334055").srgb_to_linear()
+	beam(p,p+UP*0.19,1.12,1.04,slate,12)
+	beam(p+UP*0.19,p+UP*0.26,1.04,1.04,brass,12)
+	beam(p+UP*0.26,p+UP*0.86,0.88,0.61,slate,12)
+	beam(p+UP*0.86,p+UP*0.95,1.03,1.03,brass,12)
+	beam(p+UP*0.95,p+UP,0.96,0.96,slate,12)
+	# A tilted brass ring surrounds the floating, double-ended crystal.
+	var center := p+UP*1.72
+	var axis := Vector3(0,0.72,-0.69)
+	for i in 24:
+		var a := i*TAU/24
+		var b := (i+1)*TAU/24
+		beam(center+(Vector3.RIGHT*cos(a)+axis*sin(a))*0.91,
+			center+(Vector3.RIGHT*cos(b)+axis*sin(b))*0.91,0.038,0.038,brass,5)
+	for i in 6:
+		var a := center+Vector3.RIGHT.rotated(UP,i*TAU/6)*0.46
+		var b := center+Vector3.RIGHT.rotated(UP,(i+1)*TAU/6)*0.46
+		var hue := Color("42ccff").srgb_to_linear().lerp(Color("ac7aff").srgb_to_linear(),i%3*0.38)
+		tri(a,b,center+UP*0.79,hue,Vector2(3,1.3))
+		tri(b,a,center-UP*0.54,hue*0.56,Vector2(3,0.65))
+	var colors := preload("res://scripts/Gemcraft.gd").COLORS.values()
+	for i in colors.size():
+		var foot := p+UP+Vector3.BACK.rotated(UP,i*TAU/colors.size())*0.79
+		beam(foot,foot+UP*0.08,0.17,0.15,brass)
+		formation(foot+UP*0.08,Vector3(0.13,0.34,0.13),Color(colors[i]).srgb_to_linear(),2,Vector3.ZERO,1.3)
+
 func chest(p: Vector3) -> void:
 	var brass := Color("e6ad50").srgb_to_linear()
 	var oak := Color("853b24").srgb_to_linear()

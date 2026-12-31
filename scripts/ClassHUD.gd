@@ -208,7 +208,7 @@ func _build_space() -> void:
 	travel_status = _label(travel,"",Rect2(167,2,57,38),14,MINT,true)
 	travel_bar = ProgressBar.new()
 	travel_bar.show_percentage = false
-	travel_bar.max_value = master.hero.TRAVEL_COOLDOWN
+	travel_bar.max_value = master.hero.travel_recharge()
 	travel_bar.step = 0.01
 	travel_bar.add_theme_stylebox_override("background",_style(Color("0b121a"),Color("0b121a"),2))
 	travel_bar.add_theme_stylebox_override("fill",_style(MINT,MINT,2))
@@ -234,7 +234,7 @@ func _refresh_shortcuts() -> void:
 			pixels -= 1
 		menu.add_theme_font_size_override("font_size",pixels)
 	_set_key(travel_key,"special_ability",14)
-	travel.tooltip_text = "Press %s to travel up to %d m. Move or aim with the mouse. Recharges in %d seconds." % [travel_key.text,master.hero.TRAVEL_RANGE,master.hero.TRAVEL_COOLDOWN]
+	_travel_details()
 	for i in flask_keys.size():
 		_set_key(flask_keys[i],"flask_%d" % (i+1),15)
 
@@ -247,8 +247,20 @@ func refresh_controls() -> void:
 	unlock_time = 0
 	_refresh_progress()
 
+func _travel_details() -> void:
+	travel_bar.max_value = master.hero.travel_recharge()
+	travel.tooltip_text = "Press %s to travel up to %d m. Move or aim with the mouse. Recharges in %s seconds." % [travel_key.text,master.hero.TRAVEL_RANGE,travel_bar.max_value]
+
 func _update_details() -> void:
-	pass
+	_travel_details()
+
+# Quick Hands speeds the running timer. Rune reduction is already included
+# in the duration assigned when casting.
+func _cooldown_seconds(duration: float) -> float:
+	return duration/master.hero.passives.rate("haste",0.05)
+
+func _damage(base: float) -> int:
+	return master.hero.bag.displayed_damage(base,master.battle.hp_scale)
 
 func _build_xp() -> void:
 	var fill := Color("327f79")

@@ -10,7 +10,7 @@ const START := 0
 const PRICE := 25
 const EFFECTS := {
 	"origin":["Foundation","Begin here, then follow any of the three branches."],
-	"socket":["Empty gem socket","Reserved for a future gem. This socket costs no points."],
+	"socket":["Rune socket","Learn the connected talent to insert a rune. Sockets cost no talent points."],
 	"harvest":["Replenish","Recover 2 mana or Rage per kill."],
 	"flask":["Distillation","+10% mana or Rage restored by potions."],
 	"reserve":["Second wind","Recover 1 mana or Rage per second while below half."],
@@ -58,6 +58,7 @@ const PATHS := [
 	 "soul","flow","blood"]
 ]
 var nodes: Array[Dictionary] = []
+var gems := preload("res://scripts/Gemcraft.gd").new()
 var chosen: Array[int] = []
 var totals := {}
 var start := START
@@ -121,16 +122,62 @@ func take(id: int,level: int) -> bool:
 	totals[node.key] = count(node.key)+node.power
 	return true
 
-func reset() -> void:
+func reset() -> bool:
+	if gems.backpack.count("")<gems.sockets.size():
+		return false
+	for id in gems.sockets.keys():
+		set_socket(id,"")
+	_clear()
+	return true
+
+func _clear() -> void:
 	chosen.clear()
 	totals.clear()
+	gems.sockets.clear()
+
+func socket_open(id: int) -> bool:
+	return id>=TOTAL and id<nodes.size() and nodes[id].links[0] in chosen
+
+func set_socket(id: int, item: String, source := -1) -> bool:
+	if not socket_open(id):
+		return false
+	if source==-1:
+		source = gems.backpack.find(item)
+	if source<0 or source>=gems.backpack.size() or gems.backpack[source]!=item:
+		return false
+	if item.is_empty():
+		if not gems.sockets.erase(id):
+			return false
+		gems.backpack[source] = gems.RUNE
+		return true
+	if item!=gems.RUNE or gems.sockets.has(id):
+		return false
+	gems.backpack[source] = ""
+	gems.sockets[id] = item
+	return true
+
+func trim_to_level(level: int) -> bool:
+	var keep := chosen.size()+points(level)
+	var path := chosen.slice(0,keep)
+	var retained := gems.sockets.duplicate()
+	for id in gems.sockets:
+		if nodes[id].links[0] not in path:
+			retained.erase(id)
+	if gems.backpack.count("")<gems.sockets.size()-retained.size():
+		return false
+	for id in gems.sockets.keys():
+		if not retained.has(id):
+			set_socket(id,"")
+	restore(hero_class,level,path)
+	gems.sockets = retained
+	return true
 
 func restore(hero: String,level: int,ids: Array) -> bool:
-	reset()
+	_clear()
 	hero_class = hero
 	for id in ids:
 		if not id is int or not take(id,level):
-			reset()
+			_clear()
 			return false
 	return true
 

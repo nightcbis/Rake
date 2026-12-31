@@ -13,6 +13,7 @@ const FX = preload("res://scripts/SpellEffects.gd")
 const Catalog = preload("res://scripts/SpellCatalog.gd")
 const Inventory = preload("res://scripts/Inventory.gd")
 const Crafting = preload("res://scripts/CraftingCatalog.gd")
+const Gems = preload("res://scripts/Gemcraft.gd")
 const Stash = preload("res://scripts/Stash.gd")
 
 static func slot_for(id: String) -> String:
@@ -129,7 +130,10 @@ static func _validated_run(data: Dictionary) -> Dictionary:
 		return {}
 	if not data.level is int or data.level<1 or not data.map_id is int:
 		return {}
-	if data.level>Passives.MAX_LEVEL or not data.get("passives",[]) is Array or not Passives.new().restore(data.hero,data.level,data.get("passives",[])):
+	var tree := Passives.new()
+	if data.level>Passives.MAX_LEVEL or not data.get("passives",[]) is Array or not tree.restore(data.hero,data.level,data.get("passives",[])):
+		return {}
+	if not tree.gems.restore(data.get("gemcraft",{}),tree.socket_open):
 		return {}
 	if data.has("visited_maps") and (not data.visited_maps is Array or data.visited_maps.any(func(id): return not id is int or id not in range(Court.NAMES.size()))):
 		return {}
@@ -157,8 +161,13 @@ static func _validated_run(data: Dictionary) -> Dictionary:
 		return {}
 	if not data.get("map_credited",false) is bool or not data.get("boss_defeated",false) is bool or not data.get("open_chests",[]) is Array:
 		return {}
-	if not data.get("gear_drops",[]) is Array:
+	if not data.get("gear_drops",[]) is Array or not data.get("gem_drops",[]) is Array:
 		return {}
+	for drop in data.get("gem_drops",[]):
+		if not drop is Array or drop.size()!=3 or not drop[0] is Vector3 or not drop[0].is_finite():
+			return {}
+		if not Gems.COLORS.has(drop[1]) or not drop[2] is int or drop[2]<1:
+			return {}
 	for drop in data.get("gear_drops",[]):
 		if not drop is Array or drop.size()!=2 or not drop[0] is Vector3 or not drop[0].is_finite():
 			return {}
@@ -228,23 +237,16 @@ static func read_stash() -> Dictionary:
 	if not FileAccess.file_exists(stash_path()):
 		return {"gold":0,"potions":[0,0,0],"slots":Stash.initial_slots([0,0,0])}
 	var data := _read_payload(stash_path())
-	if not _valid_balances(data):
-		return {}
-	if not data.has("slots"):
+	if not data.has("slots") and not data.has("extra_tabs") and Stash.valid_potions(data.get("potions")):
 		data.slots = Stash.initial_slots(data.potions)
-	if not Stash.valid_slots(data):
+	if not _valid_stash(data):
 		return {}
 	if data.has("pending") and (not data.pending is Dictionary or _validated_run(data.pending).is_empty()):
 		return {}
 	return data
 
-static func _valid_balances(data: Dictionary) -> bool:
-	if not data.get("potions") is Array or data.potions.size()!=3:
-		return false
-	for count in data.potions+[data.get("gold")]:
-		if not count is int or count < 0:
-			return false
-	return true
+static func _valid_stash(data: Dictionary) -> bool:
+	return data.get("gold") is int and data.gold>=0 and Stash.valid_slots(data)
 
 # Commit both inventories in one atomic rename. If interrupted while updating
 # the character slot, saved_runs uses the bundled character until the next write.
@@ -264,28 +266,34 @@ static func save_transfer(ui, before: Dictionary, after: Dictionary, backpack: A
 	var current := read_stash()
 	if current.is_empty() or current != before or _finish_transfer(current)!=OK:
 		return ERR_FILE_CANT_WRITE
-	if not _valid_balances(after) or not Stash.valid_slots(after):
+	if not _valid_stash(after):
+		return ERR_INVALID_DATA
+	var price := Stash.tab_cost(current,after)
+	if price<0:
 		return ERR_INVALID_DATA
 	var data := capture(ui)
 	if not backpack.is_empty():
 		data.bag.slots = backpack.duplicate()
-	if not Stash.same_gear(arena.player.bag.slots+current.slots,data.bag.slots+after.slots):
+	if Stash.gear_counts(current,arena.player.bag.slots)!=Stash.gear_counts(after,data.bag.slots):
 		return ERR_INVALID_DATA
-	data.gold += current.gold-after.gold
+	data.gold += current.gold-after.gold-price
 	if data.gold<0:
 		return ERR_INVALID_DATA
-	var potions: Array = current.potions.duplicate()
+	var potions := Stash.potion_totals(current)
+	var new_potions := Stash.potion_totals(after)
 	for i in ui.panels.potion_stacks.size():
 		var kind: int = ui.panels.potion_stacks[i].kind
-		if i>=Inventory.HOTBAR.size() and after.potions[kind]<current.potions[kind]:
+		if i>=Inventory.HOTBAR.size() and new_potions[kind]<potions[kind]:
 			return ERR_INVALID_DATA
-		data.charges[i] += current.potions[kind]-after.potions[kind]
-		potions[kind] = after.potions[kind]
+		data.charges[i] += potions[kind]-new_potions[kind]
+		potions[kind] = new_potions[kind]
 		if data.charges[i]<0:
 			return ERR_INVALID_DATA
-	if potions!=after.potions or _validated_run(data).is_empty():
+	if potions!=new_potions or _validated_run(data).is_empty():
 		return ERR_INVALID_DATA
-	var transaction := {"gold":after.gold,"potions":potions,"slots":after.slots,"pending":data}
+	var transaction := {"gold":after.gold,"potions":after.potions,"slots":after.slots,"pending":data}
+	if after.has("extra_tabs"):
+		transaction.extra_tabs = after.extra_tabs
 	var result := _write_file(stash_path(),transaction)
 	if result != OK:
 		return result
@@ -308,6 +316,7 @@ static func capture_hero(ui) -> Dictionary:
 		"hero":ui.chosen_class,"slot":ui.character_slot,"maps_cleared":arena.maps_cleared,
 		"visited_maps":arena.visited_maps.duplicate(),
 		"gold":player.gold,"passives":player.passives.chosen.duplicate(),
+		"gemcraft":player.passives.gems.snapshot(),
 		"crafting_resources":player.get_meta("crafting_resources",{}).duplicate(),
 		"bag":player.bag.snapshot(),
 		"level":arena.population.level,"xp":arena.population.xp,"guardians":arena.population.guardians_defeated,
@@ -377,6 +386,9 @@ static func capture(ui) -> Dictionary:
 	data.gold_drops = []
 	for drop in battle.gold_drops:
 		data.gold_drops.append([drop.position,drop.amount])
+	data.gem_drops = []
+	for drop in battle.gem_drops:
+		data.gem_drops.append([drop.position,drop.color,drop.amount])
 	data.gear_drops = []
 	for drop in battle.gear_drops:
 		data.gear_drops.append([drop.position,drop.item])
@@ -489,6 +501,7 @@ static func restore_hero(ui, data: Dictionary, arriving := false) -> void:
 	ui.max_mana = data.max_mana
 	ui.mana = data.mana
 	player.bag.restore(data.get("bag",{}),data.boots)
+	player.passives.gems.restore(data.get("gemcraft",{}),player.passives.socket_open)
 	player.base_speed = data.get("base_speed",data.speed)
 	if not data.has("base_speed"):
 		# Older saves included exactly one speed per equipped speed affix.
@@ -522,6 +535,7 @@ static func restore_hero(ui, data: Dictionary, arriving := false) -> void:
 		active.hud.shown_level = data.level
 		if data.hero!="Mage":
 			active.loadout.restore(data.get("skill_slots"))
+		active.hud._update_details()
 		active.hud._refresh()
 	arena._refresh()
 
@@ -564,8 +578,6 @@ static func _restore_class(active, data: Dictionary, arriving: bool) -> void:
 			if data.hero=="Druid":
 				active.set_form(data.wolf_form,false)
 				active.bark(data.bark_time)
-			else:
-				active.hud._update_details()
 			if data.hero=="Warrior":
 				active.rage = data.rage
 
@@ -590,6 +602,8 @@ static func _restore_encounter(battle, data: Dictionary) -> void:
 		battle.restore_attack(attack)
 	for drop in data.get("gold_drops",[]):
 		battle.drop_gold(drop[0],drop[1])
+	for drop in data.get("gem_drops",[]):
+		battle.drop_particles(drop[0],drop[1],drop[2])
 	for drop in data.get("gear_drops",[]):
 		battle.drop_gear(drop[0],drop[1])
 	if data.has("patrol_state"):

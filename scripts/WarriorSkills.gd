@@ -60,5 +60,5 @@ static func describe(key: String, data: Dictionary) -> String:
 		"Skewer": return "Thrust straight ahead for %d damage to every\nenemy in a narrow line." % data.damage
 		"Wind": return "Spend Rage to recover %d health.\nCannot be used at full health." % data.heal
 		"Whirl": return "Spin for %d damage all around you. Regain\n%d Rage per enemy hit, up to %d." % [data.damage,data.refund,data.cap]
-		"Titan": return "Crush one enemy for %d damage. A stunned\ntarget takes %d damage instead." % [data.damage,data.damage*2]
+		"Titan": return "Crush one enemy for %d damage. A stunned\ntarget takes %d damage instead." % [data.damage,data.get("double_damage",data.damage*2)]
 	return ""

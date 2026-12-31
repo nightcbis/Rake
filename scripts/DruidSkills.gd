@@ -82,7 +82,7 @@ static func describe(_key: String, data: Dictionary) -> String:
 			return "Take 50%% less damage for %d seconds.\nProtection persists when you change form." % data.duration
 		"Moon": return "Call down three beams of moonlight. Each hits\nfor %d damage within %s m of the target." % [data.damage,data.radius]
 		"Briar": return "Whip a cone of thorns for %d damage and\nroot enemies for %.1f seconds." % [data.damage,data.stun]
-		"Storm": return "Strike one enemy with lightning for %d damage.\nRooted or stunned targets take %d instead." % [data.damage,data.damage*2]
+		"Storm": return "Strike one enemy with lightning for %d damage.\nRooted or stunned targets take %d instead." % [data.damage,data.get("double_damage",data.damage*2)]
 		"Howl": return "Restore %d mana and immediately refresh\nBound, even in wolf form." % data.restore
 		"Sun": return "Burn enemies in a line for %d damage. Heal\n%d HP per enemy hit, up to %d HP." % [data.damage,data.heal,data.cap]
 		"Hail": return "Rain down four waves of ice. Each wave deals\n%d damage and freezes enemies for %.1f s." % [data.damage,data.stun]

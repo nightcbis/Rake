@@ -10,16 +10,20 @@ const RESERVE := "reserve"
 const FLASKS := [HOTBAR[0],HOTBAR[1],RESERVE]
 const Catalog = preload("res://scripts/ItemCatalog.gd")
 const Crafting = preload("res://scripts/CraftingCatalog.gd")
+const Gemcraft = preload("res://scripts/Gemcraft.gd")
 static var GEAR: Dictionary = Catalog.ITEMS
 const ORIGINAL_GEAR := ["ring","vest","boots","charm"]
 const NAME_LENGTH := 16
 var slots: Array[String] = []
 var worn: Array[String] = []
 var character_name := ""
+var gems: Gemcraft
 
-func _init() -> void:
+func _init(collection: Gemcraft = null) -> void:
+	gems = collection if collection else Gemcraft.new()
 	slots.resize(CAPACITY)
 	slots.fill("")
+	gems.backpack = slots
 	for i in HOTBAR.size():
 		slots[i] = HOTBAR[i]
 
@@ -71,6 +75,64 @@ func toggle(id: String, destination := -1, source := -1, hero := "", level := 99
 	equipment_changed.emit()
 	return true
 
+func set_gem(equipped: bool, index: int, socket: int, gem: String, source := -1) -> bool:
+	var items := worn if equipped else slots
+	if index<0 or index>=items.size():
+		return false
+	var id := items[index]
+	var fitted := Catalog.gem_slots(id)
+	if socket<0 or socket>=fitted.size():
+		return false
+	var old := fitted[socket]
+	if source==-1:
+		source = slots.find(gem)
+	if old==gem or source<0 or source>=slots.size() or slots[source]!=gem:
+		return false
+	if not gem.is_empty() and not Gemcraft.valid_gem(gem):
+		return false
+	fitted[socket] = gem
+	var updated := Catalog.with_gems(id,fitted)
+	if updated.is_empty():
+		return false
+	slots[source] = old
+	items[index] = updated
+	if equipped:
+		equipment_changed.emit()
+	return true
+
+func upgrade_gem(equipped: bool, index: int, socket: int, materials: Dictionary) -> bool:
+	var items := worn if equipped else slots
+	if index<0 or index>=items.size():
+		return false
+	var id := items[index]
+	var fitted := Catalog.gem_slots(id)
+	if socket<0 or socket>=fitted.size() or fitted[socket].is_empty():
+		return false
+	var color := Gemcraft.color_of(fitted[socket])
+	var level := Gemcraft.level_of(fitted[socket])
+	if not gems.spend(color,materials,level):
+		return false
+	fitted[socket] = Gemcraft.gem_key(color,level+1)
+	items[index] = Catalog.with_gems(id,fitted)
+	if equipped:
+		equipment_changed.emit()
+	return true
+
+# Selling and salvage both return the stones before taking the item.
+func can_take_gear(id: String) -> bool:
+	var fitted := Catalog.gem_slots(id)
+	return GEAR.has(id) and fitted.size()-fitted.count("")<=slots.count("")+1
+
+func take_gear(index: int) -> String:
+	var id := slots[index]
+	if not can_take_gear(id):
+		return ""
+	slots[index] = ""
+	for gem in Catalog.gem_slots(id):
+		if not gem.is_empty():
+			slots[slots.find("")] = gem
+	return Catalog.base_item(id)
+
 func bonus(key: String) -> float:
 	var total := 0.0
 	for id in worn:
@@ -101,6 +163,8 @@ func skill_modifier(hero: String, skill: String) -> String:
 # Skill tables return a fresh dictionary after applying talents. Apply each
 # class-specific modifier here so the spellbook and combat use the same value.
 func enhance(hero: String, data: Dictionary, spell := "") -> Dictionary:
+	if data.has("cooldown"):
+		data.cooldown = gems.cooldown(data.cooldown)
 	if data.has("mana"):
 		data.mana = reduced_cost(data.mana)
 	elif data.has("cost"):
@@ -116,6 +180,9 @@ func hit_damage(base: float, scale: int) -> float:
 		return base
 	# Gear is expressed in displayed HP. Necromancer combat uses ten HP per unit.
 	return base+bonus("damage")/scale
+
+func displayed_damage(base: float, scale: int) -> int:
+	return roundi(hit_damage(base,scale)*scale)
 
 func snapshot() -> Dictionary:
 	return {"version":3,"slots":slots.duplicate(),"worn":worn.duplicate(),"name":character_name}
@@ -146,7 +213,7 @@ static func valid(data: Dictionary) -> bool:
 	for item in data.slots:
 		if item=="":
 			continue
-		if not item is String or (item not in FLASKS and not Catalog.ensure_generated(item) and not Crafting.ITEMS.has(item)):
+		if not item is String or (item not in FLASKS and not Gemcraft.is_item(item) and not Catalog.ensure_generated(item) and not Crafting.ITEMS.has(item)):
 			return false
 		# A shared stash can supply extra copies of gear, never extra hotbar bindings.
 		if seen.has(item) and (version<3 or item in FLASKS):

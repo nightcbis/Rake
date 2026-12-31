@@ -5,6 +5,7 @@ const MOB_DAMAGE := 1.5
 const WALK_SPEED := 1.48
 const Fighter = preload("res://scripts/mobs/Fighter.gd")
 const GoldDrop = preload("res://scripts/GoldDrop.gd")
+const GemDrop = preload("res://scripts/GemDrop.gd")
 const GearDrop = preload("res://scripts/GearDrop.gd")
 const GearPickup = preload("res://scripts/GearPickup.gd")
 const Enemy = preload("res://scripts/mobs/Enemy.gd")
@@ -43,6 +44,7 @@ var enemies: Array[Enemy] = []
 var allies: Array[Fighter] = []
 var attacks: Array[Node3D] = []
 var gold_drops: Array[GoldDrop] = []
+var gem_drops: Array[GemDrop] = []
 var gear_drops: Array[GearDrop] = []
 var last_drop_timer: SceneTreeTimer
 var loot_table := preload("res://scripts/LootTable.gd").new()
@@ -314,7 +316,7 @@ func hurt(unit: Fighter, amount: float, ally := false) -> void:
 	# Count a defeat once, including kills made by minions and lingering effects.
 	unit.bar.queue_free()
 	_award_xp(GUARDIAN_XP if unit.seal>=0 else ENEMY_XP)
-	# Both drop types begin at the death position after a short spawn delay.
+	# All loot rolls share the same short spawn delay.
 	var landing := p+Vector3(0.72,0,0.18)
 	var elite: bool = court.dungeon!=null and unit.home in court.dungeon.elites
 	var gold_amount := randi_range(5,8) if elite else randi_range(1,3)
@@ -322,7 +324,8 @@ func hurt(unit: Fighter, amount: float, ally := false) -> void:
 	var gear_site := p+Vector3(-0.75,0,0.2)
 	if not court.walkable(gear_site) or not can_cross(p,gear_site):
 		gear_site = p
-	_spawn_death_drops(landing if clear_path(p,landing) else p,gold_amount,gear_site,item)
+	var particles := loot_table.roll_particles(unit.seal,court.SEALS,elite)
+	_spawn_death_drops(landing if clear_path(p,landing) else p,gold_amount,gear_site,item,p,particles)
 	if unit.seal>=0:
 		guardians_defeated += 1
 		if court.dungeon:
@@ -355,12 +358,20 @@ func drop_gear(at: Vector3, id: String) -> void:
 	drop.position = flat(at)
 	gear_drops.append(drop)
 
-func _spawn_death_drops(gold_site: Vector3, gold_amount: int, gear_site: Vector3, item: String) -> void:
+func drop_particles(at: Vector3, color: String, count: int) -> void:
+	var drop := GemDrop.new(color,count)
+	add_child(drop)
+	drop.position = at
+	gem_drops.append(drop)
+
+func _spawn_death_drops(gold_site: Vector3, gold_amount: int, gear_site: Vector3, item: String, at: Vector3, particles: Dictionary) -> void:
 	last_drop_timer = get_tree().create_timer(0.05)
 	await last_drop_timer.timeout
 	drop_gold(gold_site,gold_amount)
 	if not item.is_empty():
 		drop_gear(gear_site,item)
+	if not particles.is_empty():
+		drop_particles(at,particles.color,particles.amount)
 
 func wait_for_drops() -> void:
 	# All deaths use the same delay, so the latest timer covers the whole group.
@@ -495,10 +506,12 @@ func advance(dt: float) -> void:
 				drop_gold(chest.position,8)
 				if master and master.ui:
 					master.ui.request_autosave()
-	for drop in gold_drops.duplicate():
-		if drop.advance(self,dt):
-			gold_drops.erase(drop)
-			drop.queue_free()
+	for drops in [gold_drops,gem_drops]:
+		for i in range(drops.size()-1,-1,-1):
+			var drop = drops[i]
+			if drop.advance(self,dt):
+				drops.remove_at(i)
+				drop.queue_free()
 	_watch_seals()
 	for attack in attacks.duplicate():
 		if attack.advance(self, dt):

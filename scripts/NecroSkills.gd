@@ -19,11 +19,12 @@ const BOOK := {
 	"Pact":{"title":"Death Pact","mana":8,"radius":4.0,"damage":5,"heal":15,"cooldown":7.0,"tint":"fe86b4"}
 }
 
-static func describe(key: String, scale: int) -> String:
+static func describe(key: String, scale: int, bonus := 0) -> String:
 	var data: Dictionary = BOOK[key]
+	var damage: int = data.get("damage",0)*scale+bonus
 	match key:
-		"Cage": return "Trap enemies within %s m for %s seconds\nand deal %d damage to each." % [data.radius,data.stun,data.damage*scale]
+		"Cage": return "Trap enemies within %s m for %s seconds\nand deal %d damage to each." % [data.radius,data.stun,damage]
 		"Tap": return "Spend souls to recover %d health and %d mana.\nUsable even in Lich Form." % [data.heal,data.restore]
-		"Rot": return "Infect enemies within %s m for %d damage.\nA nearby corpse doubles the initial hit." % [data.radius,data.damage*scale]
-		"Pact": return "Sacrifice the skeleton nearest the cursor.\nDeal %d damage within %s m and heal %d HP." % [data.damage*scale,data.radius,data.heal]
+		"Rot": return "Infect enemies within %s m for %d damage.\nA nearby corpse raises the hit to %d." % [data.radius,damage,damage+data.damage*scale]
+		"Pact": return "Sacrifice the skeleton nearest the cursor.\nDeal %d damage within %s m and heal %d HP." % [damage,data.radius,data.heal]
 	return data.description

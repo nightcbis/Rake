@@ -237,7 +237,8 @@ func _attributes(spell: String, data: Dictionary) -> Array:
 	var result := [["Target",data.shape],["Max range","Self" if data.range==0 else str(data.range)+" m"]]
 	if data.damage:
 		var hits: int = data.get("salvo",data.get("ticks",1))
-		result.append(["Damage","%d × %d  (%d total)" % [data.damage,hits,data.damage*hits] if hits>1 else str(data.damage)])
+		var damage := _damage(data.damage)
+		result.append(["Damage","%d × %d  (%d total)" % [damage,hits,damage*hits] if hits>1 else str(damage)])
 	if data.has("radius"):
 		result.append(["Radius",str(data.radius)+" m"])
 	if data.has("width"):

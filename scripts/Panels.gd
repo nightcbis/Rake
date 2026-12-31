@@ -523,6 +523,9 @@ func equip_boots() -> void:
 func toggle_gear(id: String, destination := -1, source := -1) -> void:
 	if not player.bag.toggle(id,destination,source,ui.chosen_class,arena.population.level):
 		return
+	refresh_equipment()
+
+func refresh_equipment() -> Error:
 	arena.life = minf(arena.life,arena.max_life)
 	arena._refresh()
 	var active = arena.active_controller()
@@ -530,8 +533,8 @@ func toggle_gear(id: String, destination := -1, source := -1) -> void:
 		if active.hud.has_method("_update_details"):
 			active.hud._update_details()
 		active.hud._refresh()
-	ui.autosave_now()
 	update_inventory()
+	return ui.autosave_now()
 
 func update_skill_tree():
 	for child in skill_tree_panel.get_children():

@@ -6,6 +6,9 @@ const Inventory = preload("res://scripts/Inventory.gd")
 const Slot = preload("res://scripts/InventorySlot.gd")
 const Flask = preload("res://scripts/Flask.gd")
 const Court = preload("res://scripts/Court.gd")
+const Gems = preload("res://scripts/Gemcraft.gd")
+const GemIcon = preload("res://scripts/GemIcon.gd")
+const PARTICLES_PER_COLOR := 100
 
 var panels
 var balance: Label
@@ -19,6 +22,7 @@ var rarity := OptionButton.new()
 var preview_row := Control.new()
 var preview := Slot.new()
 var title: Label
+var socket_count: Label
 var detail: Label
 var effect: Label
 var status: Label
@@ -29,6 +33,7 @@ var pending_roll := ""
 var pool: Array[String] = []
 var potion_index := -1
 var map_unlock := OptionButton.new()
+var particles: Button
 
 func _init(owner_panels) -> void:
 	panels = owner_panels
@@ -96,6 +101,8 @@ func _init(owner_panels) -> void:
 	missing_icon = Style.label(preview,"×",Rect2(0,0,80,80),58,Color("ff625e"))
 	title = _label("",Rect2(130,0,384,28),18,Style.IVORY,preview_row)
 	title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	socket_count = Style.label(preview_row,"",Rect2(418,0,96,28),14,Style.GOLD)
+	socket_count.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	detail = _label("",Rect2(130,28,384,72),14,Style.SILVER,preview_row)
 	detail.vertical_alignment = VERTICAL_ALIGNMENT_TOP
 	randomize_button = Style.button(preview_row,"Randomize",Rect2(526,4,178,42),_randomize)
@@ -117,7 +124,14 @@ func _init(owner_panels) -> void:
 	Style.button(self,"Unlock map",Rect2(342,520,158,42),_unlock_map)
 	Style.button(self,"Unlock all maps",Rect2(514,520,190,42),_unlock_all_maps)
 	status = Style.label(self,"",Rect2(24,566,692,30),16,Style.SILVER)
-	Style.button(self,"Esc   ·   Back",Rect2(275,599,190,43),close)
+	particles = Style.button(self,"Gem particles   +%d each" % PARTICLES_PER_COLOR,Rect2(36,599,464,43),_give_particles)
+	particles.alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	particles.add_theme_font_size_override("font_size",19)
+	for state in ["normal","pressed","hover","focus"]:
+		particles.get_theme_stylebox(state).content_margin_right = 20
+	for i in Gems.COLORS.size():
+		Style.place(particles,GemIcon.new(Gems.COLORS.keys()[i]),Rect2(16+i*29,8,27,27))
+	Style.button(self,"Esc   ·   Back",Rect2(514,599,190,43),close)
 
 func _label(value: String, rect: Rect2, pixels: int, hue: Color, parent: Control = self) -> Label:
 	var label := Style.label(parent,value,rect,pixels,hue)
@@ -158,6 +172,16 @@ func _give_gold() -> void:
 	status.text = "Added %d gold." % value.to_int()
 	_refresh()
 
+func _give_particles() -> void:
+	var materials: Dictionary = panels.player.get_meta("crafting_resources",{})
+	for color: String in Gems.COLORS:
+		var key := Gems.particle(color)
+		materials[key] = materials.get(key,0)+PARTICLES_PER_COLOR
+	panels.player.set_meta("crafting_resources",materials)
+	status.text = "Added %d gem particles of each color." % PARTICLES_PER_COLOR
+	if panels.ui.autosave_now()!=OK:
+		status.text = "Particles added. Autosave failed. Save before leaving."
+
 func _unlock_map() -> void:
 	var id: int = int(map_unlock.get_selected_metadata())
 	panels.arena.unlock_map(id)
@@ -173,13 +197,15 @@ func _change_level(step: int) -> void:
 	var target := clampi(battle.level+step,1,battle.MAX_LEVEL)
 	if target==battle.level:
 		return
-	battle.level = target
-	battle.xp = 0 if target==battle.MAX_LEVEL else mini(battle.xp,battle.xp_per_level-1)
 	var talents = panels.player.passives
 	# Selection order is a valid path, so keeping a prefix preserves connectivity.
 	var excess := maxi(0,-talents.points(target))
+	if excess and not talents.trim_to_level(target):
+		status.text = "Free space in your backpack for the returned runes."
+		return
+	battle.level = target
+	battle.xp = 0 if target==battle.MAX_LEVEL else mini(battle.xp,battle.xp_per_level-1)
 	if excess:
-		talents.restore(panels.ui.chosen_class,target,talents.chosen.slice(0,talents.chosen.size()-excess))
 		talents.sync_training(active)
 		panels.arena.life = minf(panels.arena.life,panels.arena.max_life)
 	active.hud.shown_level = target
@@ -256,6 +282,10 @@ func _show_preview() -> void:
 	missing_icon.visible = preview.item.is_empty()
 	var rows := 0 if detail.text.is_empty() else detail.text.count("\n")+1
 	title.position.y = 36-12*rows
+	var sockets := Catalog.socket_count(preview.item)
+	socket_count.position.y = title.position.y
+	socket_count.text = ("%d socket%s" % [sockets,"s" if sockets>1 else ""]) if sockets else ""
+	title.size.x = 284 if sockets else 384
 	detail.position.y = title.position.y+28
 	title.add_theme_color_override("font_color",Color("ff8580") if missing_icon.visible else preview.tint)
 	preview.add_theme_stylebox_override("disabled",preview.normal)
