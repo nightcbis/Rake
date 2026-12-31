@@ -322,6 +322,7 @@ func hurt(unit: Fighter, amount: int, ally := false) -> void:
 		if court.dungeon:
 			if unit.seal==court.SEALS:
 				court.dungeon.boss_defeated = true
+				arena.map_completed()
 			else:
 				arena.cleared += 1
 				if arena.cleared==court.dungeon.REQUIRED:

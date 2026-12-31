@@ -79,7 +79,7 @@ func open(map: Minimap, close: Callable) -> void:
 	Style.label(self,"You",Rect2(65,664,53,33),17,Style.IVORY)
 	Style.label(self,"Drag to pan      ·      Scroll to zoom",Rect2(134,664,333,33),16,Style.SILVER)
 	if show_portal:
-		Style.label(self,"Portal",Rect2(756,664,65,33),17,Style.IVORY)
+		Style.label(self,"Waypoint",Rect2(756,664,90,33),17,Style.IVORY)
 	scale_text = Style.label(self,"",Rect2(550,657,180,28),14,Style.SILVER)
 	Style.button(self,"Fit explored",Rect2(842,658,189,44),_fit).add_theme_font_size_override("font_size",18)
 	Style.button(self,"Center on me",Rect2(1045,658,191,44),_center).add_theme_font_size_override("font_size",18)

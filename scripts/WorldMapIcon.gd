@@ -20,6 +20,8 @@ func _draw() -> void:
 			_draw_outdoor(center)
 		"castle":
 			_draw_castle(center)
+		"town":
+			_draw_town(center)
 		_:
 			_draw_dungeon(center)
 
@@ -67,3 +69,14 @@ func _draw_castle(center: Vector2) -> void:
 		center+Vector2(5,7), center+Vector2(5,15)
 	]),Color("15151a"))
 	draw_line(center+Vector2(-21,15),center+Vector2(21,15),Color("e0d1ad"),2.0,true)
+
+func _draw_town(center: Vector2) -> void:
+	var stone := accent.darkened(0.35)
+	draw_rect(Rect2(center+Vector2(-18,-1),Vector2(36,18)),stone)
+	draw_colored_polygon(PackedVector2Array([
+		center+Vector2(-22,-1),center+Vector2(0,-18),center+Vector2(22,-1)
+	]),accent.darkened(0.1))
+	draw_rect(Rect2(center+Vector2(-5,7),Vector2(10,10)),Color("101820"))
+	draw_rect(Rect2(center+Vector2(-14,4),Vector2(6,6)),Color("ffdf8a"))
+	draw_rect(Rect2(center+Vector2(8,4),Vector2(6,6)),Color("ffdf8a"))
+	draw_line(center+Vector2(-22,18),center+Vector2(22,18),Color("e0d1ad"),2.0,true)

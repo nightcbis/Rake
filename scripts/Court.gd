@@ -73,6 +73,7 @@ var gates: Array[StaticBody3D] = []
 var spawn_points: Array[Vector3] = []
 var patrol_sites: Array[Vector3] = []
 var exit_position: Vector3
+var waypoint_position: Vector3
 var portal := Node3D.new()
 var rng := RandomNumberGenerator.new()
 var walls := StaticBody3D.new()
@@ -101,6 +102,7 @@ func _ready() -> void:
 		walls.name = "VillageCollision"
 		add_child(walls)
 		Village.new().build(self)
+		waypoint_position = exit_position
 		_build_portal()
 		portal.show()
 		return
@@ -134,6 +136,7 @@ func _ready() -> void:
 		_layout()
 		dungeon = Dungeon.new()
 		Fields.new().build(self)
+		waypoint_position = spawn_points[0]+Vector3(0,0,3.2)
 		dungeon.build_landmarks(self)
 		_build_portal()
 		return
@@ -141,6 +144,7 @@ func _ready() -> void:
 	dungeon = Dungeon.new()
 	dungeon.generate(self)
 	dungeon.build(self)
+	waypoint_position = spawn_points[0]+Vector3(0,0,3.2)
 	_build_portal()
 	portal.rotation.y = atan2(-dungeon.forward.x,-dungeon.forward.y)
 
@@ -514,19 +518,21 @@ func _seals() -> void:
 			gate.rotation.y = -PI/2
 		_lamp(chamber+Vector3.UP*2.7+dir*5.7,Color("ffba78"),4.8,6.0)
 		_lamp(chamber+Vector3.UP*3.1,Color(LIGHT[map_id]),4.0,9.0)
+	waypoint_position = spawn_points[0]+Vector3(0,0,3.2)
 	_build_portal()
 
-func village_portal_at(pointer: Vector2) -> bool:
-	if map_id != VILLAGE or not portal.is_visible_in_tree():
+func waypoint_at(pointer: Vector2, at: Vector3) -> bool:
+	if not portal.is_visible_in_tree():
+		return false
+	if at.distance_squared_to(waypoint_position) > 3.25*3.25:
 		return false
 	return _portal_pointer_at(pointer)
 
 func village_waypoint_at(pointer: Vector2, at: Vector3) -> bool:
-	if map_id != VILLAGE or not portal.is_visible_in_tree():
-		return false
-	if at.distance_squared_to(exit_position) > 3.25*3.25:
-		return false
-	return _portal_pointer_at(pointer)
+	return waypoint_at(pointer,at)
+
+func village_portal_at(pointer: Vector2) -> bool:
+	return map_id == VILLAGE and portal.is_visible_in_tree() and _portal_pointer_at(pointer)
 
 func _portal_pointer_at(pointer: Vector2) -> bool:
 	# Test the circular opening in world space as the camera follows the player.
@@ -537,22 +543,11 @@ func _portal_pointer_at(pointer: Vector2) -> bool:
 	return hit != null and hit.y >= 0 and center.distance_squared_to(hit) <= PORTAL_RADIUS*PORTAL_RADIUS
 
 func _build_portal() -> void:
-	portal.name = "TownWaypoint" if map_id == VILLAGE else "ExitPortal"
+	portal.name = "Waypoint"
 	add_child(portal)
-	portal.position = exit_position+Vector3.UP*2
+	portal.position = waypoint_position+Vector3.UP*2
 	portal.hide()
-	if map_id == VILLAGE:
-		_build_waypoint()
-		return
-	var rim := ring(PORTAL_RADIUS,Color(LIGHT[map_id]),4)
-	rim.rotation.x = PI/2
-	rim.position = portal.position
-	rim.reparent(portal)
-	var lamp := _lamp(portal.position,Color(LIGHT[map_id]),6.0,8.0)
-	lamp.reparent(portal)
-	var vortex := portal_surface(Vector2(5.62,5.62),Color(LIGHT[map_id]))
-	portal.add_child(vortex)
-	vortex.position.z = 0.01
+	_build_waypoint()
 
 func portal_surface(dimensions: Vector2, tint: Color) -> MeshInstance3D:
 	var vortex := MeshInstance3D.new()

@@ -154,12 +154,15 @@ func portal_open() -> bool:
 		return $Court.dungeon.boss_defeated
 	return $Court.map_id == $Court.VILLAGE or cleared == $Court.SEALS
 
+func waypoint_open() -> bool:
+	return true
+
 func _refresh() -> void:
 	if enemy_bar:
 		enemy_bar.value = enemy_life
 	var zone: int = $Court.map_id
 	heading.modulate = Color($Court.LIGHT[zone])
-	$Court.portal.visible = portal_open()
+	$Court.portal.visible = waypoint_open()
 	if zone == $Court.VILLAGE:
 		heading.text = $Court.NAMES[zone].to_upper()
 		status.text = "Left-click the waypoint to choose a map"
@@ -174,12 +177,12 @@ func _refresh() -> void:
 	if guarding:
 		objective = "Guardian   %d / %d" % [enemy_life, guardian_max_life]
 	elif cleared == $Court.SEALS:
-		objective = "Return to Hearthvale through the portal"
+		objective = "Return to Hearthvale through the waypoint"
 	status.text = "Health   %s / %d      •      Seals   %d / 5      •      %s" % [String.num(life,2).trim_suffix(".0"),int(max_life),cleared,objective]
 	if $Court.dungeon:
 		var plan = $Court.dungeon
 		if plan.boss_defeated:
-			objective = "Return through the portal"
+			objective = "Return through the waypoint"
 		elif cleared>=plan.REQUIRED:
 			objective = "Defeat the final boss in the orange circle"
 		else:
@@ -190,6 +193,11 @@ func _refresh() -> void:
 		player.show()
 		player.set_physics_process(false)
 		pulse.hide()
+
+func map_completed() -> void:
+	result.text = "MAP COMPLETED"
+	result.position.y = 112
+	result.show()
 
 func _strike() -> void:
 	pulse.position = player.position + Vector3(-player.hero_model.global_basis.z.x, 0.12, -player.hero_model.global_basis.z.z) * 1.25
@@ -211,6 +219,8 @@ func hit_guardian(damage: int, hp_loss := -1) -> void:
 		if not intro and not $Court.dungeon:
 			$Court.gates[cleared].queue_free()
 			cleared += 1
+			if cleared == $Court.SEALS:
+				map_completed()
 			if not mage:
 				restore_life(2)
 		intro = false
@@ -243,9 +253,6 @@ func _physics_process(delta: float) -> void:
 	timer -= delta
 	if population and not active_controller():
 		population.advance(delta)
-	if inside_exit(player.position):
-		enter_portal()
-
 func inside_exit(point: Vector3) -> bool:
 	if $Court.map_id == $Court.VILLAGE or not portal_open():
 		return false
@@ -253,16 +260,17 @@ func inside_exit(point: Vector3) -> bool:
 	return absf(offset.x)<1.9 and absf(offset.z)<0.65
 
 func enter_portal(next := -1) -> void:
-	if won or life <= 0 or not portal_open():
+	if won or life <= 0 or not waypoint_open():
 		return
-	if $Court.map_id != $Court.VILLAGE:
-		next = $Court.VILLAGE
-	elif next == -1:
-		# Only random travel skips the last map. The picker allows a replay.
-		var choices := range($Court.COMBAT_COUNT)
-		choices.erase(last_map)
-		next = choices.pick_random()
-	elif next < 0 or next >= $Court.COMBAT_COUNT:
+	if next == -1:
+		if $Court.map_id != $Court.VILLAGE:
+			next = $Court.VILLAGE
+		else:
+			# Only random travel skips the last map. The picker allows a replay.
+			var choices := range($Court.COMBAT_COUNT)
+			choices.erase(last_map)
+			next = choices.pick_random()
+	if next < 0 or next > $Court.VILLAGE:
 		return
 	won = true
 	_next_map.call_deferred(next)
@@ -270,7 +278,8 @@ func enter_portal(next := -1) -> void:
 func _next_map(next: int) -> void:
 	var ui = get_node("GameUI")
 	var hero := preload("res://scripts/RunSave.gd").capture_hero(ui)
-	if next == $Court.VILLAGE:
+	var completed: bool = $Court.map_id != $Court.VILLAGE and (($Court.dungeon != null and $Court.dungeon.boss_defeated) or ($Court.dungeon == null and cleared >= $Court.SEALS))
+	if next == $Court.VILLAGE and completed:
 		hero.maps_cleared += 1
 	load_destination({
 		"id": next, "hero": ui.chosen_class, "carry": hero, "last_map": $Court.map_id if next == $Court.VILLAGE else -1

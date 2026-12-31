@@ -13,19 +13,20 @@ const NODE_RECTS := [
 	Rect2(640,280,196,98),
 	Rect2(892,410,196,98),
 	Rect2(490,475,196,98),
-	Rect2(760,125,196,98)
+	Rect2(760,125,196,98),
+	Rect2(900,510,196,80)
 ]
 const NODE_CENTERS := [
 	Vector2(216,465), Vector2(366,324), Vector2(564,214), Vector2(738,329),
-	Vector2(990,459), Vector2(588,524), Vector2(858,174)
+	Vector2(990,459), Vector2(588,524), Vector2(858,174), Vector2(998,550)
 ]
 const NODE_COLORS := [
 	Color("a2e8a5"), Color("ff994d"), Color("55ebdb"), Color("b6dcff"),
-	Color("d5a5ff"), Color("ffda76"), Color("d0c0a0")
+	Color("d5a5ff"), Color("ffda76"), Color("d0c0a0"), Color("66ffdc")
 ]
-const MAP_KIND := ["dungeon", "dungeon", "dungeon", "dungeon", "dungeon", "outdoor", "castle"]
-const MAP_KIND_LABELS := ["DUNGEON", "DUNGEON", "DUNGEON", "DUNGEON", "DUNGEON", "OUTSIDE", "CASTLE"]
-const ROAD_LINKS := [[0,1],[1,2],[2,3],[3,4],[1,5],[5,4],[2,6],[6,3]]
+const MAP_KIND := ["dungeon", "dungeon", "dungeon", "dungeon", "dungeon", "outdoor", "castle", "town"]
+const MAP_KIND_LABELS := ["DUNGEON", "DUNGEON", "DUNGEON", "DUNGEON", "DUNGEON", "OUTSIDE", "CASTLE", "TOWN"]
+const ROAD_LINKS := [[0,1],[1,2],[2,3],[3,4],[1,5],[5,4],[2,6],[6,3],[4,7],[5,7]]
 var country := PackedVector2Array([
 	Vector2(130,252), Vector2(210,172), Vector2(350,138), Vector2(490,150),
 	Vector2(615,122), Vector2(760,150), Vector2(930,136), Vector2(1096,205),
@@ -46,13 +47,13 @@ func open(map_court, choose: Callable, close: Callable) -> void:
 	color = Color("030910e8")
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	Style.label(self,"WORLD MAP",Rect2(40,22,520,58),39,Style.IVORY,true).horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	Style.label(self,"Choose a region to begin your next expedition",Rect2(44,72,540,34),18,Style.SILVER).horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	Style.label(self,"Choose a destination",Rect2(44,72,540,34),18,Style.SILVER).horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	_build_hover_card()
 	var map_frame := Panel.new()
 	map_frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	map_frame.add_theme_stylebox_override("panel",Style.box(Color("09141e66"),Color("806f50"),10))
 	Style.place(self,map_frame,Rect2(40,116,1200,530))
-	for id in court.COMBAT_COUNT:
+	for id in court.NAMES.size():
 		var region := Style.button(self,court.NAMES[id],NODE_RECTS[id],choose.bind(id))
 		region.name = "Map%02d" % id
 		region.tooltip_text = "%s\n%s map" % [court.NAMES[id],MAP_KIND_LABELS[id].capitalize()]
@@ -80,10 +81,11 @@ func open(map_court, choose: Callable, close: Callable) -> void:
 		Style.place(region,icon,Rect2(72,23,52,52))
 	Style.button(self,"Esc   ·   Cancel",Rect2(1038,26,190,44),close).add_theme_font_size_override("font_size",17)
 	Style.ornament(self,Vector2(640,666),260)
-	Style.label(self,"DUNGEONS",Rect2(270,656,150,28),13,Style.SILVER)
-	Style.label(self,"OUTSIDE",Rect2(475,656,150,28),13,Style.SILVER)
-	Style.label(self,"CASTLE",Rect2(680,656,150,28),13,Style.SILVER)
-	Style.label(self,"Roads connect every region",Rect2(850,656,300,28),13,Style.SILVER)
+	Style.label(self,"DUNGEONS",Rect2(190,656,150,28),13,Style.SILVER)
+	Style.label(self,"OUTSIDE",Rect2(365,656,150,28),13,Style.SILVER)
+	Style.label(self,"CASTLE",Rect2(540,656,150,28),13,Style.SILVER)
+	Style.label(self,"TOWN",Rect2(680,656,100,28),13,Style.SILVER)
+	Style.label(self,"Roads connect every region",Rect2(820,656,330,28),13,Style.SILVER)
 	queue_redraw()
 
 func _build_hover_card() -> void:
@@ -101,7 +103,7 @@ func _show_hover(id: int) -> void:
 		return
 	hover_title.text = court.NAMES[id]
 	hover_title.add_theme_color_override("font_color",NODE_COLORS[id])
-	hover_detail.text = "%s map  ·  Select to travel" % MAP_KIND_LABELS[id].capitalize()
+	hover_detail.text = ("Town" if id==court.VILLAGE else "%s map" % MAP_KIND_LABELS[id].capitalize())+"  ·  Select to travel"
 	hover_card.show()
 
 func _hide_hover() -> void:

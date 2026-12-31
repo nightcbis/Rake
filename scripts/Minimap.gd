@@ -193,13 +193,13 @@ func _reveal(cell: int) -> void:
 func _track() -> void:
 	var at: Vector3 = hero.position
 	var cell := _cell(at)
-	if cell>=0 and (cell!=last_cell or last_seal!=arena.cleared or last_open!=arena.portal_open()):
+	if cell>=0 and (cell!=last_cell or last_seal!=arena.cleared or last_open!=arena.waypoint_open()):
 		_reveal(cell)
 		last_cell = cell
 		last_seal = arena.cleared
-		last_open = arena.portal_open()
-		var exit_cell := _cell(court.exit_position)
-		portal_known = arena.portal_open() and exit_cell >= 0 and explored[exit_cell] != 0
+		last_open = arena.waypoint_open()
+		var exit_cell := _cell(court.waypoint_position)
+		portal_known = arena.waypoint_open() and exit_cell >= 0 and explored[exit_cell] != 0
 		chart.set_shader_parameter("portal_known",portal_known)
 		if portal_known:
 			var portal: Vector3 = court.exit_position
