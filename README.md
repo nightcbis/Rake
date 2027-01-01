@@ -49,7 +49,7 @@ Rake/
 ## Windows and Linux playtest builds
 
 From the repository root on Linux, run `bash build-game.sh`. Each run creates a
-new folder under `~/Downloads` containing a Windows x64 ZIP and a Linux x64
+new folder under `~/Git/Rake/Built game` containing a Windows x64 ZIP and a Linux x64
 tar.gz. Pass a different parent directory with `bash build-game.sh ~/Builds`.
 Send testers the whole archive for their platform.
 

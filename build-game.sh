@@ -6,7 +6,7 @@ if [[ ${1:-} == --help || $# -gt 1 ]]; then
     echo "Usage: bash build-game.sh [output-parent-directory]"
     exit 0
 fi
-out=${1:-"$HOME/Downloads"}
+out=${1:-"$root/Built game"}
 godot=${GODOT:-godot}
 version=$("$godot" --version)
 version=$(cut -d. -f1-4 <<< "$version")
