@@ -1,7 +1,7 @@
 extends Node3D
 
 const UP := Vector3.UP
-const MOB_DAMAGE := 1.5
+const MOB_DAMAGE := 12.0
 const WALK_SPEED := 1.48
 const Fighter = preload("res://scripts/mobs/Fighter.gd")
 const GoldDrop = preload("res://scripts/GoldDrop.gd")

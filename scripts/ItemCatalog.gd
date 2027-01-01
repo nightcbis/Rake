@@ -99,7 +99,7 @@ const SPAWN_TYPES := {
 const SLOT_LABELS := {"Armor":"Chest","Shoes":"Boots"}
 const Gems = preload("res://scripts/Gemcraft.gd")
 const SOCKET_LIMITS := {"Helmet":1,"Armor":2,"Weapon":2,"Ring":1}
-static var ITEMS: Dictionary = STANDARD_ITEMS.duplicate()
+static var ITEMS: Dictionary = _initial_items()
 
 const RANDOM_SLOTS := ["Helmet", "Armor", "Legs", "Shoes", "Weapon", "Ring", "Charm"]
 const RANDOM_MATERIALS := {
@@ -120,24 +120,36 @@ const POWER_PER_LEVEL := 0.02
 const UTILITY_PER_LEVEL := 0.005
 const SPEED_PER_LEVEL := 0.01
 const COST_REDUCTION_INTERVAL := 50
+const MATERIAL_ARMOR_SCALE := {"Cloth":0.75,"Leather":1.0,"Chain":1.25,"Plate":1.5}
+const MATERIAL_DAMAGE_SCALE := {"Cloth":1.5,"Leather":1.25,"Chain":1.0,"Plate":0.75}
 
-static func _scaled_mods(base: Dictionary, item_level: int) -> Dictionary:
+static func _initial_items() -> Dictionary:
+	var items := STANDARD_ITEMS.duplicate()
+	for id in STANDARD_ITEMS:
+		var design: Dictionary = STANDARD_ITEMS[id]
+		items[id] = design.merged({"mods":_scaled_mods(design.mods,1,design.type)},true)
+	return items
+
+static func _scaled_mods(base: Dictionary, item_level: int, kind := "") -> Dictionary:
 	var mods := base.duplicate()
 	var levels := maxi(0,item_level-1)
-	if levels==0:
-		return mods
-	for key in base:
-		var stat: String = SKILLS[key][1] if SKILLS.has(key) else key
-		var value: int = base[key]
-		match stat:
-			"speed":
-				mods[key] = snappedf(minf(2.0,value*(1.0+levels*SPEED_PER_LEVEL)),0.01)
-			"resource_reduction":
-				mods[key] = mini(3,value+floori(float(levels)/COST_REDUCTION_INTERVAL))
-			"armor","duration","radius","minion_damage","gain":
-				mods[key] = roundi(value*(1.0+levels*UTILITY_PER_LEVEL))
-			_:
-				mods[key] = roundi(value*(1.0+levels*POWER_PER_LEVEL))
+	if levels>0:
+		for key in base:
+			var stat: String = SKILLS[key][1] if SKILLS.has(key) else key
+			var value: int = base[key]
+			match stat:
+				"speed":
+					mods[key] = snappedf(minf(2.0,value*(1.0+levels*SPEED_PER_LEVEL)),0.01)
+				"resource_reduction":
+					mods[key] = mini(3,value+floori(float(levels)/COST_REDUCTION_INTERVAL))
+				"armor","duration","radius","minion_damage","gain":
+					mods[key] = roundi(value*(1.0+levels*UTILITY_PER_LEVEL))
+				_:
+					mods[key] = roundi(value*(1.0+levels*POWER_PER_LEVEL))
+	if kind in MATERIAL_ARMOR_SCALE and mods.has("armor"):
+		mods.armor = maxi(1,roundi(mods.armor*MATERIAL_ARMOR_SCALE[kind]))
+	if kind in MATERIAL_DAMAGE_SCALE and mods.has("damage"):
+		mods.damage = maxi(1,roundi(mods.damage*MATERIAL_DAMAGE_SCALE[kind]))
 	return mods
 
 static func random_item(rank: int, item_level := 1) -> String:
@@ -165,7 +177,7 @@ static func unique_at_level(base: String, level: int) -> String:
 	var id := "unique_%d_%s" % [level,base]
 	if not ITEMS.has(id):
 		var design: Dictionary = STANDARD_ITEMS[base]
-		ITEMS[id] = design.merged({"level":level,"mods":_scaled_mods(design.mods,level)},true)
+		ITEMS[id] = design.merged({"level":level,"mods":_scaled_mods(design.mods,level,gear_type(base))},true)
 	return id
 
 static func ensure_generated(id: String) -> bool:
@@ -236,7 +248,7 @@ static func _build_random_item(id: String, rank: int, seed: int, forced_slot := 
 	var display_name := "%s %s %s" % [prefix,kind if kind!="Accessory" else "",base_name]
 	display_name = display_name.replace("  "," ").strip_edges()
 	ITEMS[id] = {"name":display_name,
-		"slot":slot,"type":kind,"tier":rank,"level":item_level,"mods":_scaled_mods(mods,item_level)}
+		"slot":slot,"type":kind,"tier":rank,"level":item_level,"mods":_scaled_mods(mods,item_level,kind)}
 	# Roll last so restoring an existing seed never changes its name or affixes.
 	if rank==2 and SOCKET_LIMITS.has(slot):
 		ITEMS[id].sockets = rng.randi_range(0,SOCKET_LIMITS[slot])

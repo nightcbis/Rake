@@ -9,6 +9,14 @@ func run() -> void:
 	quit(1 if failed else 0)
 
 func check_rolls() -> void:
+	var base := {"armor":8,"damage":8}
+	for kind in ["Cloth","Leather","Chain","Plate"]:
+		var i := ["Cloth","Leather","Chain","Plate"].find(kind)
+		var stats := Catalog._scaled_mods(base,1,kind)
+		check(stats.armor==6+2*i and stats.damage==12-2*i,kind+" material scaling")
+	check(Catalog._scaled_mods(base,1,"Staff")==base,"Material scaling affected weapons")
+	check(Catalog._scaled_mods(base,51,"Cloth").damage==24,"Damage level scaling")
+	check(Catalog.ITEMS.iron_encore.mods.armor==21,"Base unique armor")
 	# Change only the level in the same seeded roll, including targeted cheat IDs.
 	for rank in [0,1,2,4]:
 		for suffix in ["37","0_3_37"]:
@@ -73,7 +81,7 @@ func check_equipment() -> void:
 	for id in [weapon,hood,chest]:
 		bag.slots[2] = id
 		ui.panels.toggle_gear(id,-1,2)
-	check(arena.max_life==health+96 and bag.armor()==19 and bag.reduced_cost(10)==4,"Equipment totals")
+	check(arena.max_life==health+96 and bag.armor()==15 and bag.reduced_cost(10)==4,"Equipment totals")
 	check(player.speed==7.5 and Catalog.tooltip(hood,"Necromancer").contains("+1.5 move speed"),"Fractional speed")
 	var active = arena.active_controller()
 	check(active.hud._description("M1").contains("60 damage") and active.hud._description("Q").contains("31%"),"Scaled skill descriptions")
