@@ -21,8 +21,11 @@ func open(owner_panels, on_close: Callable) -> void:
 	panels = owner_panels
 	name = "CraftingPanel"
 	var frame := Style.inventory_frame(self,"Crafting Table",Vector2(1140,646))
-	var close := Style.button(frame,"Esc   ·   Close",Rect2(962,22,146,40),on_close)
-	close.add_theme_font_size_override("font_size",17)
+	Style.escape_button(frame,func():
+		if salvage_mode:
+			cancel_salvage()
+		else:
+			on_close.call())
 	_build_materials(frame)
 	_build_backpack(frame)
 	_build_recipes(frame)

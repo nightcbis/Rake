@@ -22,19 +22,21 @@ var country := PackedVector2Array([
 
 var court
 var available: Array = []
+var browsing := false
 var hover_card: Panel
 var hover_title: Label
 var hover_detail: Label
 
 func open(map_court, choose: Callable, close: Callable, unlocked: Array = []) -> void:
 	court = map_court
+	browsing = not choose.is_valid()
 	available = unlocked.duplicate()
 	name = "WorldMapSelect"
-	size = Vector2(1280,720)
-	color = Color("070e16")
+	Style.inset_map(self)
+	color = Color.TRANSPARENT
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	Style.label(self,"WORLD MAP",Rect2(40,22,520,58),39,Style.IVORY,true).horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	Style.label(self,"Choose a destination",Rect2(44,72,540,34),18,Style.SILVER).horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	Style.label(self,"Travel from a waypoint" if browsing else "Choose a destination",Rect2(44,72,540,34),18,Style.SILVER).horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	_build_hover_card()
 	var map_frame := Panel.new()
 	map_frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -42,12 +44,17 @@ func open(map_court, choose: Callable, close: Callable, unlocked: Array = []) ->
 	Style.place(self,map_frame,Rect2(40,116,1200,530))
 	for id in court.NAMES.size():
 		var hit_area := Rect2(NODE_CENTERS[id]-Vector2(30,30),Vector2(60,60))
-		var region := Style.button(self,"",hit_area,choose.bind(id))
+		var region := Button.new()
+		Style.place(self,region,hit_area)
+		region.focus_mode = Control.FOCUS_NONE
+		if not browsing:
+			region.pressed.connect(choose.bind(id))
+			region.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 		region.clip_text = true
 		region.text = court.NAMES[id]
 		region.name = "Map%02d" % id
 		var unlocked_map: bool = id in available
-		region.disabled = not unlocked_map
+		region.disabled = browsing or not unlocked_map
 		if region.disabled:
 			region.mouse_default_cursor_shape = Control.CURSOR_ARROW
 		for state in ["normal","hover","pressed","disabled","focus","hover_pressed"]:
@@ -61,7 +68,10 @@ func open(map_court, choose: Callable, close: Callable, unlocked: Array = []) ->
 		if not unlocked_map and id!=court.map_id:
 			icon.modulate = Color(0.52,0.52,0.52)
 		Style.place(region,icon,Rect2(4,4,52,52))
-	Style.button(self,"Esc   ·   Cancel",Rect2(1038,26,190,44),close).add_theme_font_size_override("font_size",17)
+	var here := Style.label(self,"You are here",Rect2(NODE_CENTERS[court.map_id]+(Vector2(-164,-14) if court.map_id in [4,Court.VILLAGE] else Vector2(-61,36)),Vector2(122,28)),15,Style.IVORY)
+	here.name = "PlayerLocation"
+	here.add_theme_stylebox_override("normal",Style.box(Color("10212b"),Style.GOLD,6))
+	Style.escape_button(self,close)
 	Style.ornament(self,Vector2(640,652),260)
 	Style.label(self,"DUNGEONS",Rect2(190,656,150,28),13,Style.SILVER)
 	Style.label(self,"OUTSIDE",Rect2(365,656,150,28),13,Style.SILVER)
@@ -85,6 +95,8 @@ func _destination_detail(id: int) -> String:
 	var kind := "Town" if id==court.VILLAGE else "%s map" % MAP_KIND_LABELS[id].capitalize()
 	if id==court.map_id:
 		return kind+"  ·  You are here"
+	if browsing and id in available:
+		return kind+"  ·  Waypoint discovered"
 	return kind+("  ·  Select to travel" if id in available else "  ·  Locked — visit its waypoint first")
 
 func _show_hover(id: int) -> void:
@@ -100,6 +112,7 @@ func _hide_hover() -> void:
 		hover_card.hide()
 
 func _draw() -> void:
+	Style.draw_map_window(self)
 	# A warm, irregular country silhouette keeps the selector feeling like a map.
 	draw_colored_polygon(country,Color("5b4b3ad8"))
 	var country_edge := PackedVector2Array(country)
@@ -135,3 +148,8 @@ func _draw() -> void:
 	draw_line(compass+Vector2(0,-18),compass+Vector2(0,18),Color("dfc58e"),2.0,true)
 	draw_line(compass+Vector2(-18,0),compass+Vector2(18,0),Color("dfc58e"),2.0,true)
 	draw_colored_polygon(PackedVector2Array([compass+Vector2(0,-22),compass+Vector2(-4,-10),compass+Vector2(4,-10)]),Color("f5e2af"))
+
+	var here: Vector2 = NODE_CENTERS[court.map_id]
+	draw_circle(here,32,Color("101923"),false,7,true)
+	draw_circle(here,32,Style.GOLD,false,3,true)
+	draw_colored_polygon(PackedVector2Array([here+Vector2(-9,-47),here+Vector2(9,-47),here+Vector2(0,-34)]),Style.GOLD)

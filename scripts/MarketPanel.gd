@@ -18,6 +18,8 @@ var stock_slots: Array[Slot] = []
 var gold: Label
 var title: Label
 var stats: Label
+var gold_warning: Label
+var warning_timer := Timer.new()
 var buy: Button
 var sell: Button
 var selected: Slot
@@ -28,16 +30,12 @@ var equipped_preview: Array[Slot] = []
 func open(owner_panels, on_close: Callable) -> void:
 	panels = owner_panels
 	name = "MarketPanel"
-	size = Vector2(1280,720)
-	color = Color("030910bc")
-	var frame := Panel.new()
-	frame.add_theme_stylebox_override("panel",Style.box(Color("0b141dfc"),Color("aa905e"),10))
-	Style.place(self,frame,Rect2(20,50,1240,620))
+	var frame := Style.window(self,Vector2(1240,620))
 	Style.label(frame,"Inventory",Rect2(26,16,250,52),34,Style.IVORY,true).horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	gold = Style.label(frame,"",Rect2(276,20,250,44),21,Style.GOLD,true)
 	gold.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	Style.label(frame,"Village Market",Rect2(562,16,400,52),34,Style.IVORY,true).horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	Style.button(frame,"Esc   ·   Close",Rect2(1044,21,170,42),on_close)
+	Style.escape_button(frame,on_close)
 	bag_slots = BagView.build_backpack(frame,Vector2(26,84))
 	for slot in bag_slots:
 		slot.bag = panels.player.bag
@@ -60,6 +58,7 @@ func open(owner_panels, on_close: Callable) -> void:
 		Style.place(frame,slot,cell)
 		slot.comparison_hero = panels.ui.chosen_class
 		slot.comparison_bag = panels.player.bag
+		slot.preparing_tooltip.connect(_show_price)
 		slot.display_item(stock[i] if i<stock.size() else "",null)
 		slot.pressed.connect(_select.bind(slot))
 		slot.context_pressed.connect(_right_click.bind(slot))
@@ -74,6 +73,7 @@ func open(owner_panels, on_close: Callable) -> void:
 		slot.count.text = ""
 		slot.glyph.modulate = Color.WHITE
 		slot.tooltip_text = flask.description()
+		slot.preparing_tooltip.connect(_show_price)
 		slot.pressed.connect(_select.bind(slot))
 		slot.context_pressed.connect(_right_click.bind(slot))
 		potion_slots[flask.kind] = slot
@@ -81,7 +81,15 @@ func open(owner_panels, on_close: Callable) -> void:
 		Style.label(frame,"%d gold" % POTION_PRICE,Rect2(x+70,465,138,26),15,Style.GOLD).horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	var action := Rect2(948,533,266,54)
 	buy = Style.button(frame,"",action,_buy,true)
+	buy.gui_input.connect(_buy_input)
 	sell = Style.button(frame,"",action,_sell,true)
+	gold_warning = Style.interaction_hint(frame,"Not enough gold")
+	gold_warning.position = Vector2(984,26)
+	gold_warning.add_theme_color_override("font_color",Slot.ItemTooltip.UNMET_REQUIREMENT)
+	warning_timer.one_shot = true
+	warning_timer.ignore_time_scale = true
+	warning_timer.timeout.connect(gold_warning.hide)
+	add_child(warning_timer)
 	Style.label(frame,"Select a backpack item to sell it.\nNew gear arrives when you return from a map.",Rect2(562,531,380,58),15,Style.SILVER).horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	_refresh()
 	_select(stock_slots[0])
@@ -168,8 +176,11 @@ func _select(slot: Slot) -> void:
 			sell.text = "Make room for gems"
 	if not buy.visible:
 		return
-	var price := _price(id)
 	buy.disabled = true
+	if id.is_empty():
+		buy.hide()
+		return
+	var price := _price(id)
 	if _needs_slot(id) and not panels.player.bag.slots.has(""):
 		buy.text = "Inventory full"
 	elif panels.player.gold<price:
@@ -185,6 +196,20 @@ func _right_click(slot: Slot) -> void:
 	elif slot in stock_slots or slot in potion_slots:
 		_buy()
 
+func _show_price(tooltip: Slot.ItemTooltip, id: String) -> void:
+	tooltip.shop_price = _price(id)
+	tooltip.affordable = panels.player.gold >= tooltip.shop_price
+
+func _buy_input(event: InputEvent) -> void:
+	# Disabled buttons still receive mouse input but don't emit pressed.
+	if buy.disabled and event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+		if selected.item and panels.player.gold < _price(selected.item):
+			_warn_gold()
+
+func _warn_gold() -> void:
+	gold_warning.show()
+	warning_timer.start(4.0)
+
 func _price(id: String) -> int:
 	return POTION_PRICE if id in Inventory.FLASKS else Catalog.price(id)
 
@@ -195,11 +220,12 @@ func _resale(id: String) -> int:
 	return floori(_price(id)*0.5)
 
 func _buy() -> void:
-	if selected not in stock_slots and selected not in potion_slots:
+	if selected.item.is_empty() or (selected not in stock_slots and selected not in potion_slots):
 		return
 	var player = panels.player
 	var price := _price(selected.item)
 	if player.gold<price:
+		_warn_gold()
 		return
 	var flask_index := Inventory.FLASKS.find(selected.item)
 	if _needs_slot(selected.item):

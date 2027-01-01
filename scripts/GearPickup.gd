@@ -69,6 +69,14 @@ func _display(id: String) -> void:
 	details.text = Catalog.quality(id)
 	tooltip_text = Catalog.tooltip(id,battle.master.ui.chosen_class)
 
+func _make_custom_tooltip(_description: String) -> Object:
+	if not current:
+		return null
+	var tooltip := preload("res://scripts/ItemTooltip.gd").new()
+	tooltip.player_level = battle.level
+	tooltip.gear(current.item,"",battle.master.ui.chosen_class,false)
+	return tooltip
+
 func _unhandled_input(event: InputEvent) -> void:
 	if visible and event.is_action_pressed("pick_up_gear"):
 		get_viewport().set_input_as_handled()

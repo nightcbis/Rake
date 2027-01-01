@@ -36,7 +36,7 @@ func open(owner_panels, on_close: Callable) -> void:
 	var frame := Style.inventory_frame(self,"Gem Station",Vector2(1032,646))
 	switch_page = Style.button(frame,"Socket gear",Rect2(30,22,186,40),_switch_page)
 	switch_page.add_theme_font_size_override("font_size",18)
-	Style.button(frame,"Esc   ·   Close",Rect2(856,22,146,40),close).add_theme_font_size_override("font_size",17)
+	Style.escape_button(frame,close)
 	for color: String in Gems.COLORS:
 		var x := 30+amounts.size()*196
 		var card := Panel.new()
@@ -125,7 +125,7 @@ func _gear_changed(message: String) -> void:
 	status.text = message
 	_update_counts()
 	if panels.refresh_equipment()!=OK:
-		status.text = "Autosave failed. Save your character before leaving."
+		status.text = "Autosave failed. Check available storage."
 
 func _update_counts() -> void:
 	var materials: Dictionary = panels.player.get_meta("crafting_resources",{})
@@ -186,7 +186,7 @@ func _craft() -> void:
 		source_level += 1
 		status.text = "Level %d %s ready. Use Socket gear to insert it." % [source_level,Gems.title(selected)]
 	if panels.ui.autosave_now()!=OK:
-		status.text = "Autosave failed. Save your character before leaving."
+		status.text = "Autosave failed. Check available storage."
 	_refresh()
 
 func _talents() -> void:

@@ -1,6 +1,5 @@
 extends Node3D
 
-const Save = preload("res://scripts/RunSave.gd")
 const Style = preload("res://scripts/MenuStyle.gd")
 const Village = preload("res://scripts/Village.gd")
 const CAST_TIME := 2.0
@@ -30,7 +29,7 @@ func _ready() -> void:
 	process_physics_priority = 10
 	set_process(false)
 	set_physics_process(false)
-	return_map = arena.destination.get("return_map",{})
+	return_map = arena.destination.get("return_map",arena.resume.get("return_map",{}))
 	if in_town():
 		if not return_map.is_empty():
 			hero.position = Village.RETURN_PORTAL + Vector3(-2.6,0,0.65)
@@ -118,8 +117,7 @@ func _open(spot: Vector3, destination: String) -> void:
 		var ring := court.ring(0.74,TINT,1.5) as MeshInstance3D
 		ring.reparent(self,false)
 		ring.position.y = 0.045
-		hint = Style.label(ui,destination,Rect2(0,0,180,28),15,Style.IVORY)
-		hint.add_theme_stylebox_override("normal",Style.box(Style.INK,TINT,5))
+		hint = Style.interaction_hint(ui,destination)
 	_update_view()
 	set_process(true)
 
@@ -153,19 +151,9 @@ func interact(pointer: Vector2) -> bool:
 
 func _transfer() -> void:
 	if in_town():
-		# Carry any changes made in town back into the original encounter.
-		var resumed := return_map.merged(Save.capture_hero(ui),true)
-		resumed.from_town = true
-		arena.load_destination(resumed,true)
-		return
-	# Only this temporary village visit owns the return trip. A waypoint trip
-	# or a return to the menu discards the return trip. Kills are already credited.
-	await arena.population.wait_for_drops()
-	var snapshot := Save.capture(ui)
-	snapshot.position = position
-	snapshot.velocity = Vector3.ZERO
-	snapshot.travel_time = 0.0
-	arena.load_destination({
-		"id":court.VILLAGE, "hero":ui.chosen_class, "carry":Save.capture_hero(ui),
-		"last_map":court.map_id, "return_map":snapshot, "visit_stock":visit_stock
-	})
+		arena.load_destination({"id":return_map.map_id,"arrival":return_map.position})
+	else:
+		arena.load_destination({
+			"id":court.VILLAGE,"last_map":court.map_id,"visit_stock":visit_stock,
+			"return_map":{"map_id":court.map_id,"position":position}
+		})

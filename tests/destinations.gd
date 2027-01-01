@@ -42,6 +42,10 @@ func _first_visit() -> void:
 	await physics_frame
 	var town = w.get_node("Court")
 	for road in town.travel_portals:
+		if road.id == Court.OUTDOOR:
+			check(road.position.x < -14,"West road missing from west fence")
+		else:
+			check(road.position.z < -15,"North road missing from north fence")
 		w.player.position = road.position+Vector3.BACK*1.6
 		w.get_node("GameUI/Crosshair")._follow()
 		var pt := root.get_camera_3d().unproject_position(road.node.global_position)
@@ -53,8 +57,19 @@ func _first_visit() -> void:
 	var court = w.get_node("Court")
 	check(court.map_id==Court.OUTDOOR and w.visited_maps==[Court.VILLAGE],"Physical travel unlocked a map")
 	w.get_node("GameUI/Crosshair")._follow()
-	await click(root.get_camera_3d().unproject_position(court.waypoint_position+Vector3.UP*0.9))
-	check(Court.OUTDOOR in w.visited_maps,"Click did not discover the waypoint")
+	check(w.player.position.x > 60 and w.player.position.distance_to(court.arrival_position(Court.VILLAGE))<0.2,"Westbound arrival missed the eastern road")
+	check(not court.waypoint_active,"Undiscovered waypoint already lit")
+	w.player.position = court.waypoint_position+Vector3.BACK*2
+	await physics_frame
+	await physics_frame
+	check(court.waypoint_active and Court.OUTDOOR in w.visited_maps,"Approach did not unlock waypoint")
+	check(not paused,"Approach opened the map")
+	w.get_node("GameUI/Crosshair")._follow()
+	await process_frame
+	var hint: Label = w.get_node("GameUI").panels.waypoint_hint
+	check(hint.visible and hint.text=="Open world map" and hint.has_theme_stylebox_override("normal"),"Missing framed waypoint prompt")
+	await click(hint.get_global_rect().get_center())
+	check(paused,"Click did not open the discovered waypoint")
 	await key(KEY_ESCAPE)
 	for enemy in w.population.enemies.duplicate():
 		if enemy.seal in [0,2,4]:
@@ -89,7 +104,7 @@ func run() -> void:
 		await physics_frame
 		await physics_frame
 		var camera := root.get_camera_3d()
-		var point := camera.unproject_position(town.waypoint_position+Vector3.UP*0.9)
+		var point := camera.unproject_position(town.portal.global_position)
 		await click(point)
 		check(paused and panels.portal_menu!=null,"Town waypoint failed to open")
 		if not panels.portal_menu:
@@ -134,6 +149,15 @@ func run() -> void:
 		check(court.travel_portals.size()==court.connected_maps().size(),"Missing road in "+Court.NAMES[id])
 		for portal in court.travel_portals:
 			var spot: Vector3 = portal.position
+			var arrival: Vector3 = court.arrival_position(portal.id)
+			check(court.walkable(arrival) and arrival.distance_to(spot)<2,"Unsafe arrival")
+			var delta: Vector2 = Court.MAP_POINTS[portal.id]-Court.MAP_POINTS[id]
+			var edge: Rect2 = court._travel_bounds()
+			var offset := Vector2(spot.x,spot.z)-edge.get_center()
+			var axis := 0 if absf(delta.x)>=absf(delta.y) else 1
+			var normal := Vector3.LEFT*signf(delta.x) if axis==0 else Vector3.BACK
+			check(portal.node.global_basis.z.is_equal_approx(normal),"Wrong portal rotation in "+Court.NAMES[id])
+			check(offset[axis]*signf(delta[axis]) >= edge.size[axis]*0.5-5,"Wrong edge in "+Court.NAMES[id])
 			w.player.position = spot+spot.direction_to(court.spawn_points[0])*1.5
 			w.get_node("GameUI/Crosshair")._follow()
 			var pointer := root.get_camera_3d().unproject_position(portal.node.global_position)
@@ -142,8 +166,8 @@ func run() -> void:
 			check(court.connected_portal_at(pointer,spot+Vector3.BACK*10)==-1,"Distant portal allowed travel")
 		w.player.position = court.spawn_points[0]
 		w.get_node("GameUI/Crosshair")._follow()
-		var crystal := root.get_camera_3d().unproject_position(court.waypoint_position+Vector3.UP*0.9)
-		await click(crystal)
+		var waypoint_center := root.get_camera_3d().unproject_position(court.portal.global_position)
+		await click(waypoint_center)
 		var menu = w.get_node("GameUI").panels.portal_menu
 		check(menu!=null and w.waypoint_destinations().size()==Court.COMBAT_COUNT,"Missing unlocked waypoint")
 		if not menu:

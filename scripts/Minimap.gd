@@ -8,8 +8,10 @@ const DIAMETER := 196
 const CENTER := Vector2(98,98)
 const GOLD := Color("efd293")
 const INK := Color("08131b")
-const PortalButton = preload("res://scripts/TownPortalButton.gd")
-var portal_button: PortalButton
+const MapButton = preload("res://scripts/TownPortalButton.gd")
+var portal_button: MapButton
+var zone_button: MapButton
+var menu_buttons: Dictionary[String,MapButton] = {}
 @onready var arena = get_parent().get_parent()
 @onready var court = arena.get_node("Court")
 @onready var hero = arena.player
@@ -25,7 +27,6 @@ var arrow := Node2D.new()
 var boss_arrow := Node2D.new()
 var last_cell := -1
 var last_seal := -1
-var last_open := false
 var portal_known := false
 
 func _ready() -> void:
@@ -39,6 +40,8 @@ func _ready() -> void:
 	offset_bottom = 17+DIAMETER
 	chart.shader = preload("res://scripts/Minimap.gdshader")
 	_bake_floor()
+	court.waypoint_changed.connect(_show_waypoint)
+	_show_waypoint(court.waypoint_active)
 	_build_rays()
 	explored.resize(terrain.size())
 	fog = ImageTexture.create_from_image(_mask())
@@ -57,9 +60,20 @@ func _ready() -> void:
 	add_child(arrow)
 	arrow.position = CENTER
 	arrow.draw.connect(_draw_arrow)
-	portal_button = PortalButton.new(get_parent())
-	portal_button.position = Vector2(-12,162)
-	add_child(portal_button)
+	# Divide the lower-left semicircle between the two fixed shortcuts.
+	var start := Vector2(-16,-9)
+	var end := Vector2(158,162)
+	var midpoint := (start+end)*0.5
+	var actions := ["spellbook","talents","inventory","town_portal","world_map"]
+	for i in actions.size():
+		var action: String = actions[i]
+		var button := MapButton.new(get_parent(),action)
+		button.position = midpoint+(start-midpoint).rotated(-PI*i/(actions.size()-1))
+		add_child(button)
+		match action:
+			"town_portal": portal_button = button
+			"world_map": zone_button = button
+			_: menu_buttons[action] = button
 	if arena.resume.is_empty():
 		_track()
 
@@ -190,20 +204,20 @@ func _reveal(cell: int) -> void:
 	if changed:
 		fog.update(_mask())
 
+func _show_waypoint(active: bool) -> void:
+	portal_known = active
+	chart.set_shader_parameter("portal_known",active)
+	if active:
+		var portal: Vector3 = court.waypoint_position
+		chart.set_shader_parameter("portal_cell",(Vector2(portal.x,portal.z)-origin)*SCALE)
+
 func _track() -> void:
 	var at: Vector3 = hero.position
 	var cell := _cell(at)
-	if cell>=0 and (cell!=last_cell or last_seal!=arena.cleared or last_open!=arena.waypoint_open()):
+	if cell>=0 and (cell!=last_cell or last_seal!=arena.cleared):
 		_reveal(cell)
 		last_cell = cell
 		last_seal = arena.cleared
-		last_open = arena.waypoint_open()
-		var exit_cell := _cell(court.waypoint_position)
-		portal_known = arena.waypoint_open() and exit_cell >= 0 and explored[exit_cell] != 0
-		chart.set_shader_parameter("portal_known",portal_known)
-		if portal_known:
-			var portal: Vector3 = court.waypoint_position
-			chart.set_shader_parameter("portal_cell",(Vector2(portal.x,portal.z)-origin)*SCALE)
 	var focus := (Vector2(at.x,at.z)-origin)*SCALE
 	chart.set_shader_parameter("focus",focus)
 	var forward: Vector3 = -hero.hero_model.global_basis.z

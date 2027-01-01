@@ -22,10 +22,10 @@ var equipped: bool:
 		return player.bag.worn.has("boots")
 var learned := []
 const Style = preload("res://scripts/MenuStyle.gd")
-const RunSave = preload("res://scripts/RunSave.gd")
 var world_map: Control
 var portal_menu: ColorRect
-var portal_hint: Label
+var portal_hints: Dictionary[int,Label] = {}
+var waypoint_hint: Label
 var pause_panel: Control
 var pause_frame: Panel
 const CheatPanel = preload("res://scripts/CheatPanel.gd")
@@ -39,7 +39,6 @@ var settings_status: Label
 var leave_prompt: Panel
 var leave_message: Label
 var quitting := false
-var save_button: Button
 var save_status: Label
 
 func _ready():
@@ -55,9 +54,9 @@ func _ready():
 	potion_stacks = [flasks[0],flasks[1],Flask.new(reserve,Flask.STRENGTH[reserve],0)]
 
 	_build_inventory()
-	portal_hint = Style.label(self,"",Rect2(0,0,320,34),17,Style.IVORY,true)
-	portal_hint.add_theme_color_override("font_outline_color",Color("071018"))
-	portal_hint.hide()
+	waypoint_hint = Style.interaction_hint(self)
+	for road in court.travel_portals:
+		portal_hints[road.id] = Style.interaction_hint(self,"Portal to "+court.NAMES[road.id])
 
 	# Create skill tree panel
 	skill_tree_panel = create_panel("Skill Tree", 560, 440, Vector2(360, 140))
@@ -75,49 +74,52 @@ func _build_inventory() -> void:
 	add_child(inventory_panel)
 	inventory_gold = inventory_panel.gold_label
 
+func show_defeat() -> void:
+	get_tree().paused = true
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	var veil := ColorRect.new()
+	veil.name = "Defeat"
+	add_child(veil)
+	var frame := Style.inventory_frame(veil,"You died",Vector2(480,290))
+	Style.label(frame,"Where would you like to respawn?",Rect2(0,89,480,34),18,Style.SILVER)
+	var checkpoint := Style.button(frame,"Respawn at last checkpoint",Rect2(40,140,400,52),arena.respawn.bind(false),true)
+	checkpoint.name = "Checkpoint"
+	Style.button(frame,"Respawn in town",Rect2(40,204,400,52),arena.respawn.bind(true)).name = "Town"
+	checkpoint.grab_focus()
+
 func _build_pause() -> void:
 	pause_panel = ColorRect.new()
 	pause_panel.name = "PauseMenu"
-	pause_panel.color = Color("030910a8")
+	pause_panel.color = Style.VEIL
 	Style.place(self,pause_panel,Rect2(0,0,1280,720))
 	pause_panel.hide()
-	var frame := Panel.new()
-	frame.add_theme_stylebox_override("panel",Style.box(Style.INK,Color("947c50"),10))
+	var frame := Style.inventory_frame(pause_panel,"Paused",Vector2(436,388))
 	pause_frame = frame
-	Style.place(pause_panel,frame,Rect2(422,99,436,522))
-	Style.label(frame,"Paused",Rect2(0,24,436,60),37,Style.IVORY,true)
-	Style.ornament(frame,Vector2(218,97),250)
+	Style.escape_button(frame,_close_pause)
 	_build_settings()
 	cheats = CheatPanel.new(self)
 	Style.place(pause_panel,cheats,Rect2(270,30,740,660))
 	Style.button(frame,"Settings",Rect2(50,119,336,50),_open_settings)
 	Style.button(frame,"Cheats",Rect2(50,179,336,50),cheats.open)
-	save_button = Style.button(frame,"Save Game",Rect2(50,239,336,50),_save_game,true)
-	Style.button(frame,"Main Menu",Rect2(50,299,336,50),_ask_leave.bind(false))
-	Style.button(frame,"Exit Game",Rect2(50,359,336,50),_ask_leave.bind(true))
-	save_status = Style.label(frame,"",Rect2(8,418,420,39),15,Style.SILVER)
-	Style.button(frame,"Esc   ·   Close",Rect2(137,465,162,36),_close_pause).add_theme_font_size_override("font_size",15)
+	Style.button(frame,"Main Menu",Rect2(50,239,336,50),_ask_leave.bind(false))
+	Style.button(frame,"Exit Game",Rect2(50,299,336,50),_ask_leave.bind(true))
+	save_status = Style.label(frame,"",Rect2(8,351,420,28),15,Style.SILVER)
 
 	leave_prompt = Panel.new()
-	leave_prompt.name = "SaveBeforeLeaving"
-	leave_prompt.add_theme_stylebox_override("panel",Style.box(Style.INK,Color("947c50"),10))
-	Style.place(pause_panel,leave_prompt,Rect2(390,161,500,398))
+	leave_prompt.name = "LeaveConfirmation"
+	leave_prompt.add_theme_stylebox_override("panel",Style.window_box())
+	Style.place(pause_panel,leave_prompt,Rect2(390,230,500,260))
 	leave_prompt.hide()
-	Style.label(leave_prompt,"Save your progress?",Rect2(0,20,500,57),32,Style.IVORY,true)
-	Style.ornament(leave_prompt,Vector2(250,84),270)
+	Style.label(leave_prompt,"Leave game?",Rect2(0,16,500,50),32,Style.IVORY,true)
+	Style.ornament(leave_prompt,Vector2(250,80),270)
+	Style.escape_button(leave_prompt,_cancel_leave)
 	leave_message = Style.label(leave_prompt,"",Rect2(12,95,476,62),17,Style.SILVER)
-	Style.button(leave_prompt,"Save",Rect2(62,173,376,54),_leave.bind(true),true)
-	Style.button(leave_prompt,"Don't Save",Rect2(62,239,376,54),_leave.bind(false))
-	Style.button(leave_prompt,"Cancel",Rect2(145,320,210,48),_cancel_leave)
+	Style.button(leave_prompt,"Continue",Rect2(62,173,376,54),_leave,true)
 
 func _ask_leave(exit_game: bool) -> void:
 	quitting = exit_game
-	if save_button.disabled:
-		_leave(false)
-		return
 	pause_frame.hide()
-	leave_message.text = "You’re about to exit Rake." if quitting else "You’re returning to the main menu."
-	leave_message.text += "\nUnsaved progress will be lost."
+	leave_message.text = "Do you want to exit Rake?" if quitting else "Do you want to return to the main menu?"
 	leave_message.add_theme_color_override("font_color",Style.SILVER)
 	leave_prompt.show()
 
@@ -125,9 +127,9 @@ func _cancel_leave() -> void:
 	leave_prompt.hide()
 	pause_frame.show()
 
-func _leave(save_first: bool) -> void:
-	if save_first and RunSave.write_run(ui)!=OK:
-		leave_message.text = "Save failed. Your game is still open.\nTry again or cancel to return to the pause menu."
+func _leave() -> void:
+	if arena.life > 0 and not arena.won and ui.autosave_now() != OK:
+		leave_message.text = "Save failed. Your game is still open.\nTry again or press Esc to return to the pause menu."
 		leave_message.add_theme_color_override("font_color",Color("ffaa96"))
 		return
 	if quitting:
@@ -179,20 +181,20 @@ func _save_controls() -> void:
 func _build_settings() -> void:
 	settings_panel = Panel.new()
 	settings_panel.name = "Settings"
-	settings_panel.add_theme_stylebox_override("panel",Style.box(Style.INK,Color("947c50"),10))
-	Style.place(pause_panel,settings_panel,Rect2(402,69,476,582))
+	settings_panel.add_theme_stylebox_override("panel",Style.window_box())
+	Style.place(pause_panel,settings_panel,Rect2(402,205,476,310))
 	settings_panel.hide()
 	Style.label(settings_panel,"Settings",Rect2(0,20,476,60),37,Style.IVORY,true)
 	Style.ornament(settings_panel,Vector2(238,90),250)
 	Style.button(settings_panel,"Graphics",Rect2(50,101,376,42),_open_graphics)
 	Style.button(settings_panel,"Camera",Rect2(50,155,376,42),_open_camera)
 	Style.button(settings_panel,"Controls",Rect2(50,209,376,42),_open_controls)
-	settings_status = Style.label(settings_panel,"",Rect2(0,477,476,26),15,Color("ffaa96"))
-	Style.button(settings_panel,"Esc   ·   Back",Rect2(143,509,190,48),_close_settings)
+	settings_status = Style.label(settings_panel,"",Rect2(0,266,476,26),15,Color("ffaa96"))
+	Style.escape_button(settings_panel,_close_settings)
 	camera_panel = Panel.new()
 	camera_panel.name = "Camera"
-	camera_panel.add_theme_stylebox_override("panel",Style.box(Style.INK,Color("947c50"),10))
-	Style.place(pause_panel,camera_panel,Rect2(402,69,476,582))
+	camera_panel.add_theme_stylebox_override("panel",Style.window_box())
+	Style.place(pause_panel,camera_panel,Rect2(402,157,476,406))
 	camera_panel.hide()
 	Style.label(camera_panel,"Camera",Rect2(0,20,476,60),37,Style.IVORY,true)
 	Style.ornament(camera_panel,Vector2(238,90),250)
@@ -201,24 +203,24 @@ func _build_settings() -> void:
 	overhead.button_pressed = ui.overhead
 	overhead.add_theme_font_size_override("font_size",18)
 	overhead.add_theme_color_override("font_color",Style.IVORY)
-	Style.place(camera_panel,overhead,Rect2(46,185,376,42))
+	Style.place(camera_panel,overhead,Rect2(46,123,376,42))
 	overhead.toggled.connect(func(enabled: bool): ui.overhead=enabled; ui.get_node("Crosshair").set_overhead(enabled); _save_controls())
 	var crosshair := CheckBox.new()
 	crosshair.text = "Show crosshair"
 	crosshair.button_pressed = ui.show_crosshair
 	crosshair.add_theme_font_size_override("font_size",18)
 	crosshair.add_theme_color_override("font_color",Style.IVORY)
-	Style.place(camera_panel,crosshair,Rect2(46,240,376,42))
+	Style.place(camera_panel,crosshair,Rect2(46,180,376,42))
 	crosshair.toggled.connect(func(enabled: bool): ui.show_crosshair=enabled; ui.get_node("Crosshair")._follow(); _save_controls())
-	var size_slider := _slider_on(camera_panel,"Crosshair size",300,50,ui.crosshair_size)
+	var size_slider := _slider_on(camera_panel,"Crosshair size",242,50,ui.crosshair_size)
 	size_slider.value_changed.connect(func(percent: float): ui.crosshair_size=int(percent); ui.get_node("Crosshair")._follow(); _save_controls())
-	Style.button(camera_panel,"Esc   ·   Back",Rect2(143,509,190,48),_close_camera)
+	Style.escape_button(camera_panel,_close_camera)
 	controls_panel = ControlsPanel.new(ui)
 	Style.place(pause_panel,controls_panel,Rect2(210,38,860,644))
 	controls_panel.closed.connect(settings_panel.show)
 	graphics_panel = Panel.new()
 	graphics_panel.name = "Graphics"
-	graphics_panel.add_theme_stylebox_override("panel",Style.box(Style.INK,Color("947c50"),10))
+	graphics_panel.add_theme_stylebox_override("panel",Style.window_box())
 	Style.place(pause_panel,graphics_panel,Rect2(402,25,476,670))
 	graphics_panel.hide()
 	Style.label(graphics_panel,"Graphics",Rect2(0,20,476,60),37,Style.IVORY,true)
@@ -252,7 +254,7 @@ func _build_settings() -> void:
 	hud_size.value_changed.connect(func(value: float): ui.hud_scale=int(value); ui.apply_hud_scale(); _save_controls())
 	_graphics_toggle("VSync",536,ui.graphics_vsync,func(value): ui.graphics_vsync=value; ui.apply_graphics(); _save_controls())
 	_graphics_toggle("Show FPS",575,ui.show_fps,func(value): ui.show_fps=value; _save_controls())
-	Style.button(graphics_panel,"Esc   ·   Back",Rect2(143,622,190,42),_close_graphics)
+	Style.escape_button(graphics_panel,_close_graphics)
 
 func _slider(title: String, y: int, minimum: int, initial: int) -> HSlider:
 	return _slider_on(settings_panel,title,y,minimum,initial)
@@ -283,16 +285,23 @@ func _close_pause() -> void:
 	else:
 		close_all_panels()
 
-func _save_game() -> void:
-	if not pause_panel.visible or save_button.disabled:
-		return
-	var result := RunSave.write_run(ui)
-	save_status.text = "Game saved" if result==OK else "Save failed. Your previous save is unchanged."
-	save_status.add_theme_color_override("font_color",Color("8ce5b5") if result==OK else Color("ffaa96"))
-
 func _main_menu() -> void:
 	if get_tree().reload_current_scene()!=OK:
 		save_status.text = "Unable to open the main menu."
+
+func open_zone_map() -> void:
+	if get_tree().paused or arena.won or arena.life<=0:
+		return
+	world_map = preload("res://scripts/WorldMap.gd").new()
+	get_tree().paused = true
+	add_child(world_map)
+	world_map.open(ui.minimap,_close_map,_browse_world)
+
+func _browse_world() -> void:
+	world_map.hide()
+	portal_menu = WorldMapSelect.new()
+	add_child(portal_menu)
+	portal_menu.open(court,Callable(),_close_portal_menu,arena.waypoint_destinations())
 
 func _close_map() -> void:
 	world_map.hide()
@@ -311,27 +320,49 @@ func _close_portal_menu() -> void:
 	portal_menu.hide()
 	portal_menu.queue_free()
 	portal_menu = null
-	get_tree().paused = false
+	if world_map:
+		world_map.show()
+	else:
+		get_tree().paused = false
 
 func _choose_map(id: int) -> void:
 	_close_portal_menu()
 	arena.enter_portal(id)
 
 func _process(_delta: float) -> void:
-	if not is_instance_valid(portal_hint) or get_tree().paused or arena.won or arena.life<=0:
-		if is_instance_valid(portal_hint):
-			portal_hint.hide()
+	var camera := get_viewport().get_camera_3d()
+	if not camera or get_tree().paused or arena.won or arena.life<=0:
+		waypoint_hint.hide()
+		for hint in portal_hints.values():
+			hint.hide()
 		return
 	var pointer: Vector2 = arena.aim_pointer(get_viewport().get_mouse_position())
-	var destination: String = court.connected_portal_hover(pointer,player.position)
-	if destination.is_empty() or get_viewport().gui_get_hovered_control():
-		portal_hint.hide()
-		return
-	portal_hint.text = "Portal to  "+destination
-	portal_hint.position = pointer+Vector2(18,18)
-	portal_hint.show()
+	var near: bool = court.portal_in_reach(court.waypoint_position,player.position)
+	var anchor_point: Vector3 = court.portal.global_position+Vector3.UP*0.55
+	waypoint_hint.visible = court.portal.is_visible_in_tree() and not camera.is_position_behind(anchor_point) and (near or court.waypoint_at(pointer,player.position,false))
+	if waypoint_hint.visible:
+		waypoint_hint.text = "Open world map" if near else "Move closer"
+		waypoint_hint.position = camera.unproject_position(anchor_point)-Vector2(waypoint_hint.size.x*0.5,waypoint_hint.size.y+12)
+	var hovered: int = -1 if get_viewport().gui_get_hovered_control() else court.connected_portal_at(pointer,player.position,false)
+	for road in court.travel_portals:
+		var hint := portal_hints[road.id]
+		var top: Vector3 = road.node.global_position+Vector3.UP*1.18
+		hint.visible = (hovered==road.id or court.portal_in_reach(road.position,player.position)) and not camera.is_position_behind(top)
+		if hint.visible:
+			var anchor := camera.unproject_position(top)
+			hint.position = anchor-Vector2(hint.size.x*0.5,hint.size.y+12)
+			hint.position.y = maxf(6,hint.position.y)
+
+func _portal_hint_at(pointer: Vector2) -> int:
+	for road in court.travel_portals:
+		var hint := portal_hints[road.id]
+		if hint.visible and hint.get_global_rect().has_point(pointer) and court.portal_in_reach(road.position,player.position):
+			return road.id
+	return -1
 
 func _input(event: InputEvent) -> void:
+	if arena.life <= 0:
+		return
 	if cheats.visible:
 		if event.is_action_pressed("ui_cancel"):
 			cheats.close()
@@ -375,13 +406,22 @@ func _input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 		return
 	if portal_menu:
-		if event.is_action_pressed("ui_cancel"):
+		if world_map and event.is_action_pressed("world_map"):
+			_close_portal_menu()
+			_close_map()
+			get_viewport().set_input_as_handled()
+		elif event.is_action_pressed("ui_cancel"):
 			_close_portal_menu()
 			get_viewport().set_input_as_handled()
 		return
 	if not (event is InputEventKey or event is InputEventMouseButton) or not event.is_pressed() or event.is_echo():
 		return
 	if world_map:
+		if world_map.reset_prompt:
+			if event.is_action_pressed("ui_cancel") or event.is_action_pressed("world_map"):
+				world_map.cancel_reset()
+				get_viewport().set_input_as_handled()
+			return
 		if event.is_action_pressed("world_map") or event.is_action_pressed("ui_cancel"):
 			_close_map()
 			get_viewport().set_input_as_handled()
@@ -394,13 +434,16 @@ func _input(event: InputEvent) -> void:
 				if ui.town_portal.interact(pointer) or (trade and trade.interact(pointer)):
 					get_viewport().set_input_as_handled()
 					return
-				var destination: int = court.connected_portal_at(pointer,player.position)
+				var destination := _portal_hint_at(pointer)
+				if destination<0:
+					destination = court.connected_portal_at(pointer,player.position)
 				if destination>=0:
 					arena.enter_connected_portal(destination)
 					get_viewport().set_input_as_handled()
 					return
-				if court.waypoint_at(pointer,player.position):
-					_open_portal_menu()
+				if (waypoint_hint.visible and waypoint_hint.get_global_rect().has_point(pointer)) or court.waypoint_at(pointer,player.position,false):
+					if court.portal_in_reach(court.waypoint_position,player.position):
+						_open_portal_menu()
 					get_viewport().set_input_as_handled()
 					return
 		elif get_viewport().gui_get_hovered_control() and event.button_index in [MOUSE_BUTTON_LEFT,MOUSE_BUTTON_RIGHT]:
@@ -411,10 +454,7 @@ func _input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 			return
 		if event.is_action_pressed("world_map"):
-			world_map = preload("res://scripts/WorldMap.gd").new()
-			get_tree().paused = true
-			add_child(world_map)
-			world_map.open(ui.minimap,_close_map)
+			open_zone_map()
 			get_viewport().set_input_as_handled()
 			return
 		for i in FLASK_ACTIONS.size():
@@ -427,14 +467,7 @@ func _input(event: InputEvent) -> void:
 
 func toggle_pause_menu():
 	pause_panel.visible = not pause_panel.visible
-	save_button.disabled = arena.life<=0 or arena.won
-	save_status.add_theme_color_override("font_color",Style.SILVER)
-	if save_button.disabled:
-		save_status.text = "This run has ended"
-	elif RunSave.saved_runs().has(RunSave.character_id(ui.chosen_class,ui.character_slot)):
-		save_status.text = "Saving updates %s" % (player.bag.character_name if player.bag.character_name else ui.chosen_class)
-	else:
-		save_status.text = "Save your %s before leaving" % ui.chosen_class
+	save_status.text = ""
 	get_tree().paused = pause_panel.visible
 	inventory_panel.visible = false
 	skill_tree_panel.visible = false
@@ -470,32 +503,10 @@ func create_panel(title: String, width: int, height: int, position: Vector2) -> 
 	panel.position = position
 	panel.name = title + "Panel"
 
-	# Background
-	var bg = ColorRect.new()
-	bg.color = Color("101523fa")
-	bg.size = panel.size
-	bg.position = Vector2(0, 0)
-	panel.add_child(bg)
-
-	# Heading
-	var heading = Label.new()
-	heading.text = title
-	heading.position = Vector2(20, 10)
-	heading.size = Vector2(width - 40, 30)
-	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	heading.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	heading.add_theme_font_size_override("font_size",24)
-	heading.modulate = Color("ffd481")
-	panel.add_child(heading)
-
-	# Close button
-	var close_btn = Button.new()
-	close_btn.text = "X"
-	close_btn.position = Vector2(width - 40, 10)
-	close_btn.size = Vector2(30, 30)
-	close_btn.connect("pressed",Callable(self,"close_all_panels"))
-	panel.add_child(close_btn)
-
+	var bg := Panel.new()
+	bg.add_theme_stylebox_override("panel",Style.window_box())
+	Style.place(panel,bg,Rect2(Vector2.ZERO,panel.size))
+	Style.escape_button(panel,close_all_panels,10)
 	return panel
 
 func update_inventory() -> void:

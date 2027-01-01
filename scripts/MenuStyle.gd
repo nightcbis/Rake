@@ -39,8 +39,16 @@ static func label(parent: Node, title: String, rect: Rect2, pixels: int, color: 
 	place(parent,item,rect)
 	return item
 
-static func button(parent: Node, title: String, rect: Rect2, action: Callable, primary := false) -> Button:
-	var item := Button.new()
+static func interaction_hint(parent: Node, title := "") -> Label:
+	var hint := label(parent,title,Rect2(0,0,158,32),15,GOLD)
+	var frame := box(INK,Color("947c50"))
+	frame.content_margin_left = 12
+	frame.content_margin_right = 12
+	hint.add_theme_stylebox_override("normal",frame)
+	hint.hide()
+	return hint
+
+static func button(parent: Node, title: String, rect: Rect2, action: Callable, primary := false, item := Button.new()) -> Button:
 	item.text = title
 	item.focus_mode = Control.FOCUS_ALL
 	item.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
@@ -75,12 +83,40 @@ static func ornament(parent: Node, center: Vector2, width: float, color := GOLD)
 		diamond.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		place(parent,diamond,Rect2(center+Vector2(11*i,0)-diamond.pivot_offset,Vector2.ONE*d))
 
-static func inventory_frame(veil: ColorRect, title: String, size: Vector2) -> Panel:
-	veil.color = Color("030910b8")
+const VEIL := Color("030910b8")
+
+static func window_box() -> StyleBoxFlat:
+	return box(INK,Color("947c50"),10)
+
+static func escape_button(parent: Control, action: Callable, top := 20) -> Button:
+	var esc := button(parent,"Esc",Rect2(0,top,70,36),action)
+	esc.name = "Escape"
+	esc.add_theme_font_size_override("font_size",17)
+	esc.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	esc.offset_left = -92
+	esc.offset_right = -22
+	return esc
+
+# Preserve local map coordinates and let Godot transform pointer input with the view.
+static func inset_map(view: Control) -> void:
+	view.size = Vector2(1280,720)
+	view.scale = Vector2.ONE*0.9
+	view.position = view.size*(1.0-view.scale.x)*0.5
+
+static func draw_map_window(view: Control) -> void:
+	view.draw_rect(Rect2(-view.position/view.scale,view.size/view.scale),VEIL)
+	view.draw_style_box(window_box(),Rect2(Vector2.ZERO,view.size))
+
+static func window(veil: ColorRect, size: Vector2) -> Panel:
+	veil.color = VEIL
 	veil.size = Vector2(1280,720)
 	var frame := Panel.new()
-	frame.add_theme_stylebox_override("panel",box(INK,Color("947c50"),10))
+	frame.add_theme_stylebox_override("panel",window_box())
 	place(veil,frame,Rect2((veil.size-size)*0.5,size))
+	return frame
+
+static func inventory_frame(veil: ColorRect, title: String, size: Vector2) -> Panel:
+	var frame := window(veil,size)
 	label(frame,title,Rect2(0,18,size.x,48),34,IVORY,true)
 	ornament(frame,Vector2(size.x*0.5,78),260)
 	return frame

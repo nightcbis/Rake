@@ -91,6 +91,7 @@ func setup(controller,close: Callable) -> void:
 	master = controller
 	model = master.hero.passives
 	selected = model.start
+	Style.inset_map(self)
 	clip_contents = true
 	var panel := Panel.new()
 	panel.add_theme_stylebox_override("panel",Style.box(Color("101d28"),Color("786b50"),12))
@@ -100,7 +101,7 @@ func setup(controller,close: Callable) -> void:
 	Style.place(self,carried_rune,Rect2(24,22,58,56))
 	inventory_label = Style.label(self,"",Rect2(93,22,225,56),14,Style.SILVER)
 	inventory_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	Style.label(panel,"PASSIVE TALENTS",Rect2(24,22,316,32),18,Style.GOLD,true,3)
+	Style.label(panel,"PASSIVE TALENTS",Rect2(10,22,250,32),17,Style.GOLD,true,2)
 	points = Style.label(panel,"",Rect2(18,62,328,40),24,Style.IVORY,true)
 	Style.ornament(panel,Vector2(182,123),284)
 	category = Style.label(panel,"",Rect2(16,144,332,28),16,Style.SILVER)
@@ -114,7 +115,7 @@ func setup(controller,close: Callable) -> void:
 	Style.ornament(panel,Vector2(182,464),284)
 	purse = Style.label(panel,"",Rect2(12,479,340,38),15,Style.SILVER)
 	refund = Style.button(panel,"",Rect2(32,523,300,44),_refund)
-	Style.button(panel,"Close   ·   "+Bindings.label("talents"),Rect2(32,598,300,46),close)
+	Style.escape_button(panel,close)
 	Style.label(self,"Drag to pan     ·     Scroll to zoom     ·     Select a node to inspect",Rect2(64,659,708,40),16,Style.SILVER)
 	Style.button(self,"Center",Rect2(739,659,116,40),_center)
 	_refresh()
@@ -288,7 +289,7 @@ func _gui_input(event: InputEvent) -> void:
 	accept_event()
 
 func _draw() -> void:
-	draw_rect(Rect2(Vector2.ZERO,size),Color("070f19"))
+	draw_style_box(Style.window_box(),Rect2(Vector2.ZERO,size))
 	if not model:
 		return
 	var origin := center+pan

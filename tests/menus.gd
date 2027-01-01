@@ -49,8 +49,12 @@ func setup_run(w, who: String) -> void:
 	var ui = w.get_node("GameUI")
 	var c = w.get_node("Court")
 	# New characters only carry potions. Give this save fixture boots to equip.
-	w.player.bag.slots[2] = "boots"
-	ui.panels.equip_boots()
+	var material := "Plate" if who=="Warrior" else ("Leather" if who in ["Rogue","Druid"] else "Cloth")
+	# Seed 9 rolls only movement speed, leaving skill costs unchanged.
+	var boots := "loot_0_1_3_%d_9" % Save.Inventory.Catalog.RANDOM_MATERIALS.Shoes.find(material)
+	check(Save.Inventory.Catalog.ensure_generated(boots),"Invalid boots fixture")
+	w.player.bag.slots[2] = boots
+	ui.panels.toggle_gear(boots,-1,2)
 	ui.panels.flasks[0].charges = 2
 	ui.panels.flasks[1].charges = 1
 	ui.mana_regen = 0.0
@@ -129,7 +133,7 @@ func run() -> void:
 		check(is_instance_valid(card.model) and card.model.is_inside_tree() and card.model.find_child("AnimationPlayer",true,false).is_playing(),card.text+" model unavailable")
 	await click("Mage")
 	check(button("Create").disabled,"Blank name accepted")
-	await click("Cancel")
+	await click("Esc")
 	await click("Rogue")
 	await escape()
 	check(paused and w.get_node("GameUI").menu.selection.visible and Save.saved_runs().is_empty(),"Cancel created a character")
@@ -162,17 +166,10 @@ func run() -> void:
 			return
 		check(not paused and w.get_node("HUD").visible,"Opening a run did not restore gameplay")
 		check(ui.minimap.visible and ui.minimap.mouse_filter==Control.MOUSE_FILTER_IGNORE,who+" inactive or blocking minimap")
-		var forward := Vector2.UP.rotated(w.get_node("Camera3D").rotation.y)
-		Input.action_press("forward",-forward.y)
-		Input.action_press("right",forward.x)
-		for i in 150:
-			await physics_frame
-			if not is_instance_valid(w) or w.won:
-				break
-		Input.action_release("forward")
-		Input.action_release("right")
-		for i in 4:
-			await process_frame
+		# Combat zones now use clickable roads, independent of waypoint discovery.
+		w.enter_connected_portal(4)
+		await scene_changed
+		await physics_frame
 		w = current_scene
 		ui = w.get_node("GameUI")
 		if w.get_node("Court").map_id not in range(Court.COMBAT_COUNT):
@@ -187,20 +184,21 @@ func run() -> void:
 		var bag = ui.panels
 		check(paused and bag.pause_panel.visible and button("Exit Game")!=null,who+" pause")
 		await click("Exit Game")
-		check(paused and bag.leave_prompt.visible and bag.quitting,"Exit skipped save prompt")
+		check(paused and bag.leave_prompt.visible and bag.quitting,"Exit skipped confirmation")
+		check(bag.leave_message.text=="Do you want to exit Rake?","Unexpected exit confirmation")
 		await escape()
 		check(paused and bag.pause_frame.visible,"Escape did not cancel exit")
 		await click("Main Menu")
-		await click("Cancel")
-		check(paused and bag.pause_frame.visible,"Cancel did not return to pause")
-		check(bag.save_status.text.contains(who) and not bag.save_status.text.contains("replaces"),"Save warning for an empty class")
-		await click("Save Game")
+		check(bag.leave_message.text=="Do you want to return to the main menu?","Unexpected main menu confirmation")
+		await click("Esc")
+		check(paused and bag.pause_frame.visible,"Esc button did not return to pause")
+		check(ui.autosave_now()==OK,"Could not autosave")
 		var data: Dictionary = Save.saved_runs().get(who,{})
 		if data.is_empty() or data.hero!=who:
 			push_error("Save failed for "+who+" "+bag.save_status.text)
 			quit(1)
 			return
-		check(paused and bag.save_status.text=="Game saved" and data.life==62.5,who+" save feedback")
+		check(paused and data.life==62.5,who+" save feedback")
 		expected[who] = data
 		check(Save.saved_runs().size()==expected.size(),who+" overwrote another character")
 		var discovery: PackedByteArray = ui.minimap.explored.duplicate()
@@ -210,7 +208,7 @@ func run() -> void:
 		var obstacles: Array = w.get_node("Court").map_pillars.duplicate()
 		var plots: Array = w.get_node("Court").crop_plots.duplicate()
 		await click("Main Menu")
-		await click("Don't Save")
+		await click("Continue")
 		var menu = current_scene.get_node("GameUI").menu
 		check(paused and menu.status.text.begins_with(str(expected.size())) and not button("Load Game").disabled,who+" save summary")
 		await click("Load Game")
@@ -226,7 +224,7 @@ func run() -> void:
 		await escape()
 		check(menu.home.visible and menu.rows.is_empty(),"Could not leave save list with Escape")
 		await click("Load Game")
-		await click("Back")
+		await click("Esc")
 		check(menu.home.visible,"Back did not return to main menu")
 		await click("Load Game")
 		await click("Load "+who)
@@ -240,7 +238,7 @@ func run() -> void:
 		check(c.map_pillars==obstacles and c.crop_plots==plots,who+" scenery moved on reload")
 		check(w.player.position.distance_to(data.position)<0.05 and w.life==62.5 and w.guarding==data.guarding and w.cleared==data.cleared and w.enemy_life==data.enemy_life,who+" fight state")
 		check(c.gates.is_empty() or w.cleared==0 or not is_instance_valid(c.gates[0]),who+" cleared seal blocked")
-		check(ui.panels.equipped and w.player.speed==7 and ui.panels.flasks[0].charges==2 and ui.panels.flasks[1].charges==1,who+" inventory")
+		check(not w.player.bag.equipped_in("Shoes").is_empty() and w.player.bag.worn==data.bag.worn and ui.panels.flasks[0].charges==2 and ui.panels.flasks[1].charges==1,who+" inventory")
 		check(absf(ui.mana-data.mana)<1 and w.player.travel_cooldown>1,who+" resource or cooldown")
 		check(w.population.level==data.level and w.population.xp==data.xp and w.population.guardians_defeated==data.guardians,who+" progression")
 		if who!="Mage":
@@ -265,8 +263,7 @@ func run() -> void:
 				check(a.wolf_form and a.wolf.visible and not a.human.visible and a.hud.titles.M1.text=="Fang","Druid form")
 				check(a.shots.size()==1 and a.ranks[0]==1 and a.bark_time>7 and a.cooldowns.Q>0,"Druid combat state")
 		await escape()
-		check(ui.panels.save_status.text.contains("updates "+who),"Missing character save notice")
-		await click("Esc   ·   Close")
+		await click("Esc")
 		check(not paused,who+" cannot resume after loading")
 		for i in 45:
 			await physics_frame
@@ -276,12 +273,14 @@ func run() -> void:
 			"Warrior": check(a.strikes.is_empty(),"Ground Slam stopped after loading")
 			"Druid": check(a.shots.is_empty() and a.bark_time>6,"Druid stopped after loading")
 			"Rogue": check(a.shots.is_empty(),"Knife stopped after loading")
-		w.life = 0
-		w._refresh()
+		w.damage_player(10000)
 		await escape()
-		check(button("Save Game").disabled,who+" defeat overwrites save")
-		await click("Main Menu")
+		check(paused and ui.panels.has_node("Defeat"),who+" missing respawn choice")
+		reload_current_scene()
+		await scene_changed
 		print("Checked ",who)
+	# Combat can autosave after loading. Compare against the slot just before creating the second Mage.
+	var first_mage: Dictionary = Save.saved_runs().Mage
 	await click("New Game")
 	await click("Mage")
 	var name_field: LineEdit = current_scene.get_node("GameUI").menu.name_input
@@ -290,17 +289,17 @@ func run() -> void:
 	await process_frame
 	var second = current_scene.get_node("GameUI")
 	check(second.character_slot==2 and Save.write_run(second)==OK,"Second Mage slot")
-	current_scene.enter_portal(Court.OUTDOOR)
+	current_scene.enter_connected_portal(Court.OUTDOOR)
 	await scene_changed
 	second = current_scene.get_node("GameUI")
 	check(second.character_slot==2 and current_scene.player.bag.character_name=="Mira","Portal lost identity")
 	current_scene.player.bag.character_name = "Sol"
 	await escape()
 	await click("Main Menu")
-	await click("Save")
+	await click("Continue")
 	await click("Load Game")
 	var list = current_scene.get_node("GameUI").menu
-	check(list.rows.size()==6 and Save.saved_runs().Mage==expected.Mage,"First Mage overwritten")
+	check(list.rows.size()==6 and Save.saved_runs().Mage==first_mage,"First Mage overwritten")
 	list.rows.back().grab_focus()
 	await process_frame
 	await process_frame
@@ -309,10 +308,12 @@ func run() -> void:
 	check(current_scene.player.bag.character_name=="Sol" and current_scene.get_node("GameUI").character_slot==2,"Loaded wrong Mage")
 	await escape()
 	await click("Main Menu")
-	await click("Don't Save")
+	await click("Continue")
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(Save.slot_for("Mage-2")))
 	# Continue an earlier class after all the others have been saved. Simulate
 	# an original single-slot Mage save and check precedence after saving again.
+	# Combat can autosave after loading. Compare other slots immediately before and after the overwrite.
+	var before_overwrite := Save.saved_runs()
 	var old := ProjectSettings.globalize_path(Save.legacy_slot)
 	var mage := ProjectSettings.globalize_path(Save.slot_for("Mage"))
 	check(DirAccess.rename_absolute(mage,old)==OK,"Set up original save")
@@ -322,17 +323,17 @@ func run() -> void:
 	check(w.get_node("GameUI").chosen_class=="Mage" and w.life==62.5,"Original save did not load from list")
 	w.life = 45
 	await escape()
-	await click("Save Game")
+	check(w.get_node("GameUI").autosave_now()==OK,"Could not autosave")
 	var runs := Save.saved_runs()
 	check(runs.size()==Save.CLASSES.size() and runs.Mage.life==45,"Duplicate entry or stale save after overwriting Mage")
 	for hero in expected:
 		if hero!="Mage":
-			check(runs[hero]==expected[hero],hero+" changed when resaving Mage")
+			check(runs[hero]==before_overwrite[hero],hero+" changed when resaving Mage")
 	var file := FileAccess.open(Save.slot_for("Rogue"),FileAccess.WRITE)
 	file.store_string("incomplete")
 	file.close()
 	await click("Main Menu")
-	await click("Save")
+	await click("Continue")
 	await click("Load Game")
 	runs = Save.saved_runs()
 	check(not runs.has("Rogue") and runs.size()==4 and current_scene.get_node("GameUI").menu.rows.size()==4,"Damaged file affected other characters")

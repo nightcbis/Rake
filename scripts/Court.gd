@@ -37,7 +37,7 @@ const NAMES = ["Mosslight Grotto", "Embermaw Tunnels", "Glassroot Caverns", "Fro
 # Combat IDs stay in their original order for saved runs.
 const COMBAT_COUNT := 7
 const VILLAGE := COMBAT_COUNT
-const PORTAL_RADIUS := 2.25
+const PORTAL_RADIUS := 1.55
 const ROAD_LINKS := [[0,1],[1,2],[2,3],[3,4],[1,5],[5,4],[2,6],[6,3],[4,7],[5,7]]
 # These mirror the world-map node positions. X is east/west and Y is north/south.
 const MAP_POINTS := [Vector2(216,465),Vector2(366,324),Vector2(564,214),Vector2(738,329),
@@ -79,7 +79,13 @@ var patrol_sites: Array[Vector3] = []
 var exit_position: Vector3
 var waypoint_position: Vector3
 var portal := Node3D.new()
+signal waypoint_changed(active: bool)
+var waypoint_active := false
+var waypoint_glow := ShaderMaterial.new()
+var waypoint_light: OmniLight3D
+
 var travel_portals: Array[Dictionary] = []
+var known_roads: Array[int] = []
 var rng := RandomNumberGenerator.new()
 var walls := StaticBody3D.new()
 var surface := ShaderMaterial.new()
@@ -101,6 +107,7 @@ var galleries: Array[Vector2i] = []
 var lanterns: Array[OmniLight3D] = []
 
 func _ready() -> void:
+	process_priority = 1 # Follow the gameplay camera after MouseLook updates.
 	if map_id == VILLAGE:
 		map_seed = 31415
 		rng.seed = map_seed
@@ -488,6 +495,7 @@ func _cairn(chunk: CaveMesh, p: Vector3) -> void:
 func _process(_delta: float) -> void:
 	var camera := get_viewport().get_camera_3d()
 	if camera:
+		_discover_visible_roads(camera)
 		var feet := (get_parent().get_node("Player") as Node3D).global_position
 		for mat in [surface,seal_bars]:
 			mat.set_shader_parameter("hero_feet",feet)
@@ -530,17 +538,47 @@ func _seals() -> void:
 	waypoint_position = spawn_points[0]+Vector3(0,0,3.2)
 	_build_portal()
 
-func waypoint_at(pointer: Vector2, at: Vector3) -> bool:
+func waypoint_at(pointer: Vector2, at: Vector3, require_near := true) -> bool:
 	if not portal.is_visible_in_tree():
 		return false
-	if at.distance_squared_to(waypoint_position) > 3.25*3.25:
+	if require_near and not portal_in_reach(waypoint_position,at):
 		return false
 	return _portal_pointer_at(pointer)
+
+func discover_road(id: int) -> void:
+	if id in known_roads:
+		return
+	known_roads.append(id)
+	get_parent().get_node("GameUI").request_autosave()
+
+func _discover_visible_roads(camera: Camera3D) -> void:
+	if known_roads.size()==travel_portals.size():
+		return
+	var space := get_world_3d().direct_space_state
+	for road in travel_portals:
+		var node: Node3D = road.node
+		if road.id in known_roads or not node.is_visible_in_tree():
+			continue
+		# Test the face and rim so the first visible part counts, even at screen edges.
+		for i in range(-1,8):
+			var point := node.global_position
+			if i>=0:
+				point += node.global_basis.x*cos(i*PI/4)*1.18+Vector3.UP*sin(i*PI/4)*1.18
+			if not camera.is_position_in_frustum(point):
+				continue
+			var ray := PhysicsRayQueryParameters3D.create(camera.global_position,point)
+			ray.exclude = [get_parent().player.get_rid()]
+			if space.intersect_ray(ray).is_empty():
+				discover_road(road.id)
+				break
+
+func portal_in_reach(base: Vector3, at: Vector3) -> bool:
+	return at.distance_squared_to(base) <= 3.25*3.25
 
 func connected_portal_at(pointer: Vector2, at: Vector3, require_near := true) -> int:
 	for entry in travel_portals:
 		var base: Vector3 = entry.position
-		if require_near and at.distance_squared_to(base) > 3.25*3.25:
+		if require_near and not portal_in_reach(base,at):
 			continue
 		var node: Node3D = entry.node
 		var face := Plane(node.global_basis.z,node.global_position)
@@ -563,26 +601,55 @@ func connected_maps() -> Array:
 
 func _travel_direction(destination: int) -> Vector3:
 	var delta: Vector2 = MAP_POINTS[destination]-MAP_POINTS[map_id]
-	var direction := Vector3(delta.x,0,delta.y)
-	return direction.normalized() if direction.length_squared()>0 else Vector3.FORWARD
+	if absf(delta.x) >= absf(delta.y):
+		return Vector3.RIGHT*signf(delta.x)
+	return Vector3.BACK*signf(delta.y)
+
+func _travel_bounds() -> Rect2:
+	if dungeon:
+		return Rect2(dungeon.bounds)
+	if map_id == VILLAGE:
+		return Rect2(-Village.EDGE,-Village.NORTH,2*Village.EDGE,Village.NORTH-START_DEPTH)
+	var bounds := castle_floor.front() as Rect2
+	for room in castle_floor:
+		bounds = bounds.merge(room)
+	return bounds
 
 func _travel_position(destination: int) -> Vector3:
-	if map_id==VILLAGE:
-		return Vector3(-5.9,0,-1.6) if destination==OUTDOOR else Vector3(0,0,-9.5)
-	var origin := spawn_points[0]
-	var direction := _travel_direction(destination)
-	# Search near the road bearing first, leaving room around the waypoint and other exits.
-	for angle in [0,20,-20,40,-40,60,-60,80,-80,100,-100,135,-135,180]:
-		var bearing := direction.rotated(Vector3.UP,deg_to_rad(angle))
-		for distance in [6.2,5.0,3.8,3.0]:
-			var candidate: Vector3 = origin+bearing*distance
-			if candidate.distance_to(waypoint_position)<3.1 or not walkable(candidate):
+	var outward := _travel_direction(destination)
+	var across := Vector3(-outward.z,0,outward.x)
+	var bounds := _travel_bounds()
+	var center := Vector3(bounds.get_center().x,0,bounds.get_center().y)
+	var size := Vector3(bounds.size.x,0,bounds.size.y)
+	var depth := absf(size.dot(outward))
+	var width := absf(size.dot(across))
+	# Sweep inward one row at a time. Prefer the middle of equally distant sites.
+	for row in ceili(depth):
+		var middle := center+outward*(depth*0.5-row-0.5)
+		for index in ceili(width):
+			var offset := ceili(index*0.5)*(1 if index%2 else -1)
+			var spot := middle+across*offset
+			# Arriving behind a locked castle gate would strand a new character.
+			if map_id == CASTLE and Castle.STAGE[Castle.room_at(spot)] != 0:
 				continue
-			if travel_portals.any(func(p): return candidate.distance_to(p.position)<3.1):
+			if not walkable(spot) or not walkable(spot+outward*0.75):
 				continue
-			if walkable(origin.lerp(candidate,0.5)) and walkable(origin.lerp(candidate,0.8)):
-				return candidate
-	return origin+direction*2.0
+			if not walkable(spot+across) or not walkable(spot-across):
+				continue
+			var arrival := spot-outward*1.5
+			if not walkable(arrival) or arrival.distance_to(waypoint_position)<3.0:
+				continue
+			if spot.distance_to(waypoint_position)<3.1 or travel_portals.any(func(p): return spot.distance_to(p.position)<3.5):
+				continue
+			return spot
+	push_error("No clear road to "+NAMES[destination])
+	return spawn_points[0]
+
+func arrival_position(source: int) -> Vector3:
+	for road in travel_portals:
+		if road.id == source:
+			return road.position-_travel_direction(source)*1.5
+	return spawn_points[0]
 
 func _build_travel_portals() -> void:
 	travel_portals.clear()
@@ -591,6 +658,7 @@ func _build_travel_portals() -> void:
 		var node := Node3D.new()
 		node.name = "PortalTo"+NAMES[destination].replace(" ","")
 		node.position = base+Vector3.UP*1.55
+		node.rotation.y = -_travel_direction(destination).x*PI/2
 		add_child(node)
 		var rim := ring(1.18,Color(LIGHT[destination]),2.0)
 		rim.rotation.x = PI/2
@@ -614,16 +682,52 @@ func _portal_pointer_at(pointer: Vector2) -> bool:
 	# Test the circular opening in world space as the camera follows the player.
 	var camera := get_viewport().get_camera_3d()
 	var center := portal.global_position
-	var face := Plane(portal.global_basis.z,center)
+	var face := Plane(Vector3.UP,center)
 	var hit = face.intersects_ray(camera.project_ray_origin(pointer),camera.project_ray_normal(pointer))
 	return hit != null and hit.y >= 0 and center.distance_squared_to(hit) <= PORTAL_RADIUS*PORTAL_RADIUS
 
 func _build_portal() -> void:
 	portal.name = "Waypoint"
 	add_child(portal)
-	portal.position = waypoint_position+Vector3.UP*2
+	portal.position = waypoint_position+Vector3.UP*0.08
 	portal.hide()
 	_build_waypoint()
+
+func _build_waypoint() -> void:
+	# Leave the floor collider uninterrupted across the shallow bevel.
+	var base := CylinderMesh.new()
+	base.top_radius = 1.42
+	base.bottom_radius = PORTAL_RADIUS
+	base.height = 0.1
+	base.radial_segments = 24
+	var stone := piece(base,portal.position-Vector3.UP*0.06,Color("282337"))
+	stone.reparent(portal)
+	var seal := MeshInstance3D.new()
+	var plane := PlaneMesh.new()
+	plane.size = Vector2(6,6)
+	seal.mesh = plane
+	waypoint_glow.shader = preload("res://scripts/Waypoint.gdshader")
+	seal.material_override = waypoint_glow
+	seal.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	portal.add_child(seal)
+	waypoint_light = _lamp(portal.position+Vector3.UP*0.72,Color("ff1226"),2.6,3.8)
+	waypoint_light.reparent(portal)
+
+func set_waypoint_active(active: bool, burst := false) -> void:
+	if waypoint_active == active:
+		return
+	waypoint_active = active
+	waypoint_changed.emit(active)
+	var tint := Color("ffcd69") if active else Color("ff1226")
+	if not burst or not active:
+		waypoint_glow.set_shader_parameter("charge",1.0 if active else 0.0)
+		waypoint_light.light_color = tint
+		return
+	var flash := portal.create_tween().set_parallel()
+	flash.tween_method(func(value: float): waypoint_glow.set_shader_parameter("charge",value),0.0,1.0,0.75)
+	flash.tween_property(waypoint_light,"light_energy",9.0,0.08)
+	flash.tween_property(waypoint_light,"light_energy",2.6,0.55).set_delay(0.08)
+	flash.tween_property(waypoint_light,"light_color",tint,0.35).set_delay(0.12)
 
 func portal_surface(dimensions: Vector2, tint: Color) -> MeshInstance3D:
 	var vortex := MeshInstance3D.new()
@@ -636,46 +740,6 @@ func portal_surface(dimensions: Vector2, tint: Color) -> MeshInstance3D:
 	glow.set_shader_parameter("tint",tint)
 	vortex.material_override = glow
 	return vortex
-
-func _waypoint_piece(mesh: Mesh, local: Vector3, color: Color, glow := 0.0) -> MeshInstance3D:
-	var obj := piece(mesh,portal.position+local,color,glow)
-	obj.reparent(portal)
-	obj.position = local
-	return obj
-
-func _waypoint_block(local: Vector3, size: Vector3, color: Color, glow := 0.0) -> MeshInstance3D:
-	var obj := block(portal.position+local,size,color,glow)
-	obj.reparent(portal)
-	obj.position = local
-	return obj
-
-func _build_waypoint() -> void:
-	var accent := Color(LIGHT[map_id])
-	var stone := Color("555765").srgb_to_linear()
-	var base := CylinderMesh.new()
-	base.top_radius = 1.35
-	base.bottom_radius = 1.56
-	base.height = 0.24
-	base.radial_segments = 12
-	_waypoint_piece(base,Vector3(0,-1.88,0),stone)
-	var trim := ring(1.34,accent,1.4)
-	trim.reparent(portal)
-	trim.position = Vector3(0,-1.72,0)
-	var inner := ring(0.82,Color("d8e6e5"),0.7)
-	inner.reparent(portal)
-	inner.position = Vector3(0,-1.60,0)
-	for i in 4:
-		var angle := i*TAU/4.0+PI/4.0
-		_waypoint_block(Vector3(cos(angle)*0.96,-1.33,sin(angle)*0.96),Vector3(0.28,1.05,0.28),stone.lightened(0.18))
-	var crystal := CylinderMesh.new()
-	crystal.top_radius = 0.25
-	crystal.bottom_radius = 0.42
-	crystal.height = 1.17
-	crystal.radial_segments = 6
-	_waypoint_piece(crystal,Vector3(0,-1.12,0),accent,2.0).rotation.y = PI/6
-	var light := _lamp(portal.position+Vector3(0,0.18,0),accent,3.8,5.5)
-	light.reparent(portal)
-	light.position = Vector3(0,0.18,0)
 
 func _gallery_rocks(chunk: CaveMesh) -> void:
 	for gallery in galleries:

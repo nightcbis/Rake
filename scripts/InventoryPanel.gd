@@ -44,11 +44,7 @@ var rune_map: TalentMap
 var hint: Label
 
 func _ready() -> void:
-	color = Color("030910b8")
-	size = Vector2(1280,720)
-	frame = Panel.new()
-	frame.add_theme_stylebox_override("panel",Style.box(Color("0b141dfb"),Color("aa905e"),10))
-	Style.place(self,frame,Rect2(108,44,1064,632))
+	frame = Style.window(self,Vector2(1064,632))
 	frame.draw.connect(_backdrop)
 	_build_profile()
 	_build_grid()
@@ -138,7 +134,7 @@ func _wire_slot(slot: Slot) -> void:
 
 func _build_grid() -> void:
 	Style.label(frame,"Inventory",Rect2(RIGHT,17,210,56),36,Style.IVORY,true).horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	Style.button(frame,"×",Rect2(RIGHT+460,25,40,40),panels._close_pause)
+	Style.escape_button(frame,panels._close_pause)
 	slots = build_backpack(frame,Vector2(RIGHT,84))
 	for slot in slots:
 		_wire_slot(slot)

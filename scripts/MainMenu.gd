@@ -12,7 +12,7 @@ var game_view: Transform3D
 var game_fov: float
 var shade: ShaderMaterial
 var home := Control.new()
-var selection := Control.new()
+var selection := Panel.new()
 var cards: Array[HeroCard] = []
 var status: Label
 var load_button: Button
@@ -38,7 +38,8 @@ func _ready() -> void:
 	veil.material = shade
 	Style.place(self,veil,Rect2(Vector2.ZERO,size))
 	Style.place(self,home,Rect2(Vector2.ZERO,size))
-	Style.place(self,selection,Rect2(Vector2.ZERO,size))
+	selection.add_theme_stylebox_override("panel",Style.window_box())
+	Style.place(self,selection,Rect2(24,44,1232,632))
 	selection.hide()
 	Style.label(home,"RAKE",Rect2(35,107,516,152),124,Style.GOLD,true,9)
 	Style.ornament(home,Vector2(289,271),343)
@@ -47,14 +48,14 @@ func _ready() -> void:
 	Style.button(home,"Exit Game",Rect2(120,471,338,59),get_tree().quit)
 	status = Style.label(home,"",Rect2(22,556,534,56),16,Style.SILVER)
 	_refresh_saves()
-	Style.label(selection,"Choose your character",Rect2(0,30,1280,80),48,Style.IVORY,true,1)
-	Style.ornament(selection,Vector2(640,123),337)
+	Style.label(selection,"Choose your character",Rect2(0,20,1232,80),48,Style.IVORY,true,1)
+	Style.ornament(selection,Vector2(616,113),337)
 	for hero in RunSave.CLASSES:
 		var card := HeroCard.new()
-		Style.place(selection,card,Rect2(56+237*cards.size(),157,220,421))
+		Style.place(selection,card,Rect2(32+237*cards.size(),147,220,421))
 		card.setup(hero,arena.MAX_LIFE,_name_character)
 		cards.append(card)
-	Style.button(selection,"Back",Rect2(56,619,170,54),_back)
+	Style.escape_button(selection,_back)
 
 func _name_character(hero: String) -> void:
 	if naming:
@@ -65,13 +66,14 @@ func _name_character(hero: String) -> void:
 	selected_card = cards[RunSave.CLASSES.keys().find(hero)]
 	for button in selection.find_children("*","Button",true,false):
 		button.focus_mode = Control.FOCUS_NONE
+	selection.hide()
 	naming = ColorRect.new()
-	naming.color = Color("03090fc9")
+	naming.color = Style.VEIL
 	Style.place(self,naming,Rect2(Vector2.ZERO,size))
 	var frame := Panel.new()
-	frame.add_theme_stylebox_override("panel",Style.box(Style.INK,Style.GOLD,9))
+	frame.add_theme_stylebox_override("panel",Style.window_box())
 	Style.place(naming,frame,Rect2(388,194,504,332))
-	Style.label(frame,"Create "+hero,Rect2(0,22,504,55),35,Style.IVORY,true)
+	Style.label(frame,"Create "+hero,Rect2(12,18,390,50),30,Style.IVORY,true)
 	Style.ornament(frame,Vector2(252,90),236,selected_card.hue)
 	var label := Style.label(frame,"Character name",Rect2(44,110,310,30),17,Style.GOLD)
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
@@ -88,8 +90,8 @@ func _name_character(hero: String) -> void:
 	name_input.add_theme_stylebox_override("normal",Style.box(Color("14232f"),Color("51616b")))
 	name_input.add_theme_stylebox_override("focus",Style.box(Color.TRANSPARENT,Style.GOLD))
 	Style.place(frame,name_input,Rect2(44,148,416,54))
-	Style.button(frame,"Cancel",Rect2(44,240,196,54),_cancel_name)
-	var create := Style.button(frame,"Create",Rect2(264,240,196,54),_create,true)
+	Style.escape_button(frame,_cancel_name)
+	var create := Style.button(frame,"Create",Rect2(154,240,196,54),_create,true)
 	name_input.text_changed.connect(func(value: String):
 		_update_name_check(value,count,create)
 	)
@@ -120,6 +122,7 @@ func _cancel_name() -> void:
 	naming.hide()
 	naming.queue_free()
 	naming = null
+	selection.show()
 	for button in selection.find_children("*","Button",true,false):
 		button.focus_mode = Control.FOCUS_ALL
 	selected_card.grab_focus()
@@ -209,24 +212,25 @@ func _show_saves() -> void:
 		return
 	home.hide()
 	shade.set_shader_parameter("select_screen",true)
-	load_panel = Control.new()
+	load_panel = Panel.new()
+	load_panel.add_theme_stylebox_override("panel",Style.window_box())
 	load_panel.name = "SavedCharacters"
 	var width := SavedCharacter.WIDTH
 	var stride := SavedCharacter.HEIGHT+9
 	var height := 210+stride*mini(5,runs.size())
-	Style.place(self,load_panel,Rect2((1280-width)/2.0,(720-height)/2.0,width,height))
-	Style.label(load_panel,"Load Game",Rect2(0,0,width,66),48,Style.IVORY,true,1)
-	Style.ornament(load_panel,Vector2(width/2.0,80),302)
-	var heading := Style.label(load_panel,"CHARACTER",Rect2(SavedCharacter.HERO_X,90,200,40),15,Style.GOLD)
+	Style.place(self,load_panel,Rect2((1280-width)/2.0-32,(720-height)/2.0-12,width+64,height+24))
+	Style.label(load_panel,"Load Game",Rect2(32,10,width,66),48,Style.IVORY,true,1)
+	Style.ornament(load_panel,Vector2(width/2.0+32,85),302)
+	var heading := Style.label(load_panel,"CHARACTER",Rect2(32+SavedCharacter.HERO_X,90,200,40),15,Style.GOLD)
 	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	Style.label(load_panel,"LEVEL",Rect2(SavedCharacter.LEVEL_X-48,90,96,40),15,Style.GOLD)
-	heading = Style.label(load_panel,"CURRENT MAP",Rect2(SavedCharacter.MAP_X,90,200,40),15,Style.GOLD)
+	Style.label(load_panel,"LEVEL",Rect2(32+SavedCharacter.LEVEL_X-48,90,96,40),15,Style.GOLD)
+	heading = Style.label(load_panel,"CURRENT MAP",Rect2(32+SavedCharacter.MAP_X,90,200,40),15,Style.GOLD)
 	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	var scroll := ScrollContainer.new()
 	scroll.follow_focus = true
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
-	Style.place(load_panel,scroll,Rect2(0,134,width+24,height-210))
+	Style.place(load_panel,scroll,Rect2(32,134,width+24,height-210))
 	var list := VBoxContainer.new()
 	list.add_theme_constant_override("separation",9)
 	scroll.add_child(list)
@@ -241,7 +245,7 @@ func _show_saves() -> void:
 		list.add_child(row)
 		row.setup(card,runs[id],_resume,_ask_delete)
 		rows.append(row)
-	Style.button(load_panel,"Back",Rect2(0,height-54,164,50),_back)
+	Style.escape_button(load_panel,_back)
 	load_status = Style.label(load_panel,status.text,Rect2(185,height-54,width-185,50),16,Style.SILVER)
 	load_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 
@@ -251,6 +255,7 @@ func _ask_delete(data: Dictionary, row: SavedCharacter) -> void:
 	delete_row = row
 	for button in load_panel.find_children("*","Button",true,false):
 		button.focus_mode = Control.FOCUS_NONE
+	load_panel.hide()
 	delete_prompt = ColorRect.new()
 	add_child(delete_prompt)
 	var frame := Style.inventory_frame(delete_prompt,"Delete character?",Vector2(556,342))
@@ -262,8 +267,8 @@ func _ask_delete(data: Dictionary, row: SavedCharacter) -> void:
 	title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	Style.label(frame,"%s   ·   Level %d" % [hero,data.level],Rect2(20,137,516,28),17,Style.SILVER)
 	Style.label(frame,"This permanently deletes the character and their inventory.\nYour shared stash will be kept.",Rect2(12,178,532,62),16,Style.IVORY)
-	var no := Style.button(frame,"No",Rect2(52,260,214,52),_cancel_delete,true)
-	var yes := Style.button(frame,"Yes",Rect2(290,260,214,52),_confirm_delete.bind(data))
+	var no := Style.escape_button(frame,_cancel_delete)
+	var yes := Style.button(frame,"Delete character",Rect2(171,260,214,52),_confirm_delete.bind(data))
 	yes.add_theme_stylebox_override("hover",Style.box(Color("572a29"),Color("f2aa98")))
 	no.grab_focus()
 
@@ -273,6 +278,7 @@ func _cancel_delete() -> void:
 	delete_prompt.hide()
 	delete_prompt.queue_free()
 	delete_prompt = null
+	load_panel.show()
 	delete_row.grab_focus()
 	delete_row = null
 

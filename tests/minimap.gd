@@ -20,6 +20,50 @@ func press(key: Key) -> void:
 		await process_frame
 	await process_frame
 
+func click(button: Button) -> void:
+	var move := InputEventMouseMotion.new()
+	move.position = button.get_global_rect().get_center()
+	root.push_input(move,true)
+	for down in [true,false]:
+		var event := InputEventMouseButton.new()
+		event.button_index = MOUSE_BUTTON_LEFT
+		event.position = move.position
+		event.pressed = down
+		root.push_input(event,true)
+		await process_frame
+	await process_frame
+
+func check_map_buttons(ui) -> void:
+	var arena = ui.get_parent()
+	var before: Array = arena.visited_maps.duplicate()
+	var pages := {"spellbook":"Spells","talents":"Talents","inventory":"Bag"}
+	for action in pages:
+		var button: Button = ui.minimap.menu_buttons[action]
+		check(root.get_visible_rect().encloses(button.get_global_rect()),"Off-screen "+action)
+		await click(button)
+		check(paused and arena.active_controller().hud.page==pages[action],"Wrong menu for "+action)
+		await press(KEY_ESCAPE)
+	await click(ui.minimap.zone_button)
+	var zone = ui.panels.world_map
+	check(paused and zone!=null,"Zone map button did not open map")
+	if not zone:
+		return
+	zone._center()
+	var zoom: float = zone.zoom
+	await click(zone.get_node("BrowseWorld"))
+	var world = ui.panels.portal_menu
+	check(paused and world!=null and not zone.visible,"World map failed to open")
+	if not world:
+		return
+	check(world.has_node("PlayerLocation") and world.court.map_id==ui.minimap.court.map_id,"Missing current region")
+	for id in Court.NAMES.size():
+		check(world.get_node("Map%02d"%id).disabled,"Remote travel allowed")
+	check(arena.visited_maps==before,"Browsing unlocked a waypoint")
+	await press(KEY_ESCAPE)
+	check(paused and zone.visible and zone.zoom==zoom and not ui.panels.portal_menu,"Lost zone map view")
+	await press(KEY_M)
+	check(not paused and not ui.panels.world_map,"Failed to return to game")
+
 func check_fullscreen(ui) -> void:
 	var map = ui.minimap
 	var before: PackedByteArray = map.snapshot()
@@ -72,12 +116,20 @@ func run() -> void:
 		var hero = w.player
 		var rect: Rect2 = map.get_global_rect()
 		check(rect.position.x>=1040 and rect.position.y<30 and rect.end.x<=1280,"Wrong map position")
-		var portal_button: Rect2 = map.portal_button.get_global_rect()
-		check(portal_button.has_point(Vector2(rect.position.x,rect.end.y)),"Town portal button missed the lower left corner")
-		check(portal_button.get_center().distance_to(rect.get_center())>115,"Town portal obscures the chart")
+		var buttons := [map.menu_buttons.spellbook,map.menu_buttons.talents,map.menu_buttons.inventory,map.portal_button,map.zone_button]
+		check(buttons.front().position.is_equal_approx(Vector2(-16,-9)),"Spells moved")
+		check(buttons.back().position.is_equal_approx(Vector2(158,162)),"Zone map moved")
+		var gap: float = buttons[0].position.distance_to(buttons[1].position)
+		for i in buttons.size():
+			var center: Vector2 = buttons[i].get_global_rect().get_center()
+			check(center.distance_to(rect.get_center())>115,"Shortcut obscures the chart")
+			if i>0:
+				check(absf(buttons[i].position.distance_to(buttons[i-1].position)-gap)<0.01,"Uneven minimap spacing")
 		for b in w.find_children("*","Button",true,false):
-			if b.is_visible_in_tree() and b!=map.portal_button:
+			if b.is_visible_in_tree() and b.get_parent()!=map:
 				check(not rect.intersects(b.get_global_rect()),"Map covers "+b.text)
+		check(map.zone_button.get_global_rect().has_point(rect.end),"Map button missed lower right corner")
+		await check_map_buttons(ui)
 		var start: Vector3 = hero.position
 		var initial: int = map.explored.count(255)
 		var start_cell: int = map._cell(start)
@@ -86,7 +138,11 @@ func run() -> void:
 			check(map.portal_known and map.chart.get_shader_parameter("outdoors"),"Village portal or streets missing")
 		else:
 			check(map.explored[map._cell(court.exit_position)]==0,"Unvisited exit visible")
-		check(map.portal_known,"Starting waypoint absent from minimap")
+			check(not map.portal_known,"Locked waypoint visible on minimap")
+			await check_fullscreen(ui)
+			w.visit_waypoint()
+			map._track()
+		check(map.portal_known,"Discovered waypoint absent from minimap")
 		var marker: Vector2 = map.chart.get_shader_parameter("portal_cell")
 		var expected := Vector2(court.waypoint_position.x,court.waypoint_position.z)
 		check((marker/map.SCALE+map.origin).is_equal_approx(expected),"Waypoint marker in wrong place")

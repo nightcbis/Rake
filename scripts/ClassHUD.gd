@@ -1,5 +1,6 @@
 extends CanvasLayer
 
+const Style = preload("res://scripts/MenuStyle.gd")
 const Bindings = preload("res://scripts/Bindings.gd")
 const Flask = preload("res://scripts/Flask.gd")
 const FlaskIcon = preload("res://scripts/FlaskIcon.gd")
@@ -26,7 +27,6 @@ var timers := {}
 var titles := {}
 var icons := {}
 var shortcut_labels := {}
-var menu_buttons: Array[Button] = []
 var book_caption: String
 var travel_key: Label
 var flask_keys: Array[Label] = []
@@ -84,7 +84,6 @@ func set_edge_scale(percent: int, viewport_size: Vector2) -> void:
 	var size := Vector2(factor,factor)
 	top_layer.scale = size
 	bottom_layer.scale = size
-	# Keep the shortcut buttons at their original top margin while they scale.
 	top_layer.position = Vector2(horizontal_offset,TOP_ANCHOR_Y*(1.0-factor))
 	# The dock ends at y=704, leaving its original 16 px bottom margin intact.
 	bottom_layer.position = Vector2(horizontal_offset,BOTTOM_ANCHOR_Y*(1.0-factor))
@@ -105,9 +104,6 @@ func _label(parent: Node, text: String, rect: Rect2, size := 16, color := LIGHT,
 		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_place(parent,label,rect)
 	return label
-
-func _shortcut_rect(index: int) -> Rect2:
-	return Rect2(694+115*index,18,109,38)
 
 func _button(parent: Node, text: String, rect: Rect2, color: Color, pressed: Callable, size := 16) -> Button:
 	var b := Button.new()
@@ -149,11 +145,6 @@ func _build_dock(shortcut: String) -> void:
 		var b := flask_buttons[i]
 		b.add_theme_stylebox_override("normal",_style(key_color,trim,5))
 		b.add_theme_stylebox_override("disabled",_style(key_color.darkened(0.25),trim.darkened(0.45),5))
-	for j in 3:
-		var menu := _button(self,"",_shortcut_rect(j),LIGHT,toggle.bind(["Spells","Talents","Bag"][j]),15)
-		menu.clip_text = true
-		menu_buttons.append(menu)
-		menu.add_theme_stylebox_override("normal",_style(backdrop,trim,6))
 	_refresh_shortcuts()
 
 # All classes share the same six positions, regardless of skill unlocks or form.
@@ -223,16 +214,6 @@ func _refresh_slot(key: String) -> void:
 		buttons[key].button_mask |= MOUSE_BUTTON_MASK_RIGHT
 
 func _refresh_shortcuts() -> void:
-	for i in menu_buttons.size():
-		var action: String = ["spellbook","talents","inventory"][i]
-		var menu := menu_buttons[i]
-		var text: String = Bindings.label(action)+"   "+[book_caption,"Talents","Bag"][i]
-		menu.text = text
-		menu.tooltip_text = text
-		var pixels := 15
-		while pixels>10 and menu.get_theme_font("font").get_string_size(text,HORIZONTAL_ALIGNMENT_LEFT,-1,pixels).x>100:
-			pixels -= 1
-		menu.add_theme_font_size_override("font_size",pixels)
 	_set_key(travel_key,"special_ability",14)
 	_travel_details()
 	for i in flask_keys.size():
@@ -411,7 +392,7 @@ func toggle(which: String) -> void:
 	else:
 		get_tree().paused = true
 		overlay = ColorRect.new()
-		overlay.color = Color("050b13aa")
+		overlay.color = Style.VEIL
 		_place(self,overlay,Rect2(0,0,1280,720))
 		if which=="Talents":
 			var tree := preload("res://scripts/TalentMap.gd").new()
@@ -421,10 +402,10 @@ func toggle(which: String) -> void:
 		_open_book()
 
 func _open_book() -> void:
-	var panel := _panel(overlay,Rect2(73,58,1134,604),PANEL,Color("958768"))
+	var panel := Style.window(overlay,Vector2(1134,604))
 	_label(panel,school,Rect2(34,21,250,27),15,MINT)
 	_label(panel,book_title,Rect2(33,46,440,47),33,LIGHT)
-	_button(panel,"Close   ×",Rect2(995,28,102,39),GOLD,close)
+	Style.escape_button(panel,close)
 	_book(panel)
 
 func _book(_panel_node: Panel) -> void:

@@ -50,8 +50,9 @@ func first_purchase() -> void:
 	check(not chest.buy_button.disabled and chest.session.gold(false)==100,"Withdraw to afford a tab")
 	await button(chest.buy_button)
 	check(chest.session.active_tab==1 and chest.session.gold(false)==0 and chest.buy_button.disabled,"Exact purchase price")
-	check(not chest.save_button.disabled and chest.chest_count.text=="0 / 50","New tab is not empty")
+	check(not chest.undo_button.disabled and chest.chest_count.text=="0 / 50","New tab is not empty")
 	await right_click(chest.bag_slots[2])
+	await button(chest.undo_button)
 	await key(KEY_ESCAPE)
 	check(Save.read_stash()==first and hero.gold==99 and hero.bag.slots[2]=="triune_ember","Escape charged for a tab or moved gear")
 	chest = open_stash()
@@ -72,7 +73,7 @@ func first_purchase() -> void:
 	await button(chest.tab_buttons[1])
 	check(chest.chest_slots[1].item=="Rune" and chest.chest_slots[2].item=="mana","Right click did not target active tab")
 	await frame("purchase")
-	await button(chest.save_button)
+	await key(KEY_ESCAPE)
 	check(not paused and hero.gold==0 and Save.saved_runs().Mage.gold==0,"Tab cost not committed")
 	var saved := Save.read_stash()
 	check(Stash.tab_count(saved)==2 and saved.gold==0 and saved.extra_tabs[0].slots[49]=="triune_ember","Second tab did not persist")
@@ -81,7 +82,7 @@ func first_purchase() -> void:
 	await resume("Mage")
 	chest = open_stash()
 	await button(chest.tab_buttons[1])
-	check(chest.chest_slots[49].item=="triune_ember" and chest.save_button.disabled,"Switching tabs made changes on reload")
+	check(chest.chest_slots[49].item=="triune_ember" and chest.undo_button.disabled,"Switching tabs made changes on reload")
 	await key(KEY_ESCAPE)
 
 func remaining_tabs() -> void:
@@ -93,7 +94,7 @@ func remaining_tabs() -> void:
 	check(Stash.tab_count(chest.session.staged)==2,"Tabs aren't shared")
 	await button(chest.tab_buttons[1])
 	await right_click(chest.chest_slots[2])
-	check(chest.chest_slots[2].item=="mana" and chest.save_button.disabled,"Warrior took mana from a paid tab")
+	check(chest.chest_slots[2].item=="mana" and chest.undo_button.disabled,"Warrior took mana from a paid tab")
 	for i in range(2,10):
 		await button(chest.buy_button)
 		check(chest.session.active_tab==i and chest.session.gold(false)==1000-i*100+100,"Wrong tab or price")
@@ -104,7 +105,7 @@ func remaining_tabs() -> void:
 	await right_click(chest.bag_slots[1])
 	chest.gold_amount.text = "75"
 	await button(chest.deposit)
-	await button(chest.save_button)
+	await button(chest.escape_button)
 	check(not paused and hero.gold==125 and Save.saved_runs().Warrior.gold==125,"Multiple tab charge and deposit")
 	var saved := Save.read_stash()
 	check(Stash.tab_count(saved)==10 and saved.gold==75 and saved.extra_tabs[8].potions==[0,0,3],"Last page not saved")
@@ -129,7 +130,7 @@ func remaining_tabs() -> void:
 	check(chest.session.gold(false)==0 and chest.session.gold(true)==75 and chest.chest_slots[0].item=="triune_ember","Cross-character reload")
 	await frame("full")
 	await right_click(chest.chest_slots[0])
-	await button(chest.save_button)
+	await button(chest.escape_button)
 	check(current_scene.player.bag.slots.has("triune_ember") and Save.read_stash().extra_tabs[8].slots[0]=="","Withdrawal from tab ten")
 
 func run() -> void:

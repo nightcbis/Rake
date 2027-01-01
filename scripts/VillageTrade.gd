@@ -12,7 +12,6 @@ const HINTS := {"Market":"Open shop","Crafting":"Craft items","Well":"Restore he
 @onready var panels = get_parent()
 @onready var player = panels.player
 var hints := {}
-var waypoint_hint: Label
 var dialog: ColorRect
 var stock: Array[String]
 
@@ -31,25 +30,11 @@ func _ready() -> void:
 		stock = Catalog.market_stock(level)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	for site in Village.TARGETS:
-		var hint := Style.label(self,"",Rect2(0,0,158,32),15,Style.GOLD)
-		hint.add_theme_stylebox_override("normal",Style.box(Style.INK,Color("947c50")))
-		hint.hide()
-		hints[site] = hint
-	waypoint_hint = Style.label(self,"",Rect2(0,0,158,32),15,Style.GOLD)
-	waypoint_hint.hide()
+		hints[site] = Style.interaction_hint(self)
 
 func _process(_dt: float) -> void:
 	var camera := get_viewport().get_camera_3d()
 	var pointer: Vector2 = panels.arena.aim_pointer(get_viewport().get_mouse_position())
-	var court = panels.arena.get_node("Court")
-	var waypoint_near: bool = player.position.distance_squared_to(court.waypoint_position) <= 3.25*3.25
-	var waypoint_pointed: bool = court.village_portal_at(pointer)
-	waypoint_hint.visible = waypoint_near or waypoint_pointed
-	if waypoint_hint.visible and not get_tree().paused:
-		waypoint_hint.position = camera.unproject_position(court.portal.global_position+Vector3.UP*0.55)-Vector2(79,44)
-		waypoint_hint.text = "Open world map" if waypoint_near else "Move closer"
-	if get_tree().paused:
-		waypoint_hint.hide()
 	for site in hints:
 		var hint: Label = hints[site]
 		var bounds: AABB = Village.TARGETS[site]
@@ -87,6 +72,8 @@ func interact(pointer: Vector2) -> bool:
 	return false
 
 func close() -> void:
+	if dialog is StashPanel and not dialog.commit_changes():
+		return
 	dialog.hide()
 	dialog.queue_free()
 	dialog = null

@@ -7,6 +7,17 @@ const Gems = Inventory.Gemcraft
 const GearIcon = preload("res://scripts/GearIcon.gd")
 const GemIcon = preload("res://scripts/GemIcon.gd")
 
+class GearRow extends Button:
+	var id: String
+	var panels
+	var worn: bool
+
+	func _make_custom_tooltip(_description: String) -> Object:
+		var tooltip := preload("res://scripts/ItemTooltip.gd").new()
+		tooltip.player_level = panels.arena.population.level
+		tooltip.gear(id,"",panels.ui.chosen_class,worn)
+		return tooltip
+
 var panels
 var bag: Inventory
 var changed: Callable
@@ -64,7 +75,11 @@ func refresh() -> void:
 			var contents := Catalog.gem_slots(id)
 			if contents.is_empty():
 				continue
-			var row := Style.button(gear,"",Rect2(),_select_gear.bind(locations.size()))
+			var row := GearRow.new()
+			row.id = id
+			row.panels = panels
+			row.worn = worn
+			Style.button(gear,"",Rect2(),_select_gear.bind(locations.size()),false,row)
 			row.custom_minimum_size.y = 58
 			row.tooltip_text = Catalog.tooltip(id,panels.ui.chosen_class)
 			locations.append(Vector2i(int(worn),i))

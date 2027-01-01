@@ -49,10 +49,11 @@ func run() -> void:
 				a.souls = 33
 			"Druid":
 				check(a.attack("Q",w.player.position),"Could not transform before portal")
+		var first_zone := {}
 		for lap in 2:
 			var court = w.get_node("Court")
 			var old_id: int = court.map_id
-			check(court.portal.visible and ui.minimap.portal_known,"Starting waypoint missing")
+			check(court.portal.visible and not ui.minimap.portal_known,"Locked waypoint visible on map")
 			check(old_id not in w.visited_maps,"Map unlocked just by arriving")
 			w.visit_waypoint()
 			# Stage the last guardian. Full movement and all six fights run in dungeon.gd.
@@ -88,6 +89,8 @@ func run() -> void:
 				a = w.active_controller()
 				court = w.get_node("Court")
 				check(court.portal.visible and ui.minimap.portal_known and w.maps_cleared==lap+1 and w.map_credited,"Repeated credit on load")
+			if lap==0:
+				first_zone = Save.capture_zone(ui)
 			var before := Save.capture_hero(ui)
 			var points: int = a.points() if a else 0
 			w.enter_portal(Court.VILLAGE)
@@ -119,19 +122,24 @@ func run() -> void:
 			ui = w.get_node("GameUI")
 			a = w.active_controller()
 			check(not paused and ui.chosen_class==who and court.map_id in range(Court.COMBAT_COUNT) and court.map_id!=old_id,who+" did not enter a new map")
-			check(w.maps_cleared==lap+1 and w.cleared==0 and w.total_seals()==(lap+1)*Court.SEALS,"Incorrect total seals")
-			check(court.portal.visible and ui.minimap.portal_known and ui.minimap.explored[ui.minimap._cell(court.exit_position)]==0,"Stale map discovery")
-			check(w.intro and w.guarding and w.player.position.distance_to(court.spawn_points[0])<0.2,"Unsafe arrival")
+			check(w.maps_cleared==lap+1 and w.cleared==(0 if lap==0 else first_zone.cleared) and w.total_seals()==(lap+1)*Court.SEALS,"Incorrect total seals")
+			check(court.portal.visible and ui.minimap.portal_known == (court.map_id in w.visited_maps),"Stale map discovery")
+			check(w.player.position.distance_to(court.arrival_position(Court.VILLAGE))<0.2,"Unsafe arrival")
 			check(w.life==before.life and w.player.bag.worn.has(boots) and w.player.speed==7 and ui.panels.flasks[0].charges==2 and ui.panels.flasks[1].charges==1,who+" lost health or items")
 			check(w.population.level==before.level and w.population.xp==before.xp and w.population.xp_per_level==460 and w.player.passives.chosen==before.passives,who+" lost XP or talents")
 			if a:
 				check(a.points()==points,who+" lost skill points")
-				check(a.battle.boss!=null and a.battle.enemies.size()==(20 if court.dungeon else 21),who+" missing new encounter")
+				if lap==0:
+					check(w.intro and w.guarding and a.battle.boss!=null and a.battle.enemies.size()==20,who+" missing new encounter")
+				else:
+					check(court.map_seed==first_zone.map_seed and court.dungeon.boss_defeated and w.map_credited,who+" reset cleared encounter")
+					check(a.battle.enemies.size()==first_zone.enemies.size() and not w.guarding,who+" respawned enemies")
 			match who:
 				"Mage": check(a.levels[0]==1 and a.prepared_spell=="Fireball" and a.fire_time()>55,"Mage shield or recipe")
 				"Necromancer":
 					check(a.souls==before.souls and a.battle.allies.size()==1 and a.battle.allies[0].hp==3 and a.battle.allies[0].body.position.distance_to(w.player.position)<3,"Lost minion")
-					check(a.battle.corpses.is_empty() and a.battle.loot.is_empty(),"Remains leaked into next map")
+					check(a.battle.corpses.size()==(0 if lap==0 else first_zone.corpses.size()),"Wrong zone corpses")
+					check(a.battle.loot.size()==(0 if lap==0 else first_zone.loot.size()),"Wrong zone souls")
 				"Warrior","Rogue": check(a.ranks[0]==1,who+" talent reset")
 				"Druid": check(a.ranks[0]==1 and a.wolf_form and a.wolf.visible and a.hud.titles.M2.text=="Rend","Druid form or talent reset")
 		root.remove_child(w)

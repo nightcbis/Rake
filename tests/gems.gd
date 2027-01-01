@@ -202,14 +202,14 @@ func check_station() -> void:
 	station._talents()
 	await process_frame
 	var map = world.mage.hud.overlay.get_child(0)
-	await click(map._pos(100))
+	await click(map.get_global_transform()*map._pos(100))
 	check(map.selected==100 and not map.learn.disabled,"Socket selection")
 	await frame("tree")
 	await button(map.learn)
 	check(is_equal_approx(hero.travel_recharge(),1.9),"Blink cooldown")
 	await button(map.learn)
 	check(gems.available(Gems.RUNE)==2 and hero.travel_recharge()==2.0,"Rune removal")
-	await drag_item(map.carried_rune,map._pos(100))
+	await drag_item(map.carried_rune,map.get_global_transform()*map._pos(100))
 	check(gems.available(Gems.RUNE)==1 and gems.sockets.has(100),"Passive view drag failed")
 	world.mage.hud.close()
 	await process_frame
@@ -268,7 +268,7 @@ func check_drags(inventory,bag) -> void:
 		await mouse(start_pos,false)
 		return
 	var map = inventory.rune_map
-	move.position = map.global_position+map._pos(103)
+	move.position = map.get_global_transform()*map._pos(103)
 	move.relative = move.position-start_pos
 	root.push_input(move,true)
 	await process_frame

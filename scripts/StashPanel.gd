@@ -24,7 +24,8 @@ var deposit: Button
 var withdraw: Button
 var gold_amount: LineEdit
 var status: Label
-var save_button: Button
+var escape_button: Button
+var undo_button: Button
 var selected_slot: Slot
 var tab_buttons: Array[Button] = []
 var tab_label: Label
@@ -34,20 +35,17 @@ func open(owner_panels, on_close: Callable) -> void:
 	panels = owner_panels
 	close = on_close
 	name = "StashPanel"
-	size = Vector2(1280,720)
-	color = Color("030910bc")
-	frame = Panel.new()
-	frame.add_theme_stylebox_override("panel",Style.box(Color("0b141dfc"),Color("aa905e"),10))
-	Style.place(self,frame,Rect2(32,52,1216,616))
+	frame = Style.window(self,Vector2(1216,616))
 	frame.draw.connect(_lines)
 	var hero: String = panels.ui.chosen_class
 	var nickname: String = panels.player.bag.character_name
 	var identity := nickname+"   ·   "+hero if nickname else hero
 	bag_count = _heading(LEFT,BAG_WIDTH,"Backpack",identity)
 	chest_count = _heading(RIGHT,STASH_WIDTH,"Shared Stash","")
-	Style.button(frame,"Esc   ·   Cancel",Rect2(791,544,181,46),close).add_theme_font_size_override("font_size",17)
-	save_button = Style.button(frame,"Save & Close",Rect2(988,544,200,46),_save,true)
-	save_button.disabled = true
+	chest_count.position.x -= 100
+	escape_button = Style.escape_button(frame,close,10)
+	undo_button = Style.button(frame,"Undo changes",Rect2(982,544,206,46),_undo)
+	undo_button.disabled = true
 	status = Style.label(frame,"",Rect2(LEFT,565,743,29),15,Style.SILVER)
 	status.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	var original := Save.read_stash()
@@ -131,7 +129,7 @@ func _refresh_tabs() -> void:
 	var full := count==Stash.MAX_TABS
 	buy_button.disabled = full or session.gold(false)<Stash.TAB_PRICE
 	buy_button.text = "All tabs unlocked" if full else "+ Buy tab  ·  %d gold" % Stash.TAB_PRICE
-	buy_button.tooltip_text = "" if full else "Spend %d backpack gold to add %d shared slots. Save & Close to confirm." % [Stash.TAB_PRICE,Stash.CAPACITY]
+	buy_button.tooltip_text = "" if full else "Spend %d backpack gold to add %d shared slots. Esc keeps changes." % [Stash.TAB_PRICE,Stash.CAPACITY]
 
 func _select_tab(index: int) -> void:
 	if session.select_tab(index):
@@ -182,12 +180,12 @@ func _refresh() -> void:
 	chest_gold.text = "Gold   %d" % session.gold(true)
 	deposit.disabled = session.gold(false)==0
 	withdraw.disabled = session.gold(true)==0
-	save_button.disabled = not session.changed()
+	undo_button.disabled = not session.changed()
 	var price := Stash.tab_cost(session.original,session.staged)
 	if price>0:
-		_message("New tabs cost %d gold. Save & Close to confirm or Esc to cancel all changes." % price)
+		_message("New tabs cost %d gold. Esc keeps changes." % price)
 	else:
-		_message("All characters share these tabs and the gold in the stash." if save_button.disabled else "Unsaved changes. Esc cancels all transfers.")
+		_message("All characters share these tabs and the gold in the stash." if undo_button.disabled else "Esc keeps all transfers.")
 
 func _message(message: String, warning := false) -> void:
 	status.text = message
@@ -231,8 +229,16 @@ func _move(source: Slot, target: Slot) -> void:
 	session.move(source.in_stash,source.index,target.in_stash,target.index)
 	_refresh()
 
-func _save() -> void:
+func _undo() -> void:
+	session = Stash.new(panels,session.original)
+	for slot in bag_slots+chest_slots:
+		slot.session = session
+	_refresh()
+
+func commit_changes() -> bool:
+	if not session or not session.changed():
+		return true
 	if Save.save_transfer(panels.ui,session.original,session.staged,session.backpack)==OK:
-		close.call()
-	else:
-		_message("Could not save. Reopen the stash and try again.",true)
+		return true
+	_message("Transfer failed. Try again or undo changes to leave the stash.",true)
+	return false

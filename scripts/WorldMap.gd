@@ -18,11 +18,14 @@ var dragging := false
 var scale_text: Label
 var show_portal := false
 var objectives := {}
-var pins: Node2D
+var pins := Node2D.new()
+var roads := {}
+var reset_prompt: ColorRect
+var escape_button: Button
 
-func open(map: Minimap, close: Callable) -> void:
+func open(map: Minimap, close: Callable, browse: Callable) -> void:
 	name = "WorldMap"
-	size = Vector2(1280,720)
+	Style.inset_map(self)
 	# Freeze on the last gameplay position. Panning only ever changes the view.
 	var known := map.snapshot()
 	show_portal = map.portal_known
@@ -35,8 +38,9 @@ func open(map: Minimap, close: Callable) -> void:
 		lo = lo.min(point)
 		hi = hi.max(point)
 	bounds = Rect2(Vector2(lo),Vector2(hi-lo+Vector2i.ONE))
+	if show_portal:
+		bounds = bounds.expand(map.chart.get_shader_parameter("portal_cell"))
 	player_cell = map.chart.get_shader_parameter("focus")
-	fit_zoom = minf(13.0,minf((AREA.size.x-160)/bounds.size.x,(AREA.size.y-90)/bounds.size.y))
 	atlas = map.chart.duplicate()
 	atlas.set_shader_parameter("expanded",true)
 	atlas.set_shader_parameter("chart_size",AREA.size)
@@ -50,7 +54,13 @@ func open(map: Minimap, close: Callable) -> void:
 	marker.scale = Vector2.ONE*1.35
 	marker.draw.connect(_draw_marker)
 	var court = map.court
-	var title := Style.label(self,court.NAMES[court.map_id],Rect2(45,15,534,64),35,Style.IVORY,true)
+	for road in court.travel_portals:
+		if road.id not in court.known_roads:
+			continue
+		var cell := (Vector2(road.position.x,road.position.z)-map.origin)*Minimap.SCALE
+		roads[cell] = court.NAMES[road.id]
+		bounds = bounds.expand(cell)
+	var title := Style.label(self,court.NAMES[court.map_id],Rect2(40,8,540,48),32,Style.IVORY,true)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	var fraction := 100.0*known.count(255)/maxi(1,map.terrain.count(255))
 	var progress := "%.1f%% explored" % fraction
@@ -67,15 +77,18 @@ func open(map: Minimap, close: Callable) -> void:
 			var target := (Vector2(site.x,site.z)-map.origin)*Minimap.SCALE
 			objectives[target] = true
 			bounds = bounds.expand(target)
-			fit_zoom = minf(13.0,minf((AREA.size.x-160)/bounds.size.x,(AREA.size.y-90)/bounds.size.y))
-		pins = Node2D.new()
-		panel.add_child(pins)
-		panel.move_child(pins,0)
-		pins.draw.connect(_draw_objectives)
 	elif court.map_id != court.VILLAGE:
 		progress += "     ·     %d / %d seals" % [map.arena.cleared, court.SEALS]
-	Style.label(self,progress,Rect2(660,25,389,45),18,Style.SILVER)
-	Style.button(self,Bindings.label("world_map")+"   Close",Rect2(1072,23,164,47),close)
+	panel.add_child(pins)
+	panel.move_child(pins,0)
+	pins.draw.connect(_draw_objectives)
+	fit_zoom = minf(13.0,minf((AREA.size.x-200)/bounds.size.x,(AREA.size.y-115)/bounds.size.y))
+	Style.label(self,progress,Rect2(42,52,530,31),16,Style.SILVER).horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	if court.map_id!=court.VILLAGE:
+		var reset := Style.button(self,"Reset zone",Rect2(692,23,174,47),_confirm_reset.bind(map.arena))
+		reset.name = "ResetZone"
+	Style.button(self,"World map",Rect2(882,23,174,47),browse).name = "BrowseWorld"
+	escape_button = Style.escape_button(self,close)
 	Style.label(self,"You",Rect2(65,664,53,33),17,Style.IVORY)
 	Style.label(self,"Drag to pan      ·      Scroll to zoom",Rect2(134,664,333,33),16,Style.SILVER)
 	if show_portal:
@@ -88,6 +101,26 @@ func open(map: Minimap, close: Callable) -> void:
 	Style.place(self,compass,Rect2(1140,114,94,94))
 	compass.draw.connect(_compass.bind(compass))
 	_fit()
+
+func _confirm_reset(arena) -> void:
+	if reset_prompt:
+		return
+	escape_button.hide()
+	reset_prompt = ColorRect.new()
+	reset_prompt.color = Color("03090dcc")
+	Style.place(self,reset_prompt,Rect2(Vector2.ZERO,size))
+	var box := Panel.new()
+	box.add_theme_stylebox_override("panel",Style.window_box())
+	Style.place(reset_prompt,box,Rect2(346,226,588,268))
+	Style.label(box,"Reset this zone?",Rect2(20,18,548,50),30,Style.IVORY,true)
+	Style.label(box,"Enemies and chests will respawn. Uncollected loot, explored\nterrain and portal markers in this zone will be lost.\nYour character, waypoints and other zones will stay as they are.",Rect2(15,77,558,92),16,Style.SILVER)
+	Style.escape_button(box,cancel_reset).grab_focus()
+	Style.button(box,"Reset zone",Rect2(195,192,198,48),arena.reset_zone,true).name = "ConfirmReset"
+
+func cancel_reset() -> void:
+	reset_prompt.queue_free()
+	reset_prompt = null
+	escape_button.show()
 
 func _fit() -> void:
 	focus = bounds.get_center()
@@ -103,8 +136,7 @@ func _update_view() -> void:
 	focus = focus.clamp(bounds.position,bounds.end)
 	atlas.set_shader_parameter("focus",focus)
 	atlas.set_shader_parameter("zoom",zoom)
-	if pins:
-		pins.queue_redraw()
+	pins.queue_redraw()
 	marker.position = AREA.size/2.0+(player_cell-focus)*zoom
 	scale_text.text = "%d m" % _metres()
 	queue_redraw()
@@ -130,7 +162,7 @@ func _metres() -> int:
 	return 1
 
 func _draw() -> void:
-	draw_rect(Rect2(Vector2.ZERO,size),Color("0c151d"))
+	Style.draw_map_window(self)
 	draw_rect(AREA.grow(1),Color("837457"),false,1)
 	if show_portal:
 		draw_arc(Vector2(745,681),7,0,TAU,32,Color("66fff2"),2.5,true)
@@ -158,6 +190,26 @@ func _draw_objectives() -> void:
 			pins.draw_circle(at+Vector2(side*4,-2),2.6,Style.INK,true,-1,true)
 			pins.draw_line(at+Vector2(side*2,6),at+Vector2(side*2,10),Style.INK,1.5)
 		pins.draw_string(get_theme_default_font(),at+Vector2(-55,-23),"Final boss",HORIZONTAL_ALIGNMENT_CENTER,110,15,hue)
+
+	# Inter-zone roads live only on this overlay, never in the shared fog shader.
+	var font := get_theme_default_font()
+	var labels: Array[Rect2] = []
+	for cell: Vector2 in roads:
+		var at := AREA.size/2.0+(cell-focus)*zoom
+		if not Rect2(Vector2.ZERO,AREA.size).has_point(at):
+			continue
+		var color := Color("78bcff")
+		pins.draw_circle(at,12,Style.INK)
+		pins.draw_circle(at,10,color,false,2,true)
+		pins.draw_arc(at,6,0.3,5.5,24,color,2,true)
+		var text: String = roads[cell]
+		var width := font.get_string_size(text,HORIZONTAL_ALIGNMENT_LEFT,-1,14).x+18
+		var tag := Rect2(clampf(at.x-width/2,2,AREA.size.x-width-2),at.y-42,width,23)
+		if tag.position.y<2 or labels.any(func(other): return other.intersects(tag)):
+			tag.position.y = at.y+17
+		labels.append(tag)
+		pins.draw_rect(tag,Style.INK)
+		pins.draw_string(font,tag.position+Vector2(0,17),text,HORIZONTAL_ALIGNMENT_CENTER,width,14,color)
 
 func _draw_marker() -> void:
 	marker.draw_circle(Vector2.ZERO,16,Color("07141c99"))

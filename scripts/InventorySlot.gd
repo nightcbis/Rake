@@ -33,6 +33,7 @@ var drag_pointer := Vector2.INF
 signal moved(source: Button, destination: Button)
 signal socket_requested(source: Button, destination: Button, socket: int)
 signal context_pressed
+signal preparing_tooltip(tooltip: ItemTooltip, id: String)
 
 func _ready() -> void:
 	set_process_input(false)
@@ -194,16 +195,21 @@ func _drop_data(at: Vector2, data: Variant) -> void:
 	else:
 		moved.emit(data,self)
 
+func _new_tooltip() -> ItemTooltip:
+	var tooltip := ItemTooltip.new()
+	preparing_tooltip.emit(tooltip,item)
+	return tooltip
+
 func _make_custom_tooltip(description: String) -> Object:
 	if item.is_empty():
 		return null
 	if Gems.is_item(item):
-		var tooltip := ItemTooltip.new()
+		var tooltip := _new_tooltip()
 		tooltip.stone(_icon(),item)
 		return tooltip
 	if flask_kind>=0:
 		var title: String = Flask.TITLES[flask_kind]
-		var tooltip := ItemTooltip.new()
+		var tooltip := _new_tooltip()
 		tooltip.potion(_icon(),title,description.trim_prefix(title+"   ·   "),tint)
 		return tooltip
 	if not comparison_hero or not Catalog.ITEMS.has(item):
@@ -211,6 +217,7 @@ func _make_custom_tooltip(description: String) -> Object:
 	var equipment := comparison_bag if comparison_bag else bag
 	var worn := not kind.is_empty()
 	var current := equipment.equipped_in(Catalog.ITEMS[item].slot) if equipment and not worn else ""
-	var tooltip := ItemTooltip.new()
+	var tooltip := _new_tooltip()
+	tooltip.player_level = get_tree().current_scene.population.level
 	tooltip.gear(item,current,comparison_hero,worn)
 	return tooltip

@@ -39,11 +39,13 @@ func _open_book() -> void:
 	shade.color = overlay.color
 	overlay.color = Color.TRANSPARENT
 	_place(overlay,shade,Rect2(0,0,1280,490))
-	var panel := _panel(overlay,Rect2(83,18,1114,466),PANEL,trim)
+	var panel := Panel.new()
+	panel.add_theme_stylebox_override("panel",Style.window_box())
+	_place(overlay,panel,Rect2(83,18,1114,466))
 	_label(panel,school,Rect2(25,9,202,21),13,MINT)
 	_label(panel,book_title,Rect2(24,25,209,38),27,LIGHT)
 	_label(panel,"Drag a skill onto the hotbar to equip it. Equipped skills swap places.",Rect2(235,10,570,26),16,GOLD)
-	_button(panel,"Close   ×",Rect2(994,17,97,37),GOLD,close)
+	Style.escape_button(panel,close,16)
 	_book(panel)
 	for slot in DOCK_KEYS:
 		var target := _panel(overlay,buttons[slot].get_global_rect(),Color("f6dc8321"),GOLD)

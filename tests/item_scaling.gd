@@ -51,6 +51,24 @@ func check_equipment() -> void:
 	var weapon := Catalog.unique_at_level("threefold_agony",51)
 	var hood := Catalog.unique_at_level("forecast_rot",51)
 	var chest := Catalog.unique_at_level("dead_union",51)
+	var slot = ui.panels.inventory_panel.slots[2]
+	slot.display_item(weapon,null)
+	for level in [50,51,52]:
+		arena.population.level = level
+		var tip = slot._make_custom_tooltip(slot.tooltip_text)
+		var label: Label = tip.find_child("ItemLevel",true,false)
+		var expected := Color("ff5252") if level<51 else Color("f6ecd7")
+		check(label.text=="Item level 51" and label.get_theme_color("font_color")==expected,"Wrong level highlight at player level %d" % level)
+		check(tip.find_child("ItemType",true,false).get_theme_color("font_color")==Color("f6ecd7"),"Usable scythe type shown in red")
+		tip.free()
+	for id in ["triune_ember","iron_encore"]:
+		slot.display_item(id,null)
+		var tip = slot._make_custom_tooltip(slot.tooltip_text)
+		var kind: Label = tip.find_child("ItemType",true,false)
+		check(kind.text==Catalog.gear_type(id) and kind.get_theme_color("font_color")==Color("ff5252"),"Missing type warning for "+id)
+		check(tip.find_child("ItemLevel",true,false).get_theme_color("font_color")==Color("f6ecd7"),"Type warning changed level color")
+		tip.free()
+	arena.population.level = 51
 	var health: float = arena.max_life
 	for id in [weapon,hood,chest]:
 		bag.slots[2] = id

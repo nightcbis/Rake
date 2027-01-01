@@ -276,6 +276,7 @@ func trade() -> void:
 	check(chest.session.gold(true)==9 and chest.deposit.disabled and chest.session.staged.potions[0]==5,"Shift should transfer the entire stack")
 	await drag(chest.bag_slots[6],chest.chest_slots[49].get_global_rect().get_center())
 	check(chest.chest_slots[49].item=="sword" and chest.bag_slots[6].item=="","Gear drop in final stash cell")
+	await button(chest.undo_button)
 	await key(KEY_ESCAPE)
 	check(w.player.gold==9 and Save.read_stash().gold==0 and w.player.bag.slots[6]=="sword" and panels.flasks[0].charges==5,"Cancel changed inventory")
 	await visit("Stash",-1.7)
@@ -287,7 +288,7 @@ func trade() -> void:
 	await button(chest.bag_slots[6])
 	await drag(chest.chest_slots[2],chest.chest_slots[49].get_global_rect().get_center())
 	await drag(chest.bag_slots[2],chest.bag_slots[17].get_global_rect().get_center())
-	await button(chest.save_button)
+	await key(KEY_ESCAPE)
 	check(not paused and w.player.gold==7 and panels.flasks[0].charges==4,"Stash deposit")
 	var saved := Save.read_stash()
 	check(saved.gold==2 and saved.potions==[1,1,0] and saved.slots[49]=="sword" and saved.slots[0]=="health","Incorrect stash contents")
@@ -301,11 +302,11 @@ func trade() -> void:
 	chest = shop.dialog
 	check(chest.session.gold(true)==2 and chest.chest_slots[49].item=="sword" and chest.bag_slots[3].item=="vest","Wrong character inventory or stash")
 	await button(chest.chest_slots[1])
-	check(chest.session.staged.potions[1]==1 and chest.save_button.disabled,"Warrior took an unusable flask")
+	check(chest.session.staged.potions[1]==1 and chest.undo_button.disabled,"Warrior took an unusable flask")
 	await button(chest.withdraw)
 	await button(chest.chest_slots[0])
 	await drag(chest.chest_slots[49],chest.bag_slots[12].get_global_rect().get_center())
-	await button(chest.save_button)
+	await button(chest.escape_button)
 	check(current_scene.player.gold==1 and Save.read_stash().gold==1,"Warrior withdrawal")
 	check(current_scene.player.bag.slots.count("sword")==2 and Save.read_stash().slots[49]=="","Shared gear transfer")
 	await resume("Mage-2")
@@ -384,7 +385,7 @@ func recovery() -> void:
 	file.close()
 	await visit("Stash",-1.7)
 	var shop = current_scene.get_node("GameUI").panels.trade
-	check(shop.dialog.save_button.disabled and Save.read_stash().is_empty(),"Damaged stash could be overwritten")
+	check(shop.dialog.undo_button.disabled and Save.read_stash().is_empty(),"Damaged stash could be overwritten")
 	await key(KEY_ESCAPE)
 	check(Save.saved_runs().size()==3,"Damaged stash hid character slots")
 
@@ -427,7 +428,7 @@ func market_cycle() -> void:
 	for value in ["-3","0","2.5","bad","2503"]:
 		chest.gold_amount.text = value
 		await button(chest.deposit)
-		check(chest.session.gold(true)==0 and chest.save_button.disabled,"Invalid deposit accepted")
+		check(chest.session.gold(true)==0 and chest.undo_button.disabled,"Invalid deposit accepted")
 	chest.gold_amount.text = "1234"
 	await button(chest.deposit)
 	chest.gold_amount.text = "234"
@@ -441,7 +442,7 @@ func market_cycle() -> void:
 	await button(reserve)
 	await button(reserve)
 	check(reserve.item=="" and chest.session.staged.potions==[0,0,2],"Stashed reserve should release the backpack slot")
-	await button(chest.save_button)
+	await button(chest.escape_button)
 	check(Save.read_stash().gold==1000 and Save.saved_runs().Mage.gold==1502,"Bulk transfer not committed")
 	check(ui.panels.potion_stacks[2].charges==0 and ui.panels.flasks[1].charges==3,"Deposit changed Mana")
 	check(not Save.capture_hero(ui).has("market_stock"),"Village offers added to portal luggage")
@@ -465,7 +466,7 @@ func market_cycle() -> void:
 	await visit("Stash",-1.7)
 	chest = ui.panels.trade.dialog
 	await button(chest.chest_slots[0])
-	await button(chest.save_button)
+	await button(chest.escape_button)
 	check(ui.panels.flasks[1].charges==5 and Save.read_stash().potions[2]==1,"Shared Rage was not usable by Warrior")
 	for path in [Save.slot_for("Mage"),Save.slot_for("Warrior"),Save.stash_path()]:
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(path))

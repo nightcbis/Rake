@@ -63,7 +63,11 @@ void fragment() {
 		COLOR = vec4(color,1.0-smoothstep(77.0,84.0,radius));
 	}
 	if (portal_known) {
-		vec2 delta = (cell-portal_cell)*zoom;
+		vec2 target = (portal_cell-focus)*zoom;
+		if (!expanded && length(target)>68.0) {
+			target = normalize(target)*68.0;
+		}
+		vec2 delta = pixel-target;
 		float dist = length(delta*vec2(1.0,0.82));
 		float ring = 1.0-smoothstep(0.9,2.1,abs(dist-6.0));
 		COLOR.rgb = mix(COLOR.rgb,vec3(0.025,0.10,0.16),1.0-smoothstep(7.5,9.5,dist));

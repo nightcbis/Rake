@@ -20,12 +20,14 @@ var footer: Control
 var swap_footer: Control
 var sensitivity: HSlider
 var percent: Label
+var escape_button: Button
+var dirty := false
 
 func _init(game_ui) -> void:
 	ui = game_ui
 	name = "Controls"
 	hide()
-	add_theme_stylebox_override("panel",Style.box(Style.INK,Color("947c50"),10))
+	add_theme_stylebox_override("panel",Style.window_box())
 	Style.label(self,"Controls",Rect2(0,8,860,52),35,Style.IVORY,true)
 	Style.ornament(self,Vector2(430,66),350)
 	Style.label(self,"Mouse sensitivity",Rect2(88,78,180,36),18,Style.IVORY)
@@ -53,15 +55,16 @@ func _init(game_ui) -> void:
 	status = Style.label(self,HELP,Rect2(12,536,836,32),16,Style.SILVER)
 	footer = Control.new()
 	Style.place(self,footer,Rect2(0,577,860,46))
-	Style.button(footer,"Restore defaults",Rect2(34,0,234,44),_defaults)
-	Style.button(footer,"Save controls",Rect2(313,0,234,44),_save,true)
-	Style.button(footer,"Esc   ·   Back",Rect2(592,0,234,44),_back)
+	Style.button(footer,"Restore defaults",Rect2(175,0,234,44),_defaults)
+	Style.button(footer,"Undo changes",Rect2(451,0,234,44),open)
+	escape_button = Style.escape_button(self,_escape,14)
 	swap_footer = Control.new()
 	Style.place(self,swap_footer,footer.get_rect())
 	Style.button(swap_footer,"Swap bindings",Rect2(175,0,234,44),_swap,true)
 	Style.button(swap_footer,"Cancel",Rect2(451,0,234,44),_refresh)
 
 func open() -> void:
+	dirty = false
 	draft = Bindings.current()
 	sensitivity.set_value_no_signal(ui.mouse_sensitivity)
 	percent.text = "%d%%" % sensitivity.value
@@ -70,10 +73,16 @@ func open() -> void:
 
 func _sensitivity_changed(value: float) -> void:
 	percent.text = "%d%%" % value
-	status.text = "Save controls to apply your changes."
+	dirty = true
+	status.text = "Esc applies your changes."
 	status.add_theme_color_override("font_color",Style.GOLD)
 
-func _back() -> void:
+func _escape() -> void:
+	if not listening.is_empty():
+		_refresh()
+		return
+	if dirty and not _save():
+		return
 	draft.clear()
 	listening = ""
 	swap_with = ""
@@ -100,11 +109,10 @@ func _listen(action: String) -> void:
 
 func handle_input(event: InputEvent) -> void:
 	if event.is_action_pressed("ui_cancel"):
-		if listening.is_empty():
-			_back()
-		else:
-			_refresh()
+		_escape()
 		get_viewport().set_input_as_handled()
+		return
+	if event is InputEventMouseButton and escape_button.get_global_rect().has_point(event.position):
 		return
 	if listening.is_empty() or not swap_with.is_empty() or not event.is_pressed() or event.is_echo():
 		return
@@ -118,7 +126,8 @@ func handle_input(event: InputEvent) -> void:
 	swap_with = Bindings.conflict(draft,listening,input)
 	if swap_with.is_empty():
 		draft[listening] = input
-		_refresh("Save controls to apply your changes.",Style.GOLD)
+		dirty = true
+		_refresh("Esc applies your changes.",Style.GOLD)
 	elif not Bindings.allowed(swap_with,draft[listening]):
 		_refresh("Cannot swap a wheel direction into a control that must be held.",Style.GOLD)
 	else:
@@ -135,18 +144,22 @@ func _swap() -> void:
 	var previous: InputEvent = draft[listening]
 	draft[listening] = draft[swap_with]
 	draft[swap_with] = previous
-	_refresh("Bindings swapped. Save controls to apply.",Style.GOLD)
+	dirty = true
+	_refresh("Bindings swapped. Esc applies changes.",Style.GOLD)
 
 func _defaults() -> void:
 	draft = Bindings.defaults()
 	sensitivity.value = 100
-	_refresh("Defaults selected. Save controls to apply.",Style.GOLD)
+	dirty = true
+	_refresh("Defaults selected. Esc applies changes.",Style.GOLD)
 
-func _save() -> void:
+func _save() -> bool:
 	var previous: int = ui.mouse_sensitivity
 	ui.mouse_sensitivity = int(sensitivity.value)
 	if ui.save_controls(draft) != OK:
 		ui.mouse_sensitivity = previous
 		_refresh("Could not save. Your previous controls are still active.",Color("ffaa96"))
-		return
+		return false
+	dirty = false
 	_refresh("Controls saved.",Color("8ce5b5"))
+	return true

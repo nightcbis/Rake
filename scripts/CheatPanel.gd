@@ -131,7 +131,7 @@ func _init(owner_panels) -> void:
 		particles.get_theme_stylebox(state).content_margin_right = 20
 	for i in Gems.COLORS.size():
 		Style.place(particles,GemIcon.new(Gems.COLORS.keys()[i]),Rect2(16+i*29,8,27,27))
-	Style.button(self,"Esc   ·   Back",Rect2(514,599,190,43),close)
+	Style.escape_button(self,close,14)
 
 func _label(value: String, rect: Rect2, pixels: int, hue: Color, parent: Control = self) -> Label:
 	var label := Style.label(parent,value,rect,pixels,hue)
@@ -180,7 +180,7 @@ func _give_particles() -> void:
 	panels.player.set_meta("crafting_resources",materials)
 	status.text = "Added %d gem particles of each color." % PARTICLES_PER_COLOR
 	if panels.ui.autosave_now()!=OK:
-		status.text = "Particles added. Autosave failed. Save before leaving."
+		status.text = "Particles added. Autosave failed. Check storage."
 
 func _unlock_map() -> void:
 	var id: int = int(map_unlock.get_selected_metadata())

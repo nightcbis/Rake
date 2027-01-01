@@ -48,7 +48,7 @@ func run() -> void:
 		for pressed in [true,false]:
 			var event := InputEventMouseButton.new()
 			event.button_index = MOUSE_BUTTON_LEFT
-			event.position = map._pos(adjacent)
+			event.position = map.get_global_transform()*map._pos(adjacent)
 			event.pressed = pressed
 			root.push_input(event,true)
 		await process_frame

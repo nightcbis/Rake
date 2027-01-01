@@ -53,6 +53,7 @@ func edit_controls(ui, hud) -> void:
 	mouse(MOUSE_BUTTON_LEFT,panel.buttons.ability_3.get_global_rect().get_center())
 	press(KEY_J)
 	check(panel.buttons.ability_3.text=="J" and Bindings.label("ability_3")=="Q","Preview changed live binding or mouse capture failed")
+	panel.open()
 	press(KEY_ESCAPE)
 	ui.panels._open_controls()
 	check(panel.buttons.ability_3.text=="Q","Back retained unsaved edits")
@@ -83,13 +84,15 @@ func edit_controls(ui, hud) -> void:
 	check(hud.shortcut_labels.Q.text=="Q" and ui.mouse_sensitivity==100 and ui.minimap.portal_button.keycap.text=="Z","Draft leaked to HUD")
 	var path := GameUI.settings_path
 	GameUI.settings_path = path+"/missing/settings.cfg"
-	panel._save()
-	check(Bindings.label("ability_3")=="Q" and hud.shortcut_labels.Q.text=="Q" and ui.mouse_sensitivity==100,"Failed save applied changes")
+	press(KEY_ESCAPE)
+	check(panel.visible and Bindings.label("ability_3")=="Q" and hud.shortcut_labels.Q.text=="Q" and ui.mouse_sensitivity==100,"Failed save applied changes")
 	GameUI.settings_path = path
-	panel._save()
-	check(hud.shortcut_labels.Q.text=="J" and ui.mouse_sensitivity==130,"Save missed live HUD")
+	press(KEY_ESCAPE)
+	check(not panel.visible and hud.shortcut_labels.Q.text=="J" and ui.mouse_sensitivity==130,"Save missed live HUD")
+	ui.panels._open_controls()
 	panel._defaults()
 	check(panel.buttons.ability_3.text=="Q" and Bindings.label("ability_3")=="J","Defaults applied before Save")
+	panel.open()
 	press(KEY_ESCAPE)
 	press(KEY_ESCAPE)
 	press(KEY_ESCAPE)
@@ -148,7 +151,7 @@ func run() -> void:
 			await edit_controls(ui,hud)
 		check(ui.minimap.portal_button.keycap.text=="P",who+" portal key did not update or reload")
 		check(hud.shortcut_labels.M1.text=="H" and hud.shortcut_labels.Q.text=="J" and hud.shortcut_labels.E.text=="M3",who+" HUD keys")
-		check(hud.travel_key.text=="B" and hud.flask_keys[0].text=="M5" and hud.menu_buttons[0].text.begins_with("M4"),who+" secondary shortcuts")
+		check(hud.travel_key.text=="B" and hud.flask_keys[0].text=="M5" and ui.minimap.menu_buttons.spellbook.keycap.text=="M4",who+" secondary shortcuts")
 		mouse(MOUSE_BUTTON_XBUTTON1)
 		check(hud.page=="Spells",who+" mouse-bound spellbook")
 		if hud.overlay:

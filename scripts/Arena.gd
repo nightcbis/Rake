@@ -28,6 +28,8 @@ var floating_labels: Array[Dictionary] = []
 var population
 var resume: Dictionary = {}
 var destination := {}
+var checkpoint: Vector3
+var zones := {}
 var maps_cleared := 0
 var map_credited := false
 var last_map := -1
@@ -38,15 +40,21 @@ func _enter_tree() -> void:
 	if get_tree().has_meta("rake_resume"):
 		resume = get_tree().get_meta("rake_resume")
 		get_tree().remove_meta("rake_resume")
-		$Court.map_id = resume.map_id
-		$Court.map_seed = resume.map_seed
-		$Court.layout_state = resume.layout_state
+		zones = resume.get("zones",{}).duplicate()
 		last_map = resume.get("last_map", -1)
 	elif get_tree().has_meta("rake_destination"):
 		destination = get_tree().get_meta("rake_destination")
 		get_tree().remove_meta("rake_destination")
 		$Court.map_id = destination.id
 		last_map = destination.get("last_map", -1)
+		zones = destination.get("zones",{})
+		if zones.has(destination.id):
+			resume = zones[destination.id].merged(destination.carry)
+			zones.erase(destination.id)
+	if not resume.is_empty():
+		$Court.map_id = resume.map_id
+		$Court.map_seed = resume.map_seed
+		$Court.layout_state = resume.layout_state
 
 
 func active_controller():
@@ -77,7 +85,8 @@ func _ready() -> void:
 		anim.get_animation(clip).loop_mode = Animation.LOOP_LINEAR
 	anim.play("Idle")
 	player.strike.connect(_strike)
-	player.position = $Court.spawn_points[0]
+	player.position = destination.get("arrival",$Court.arrival_position(destination.get("road_from",-1)))
+	checkpoint = resume.get("checkpoint",player.position)
 	if $Court.map_id == $Court.VILLAGE:
 		foe.hide()
 		guarding = false
@@ -118,6 +127,10 @@ func _ready() -> void:
 	var ui = load("res://scripts/GameUI.gd").new()
 	ui.name = "GameUI"
 	add_child(ui)
+	# Town portals finish placing the hero during UI setup. A saved position
+	# on the other hand can be far from the original entrance.
+	if not destination.is_empty():
+		checkpoint = player.position
 	resume = {}
 	destination = {}
 
@@ -142,7 +155,13 @@ func damage_player(amount: float) -> void:
 	amount *= 1.0-armor_rating()/100.0
 	life = maxf(0,life-amount)
 	player_damaged.emit()
-	_show_damage(player,amount,Color.RED)
+	if life <= 0:
+		player.show()
+		pulse.hide()
+		active_controller().hud._refresh_resources()
+		$GameUI.panels.show_defeat()
+	else:
+		_show_damage(player,amount,Color.RED)
 	_refresh()
 	var ui = get_node_or_null("GameUI")
 	if ui:
@@ -177,12 +196,15 @@ func unlock_map(id: int) -> void:
 	if id not in visited_maps:
 		visited_maps.append(id)
 		visited_maps.sort()
+		if id == $Court.map_id:
+			$Court.set_waypoint_active(true,true)
 		var ui = get_node_or_null("GameUI")
 		if ui:
 			ui.request_autosave()
 
 func unlock_all_maps() -> void:
 	visited_maps.clear()
+	$Court.set_waypoint_active(true)
 	for id in $Court.NAMES.size():
 		visited_maps.append(id)
 	var ui = get_node_or_null("GameUI")
@@ -204,6 +226,7 @@ func _refresh() -> void:
 	var zone: int = $Court.map_id
 	heading.modulate = Color($Court.LIGHT[zone])
 	$Court.portal.visible = waypoint_open()
+	$Court.set_waypoint_active(zone in visited_maps)
 	if zone == $Court.VILLAGE:
 		heading.text = $Court.NAMES[zone].to_upper()
 		status.text = "Left-click the waypoint to choose a map"
@@ -229,11 +252,18 @@ func _refresh() -> void:
 		else:
 			objective = "Defeat any %d guardians to summon the boss" % plan.REQUIRED
 		status.text = "Health   %s / %d      •      Guardians   %d / 5      •      %s" % [String.num(life,2).trim_suffix(".0"),int(max_life),cleared,objective]
-	if life <= 0:
-		result.text = "Defeated    ·    Esc for menu"
-		player.show()
-		player.set_physics_process(false)
-		pulse.hide()
+
+func respawn(in_town: bool) -> void:
+	if life > 0 or won:
+		return
+	won = true
+	var data := {"id":$Court.map_id, "arrival":checkpoint, "last_map":last_map}
+	if in_town:
+		data = {"id":$Court.VILLAGE, "last_map":$Court.map_id}
+	else:
+		data.return_map = $GameUI.town_portal.return_map
+		data.visit_stock = $GameUI.town_portal.visit_stock
+	load_destination.call_deferred(data,true)
 
 func map_completed() -> void:
 	if not map_credited and $Court.map_id!=$Court.VILLAGE:
@@ -293,6 +323,8 @@ func aim_pointer(cursor: Vector2) -> Vector2:
 func _physics_process(delta: float) -> void:
 	if life <= 0 or won:
 		return
+	if not $Court.waypoint_active and player.position.distance_squared_to($Court.waypoint_position) <= 2.5*2.5:
+		visit_waypoint()
 	if $Court.map_id==$Court.CASTLE and castle_room!=$Court.Castle.room_at(player.position):
 		_refresh()
 	if player.cooldown < 0.35:
@@ -329,24 +361,40 @@ func enter_portal(next := -1) -> void:
 func enter_connected_portal(next: int) -> void:
 	if won or life <= 0 or next not in $Court.connected_maps():
 		return
-	_travel_to(next)
+	$Court.discover_road(next)
+	_travel_to(next,$Court.map_id)
 
-func _travel_to(next: int) -> void:
+func _travel_to(next: int, road_from := -1) -> void:
 	won = true
-	_next_map.call_deferred(next)
+	_next_map.call_deferred(next,road_from)
 
-func _next_map(next: int) -> void:
-	var ui = get_node("GameUI")
-	var hero := preload("res://scripts/RunSave.gd").capture_hero(ui)
+func reset_zone() -> void:
+	if won or life<=0 or $Court.map_id==$Court.VILLAGE:
+		return
+	_travel_to($Court.map_id)
+
+func _next_map(next: int, road_from: int) -> void:
 	load_destination({
-		"id": next, "hero": ui.chosen_class, "carry": hero, "last_map": $Court.map_id if next == $Court.VILLAGE else -1
+		"id":next, "road_from":road_from,
+		"last_map":$Court.map_id if next==$Court.VILLAGE else -1
 	})
 
-func load_destination(data: Dictionary, restoring := false) -> void:
-	# Backtracking to town is still part of the same expedition.
-	if $Court.map_id == $Court.VILLAGE:
-		data.visit_stock = get_node("GameUI").panels.trade.stock.duplicate()
-	var key := "rake_resume" if restoring else "rake_destination"
+func load_destination(data: Dictionary, respawning := false) -> void:
+	var ui = get_node("GameUI")
+	var save = preload("res://scripts/RunSave.gd")
+	var inactive := zones.duplicate()
+	# Only an explicit zone reset discards the current encounter.
+	if respawning or data.id!=$Court.map_id:
+		await population.wait_for_drops()
+		inactive[$Court.map_id] = save.capture_zone(ui)
+	if $Court.map_id==$Court.VILLAGE:
+		data.visit_stock = ui.panels.trade.stock.duplicate()
+	data.zones = inactive
+	data.hero = ui.chosen_class
+	data.carry = save.capture_hero(ui)
+	if respawning:
+		data.carry.life = max_life
+	var key := "rake_destination"
 	get_tree().set_meta(key,data)
 	if get_tree().reload_current_scene()!=OK:
 		get_tree().remove_meta(key)

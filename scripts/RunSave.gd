@@ -100,7 +100,7 @@ static func _read_payload(path: String) -> Dictionary:
 	if not FileAccess.file_exists(path):
 		return {}
 	var file := FileAccess.open(path,FileAccess.READ)
-	if not file or file.get_length()<16 or file.get_length()>1048576:
+	if not file or file.get_length()<16 or file.get_length()>8*1024*1024:
 		return {}
 	if file.get_32()!=MAGIC or file.get_32()!=VERSION:
 		return {}
@@ -116,6 +116,33 @@ static func _read_payload(path: String) -> Dictionary:
 
 static func _read_file(path: String) -> Dictionary:
 	return _validated_run(_read_payload(path))
+
+static func _valid_zone(data: Dictionary) -> bool:
+	var roads = data.get("known_roads",[])
+	if not roads is Array or roads.any(func(id): return not id is int or id not in range(Court.NAMES.size())):
+		return false
+	if not data.get("gold_drops",[]) is Array or not data.enemies is Array:
+		return false
+	if not data.get("map_credited",false) is bool or not data.get("boss_defeated",false) is bool or not data.get("open_chests",[]) is Array:
+		return false
+	if not data.get("gear_drops",[]) is Array or not data.get("gem_drops",[]) is Array:
+		return false
+	for drop in data.get("gem_drops",[]):
+		if not drop is Array or drop.size()!=3 or not drop[0] is Vector3 or not drop[0].is_finite():
+			return false
+		if not Gems.COLORS.has(drop[1]) or not drop[2] is int or drop[2]<1:
+			return false
+	for drop in data.get("gear_drops",[]):
+		if not drop is Array or drop.size()!=2 or not drop[0] is Vector3 or not drop[0].is_finite():
+			return false
+		if not drop[1] is String or not Inventory.Catalog.ensure_generated(drop[1]):
+			return false
+	for drop in data.get("gold_drops",[]):
+		if not drop is Array or drop.size()!=2 or not drop[0] is Vector3 or not drop[0].is_finite():
+			return false
+		if not drop[1] is int or drop[1]<1 or drop[1]>(8 if data.map_id<=Court.OUTDOOR else 3):
+			return false
+	return true
 
 static func _validated_run(data: Dictionary) -> Dictionary:
 	if not CLASSES.has(data.get("hero")):
@@ -139,7 +166,28 @@ static func _validated_run(data: Dictionary) -> Dictionary:
 		return {}
 	if data.map_id not in range(Court.NAMES.size()) or data.cleared not in range(Court.SEALS+1):
 		return {}
+	var zones = data.get("zones",{})
+	if not zones is Dictionary or not data.get("return_map",{}) is Dictionary:
+		return {}
+	for id in zones:
+		var zone = zones[id]
+		if not id is int or id==data.map_id or id not in range(Court.NAMES.size()) or not zone is Dictionary:
+			return {}
+		if zone.get("map_id")!=id or not zone.has_all(["map_seed","layout_state","cleared","intro","guarding","timer","foe","enemy_life","enemies","explored"]):
+			return {}
+		if zone.has("zones") or zone.has("hero") or zone.cleared not in range(Court.SEALS+1):
+			return {}
+		if not _valid_zone(zone) or not zone.explored is PackedByteArray:
+			return {}
+	if not _valid_zone(data):
+		return {}
+	if not data.get("return_map",{}).is_empty():
+		var trip: Dictionary = data.return_map
+		if data.map_id!=Court.VILLAGE or not zones.has(trip.get("map_id")) or not trip.get("position") is Vector3 or not trip.position.is_finite():
+			return {}
 	if data.map_id == Court.VILLAGE and (data.cleared != 0 or data.guarding or data.intro):
+		return {}
+	if data.has("checkpoint") and (not data.checkpoint is Vector3 or not data.checkpoint.is_finite()):
 		return {}
 	if not data.position is Vector3 or not data.position.is_finite() or data.life<=0:
 		return {}
@@ -157,27 +205,8 @@ static func _validated_run(data: Dictionary) -> Dictionary:
 	var has_reserve: bool = data.has("bag") and data.bag.slots.has(Inventory.RESERVE)
 	if has_reserve!=(data.charges.size()==3 and data.charges[2]>0):
 		return {}
-	if not data.get("gold",0) is int or data.get("gold",0)<0 or not data.get("gold_drops",[]) is Array:
+	if not data.get("gold",0) is int or data.get("gold",0)<0:
 		return {}
-	if not data.get("map_credited",false) is bool or not data.get("boss_defeated",false) is bool or not data.get("open_chests",[]) is Array:
-		return {}
-	if not data.get("gear_drops",[]) is Array or not data.get("gem_drops",[]) is Array:
-		return {}
-	for drop in data.get("gem_drops",[]):
-		if not drop is Array or drop.size()!=3 or not drop[0] is Vector3 or not drop[0].is_finite():
-			return {}
-		if not Gems.COLORS.has(drop[1]) or not drop[2] is int or drop[2]<1:
-			return {}
-	for drop in data.get("gear_drops",[]):
-		if not drop is Array or drop.size()!=2 or not drop[0] is Vector3 or not drop[0].is_finite():
-			return {}
-		if not drop[1] is String or not Inventory.Catalog.ensure_generated(drop[1]):
-			return {}
-	for drop in data.get("gold_drops",[]):
-		if not drop is Array or drop.size()!=2 or not drop[0] is Vector3 or not drop[0].is_finite():
-			return {}
-		if not drop[1] is int or drop[1]<1 or drop[1]>(8 if data.map_id<=Court.OUTDOOR else 3):
-			return {}
 	match data.hero:
 		"Mage":
 			if not data.has_all(["ranks","chain","fire","earth","blocks","bolt"]):
@@ -363,19 +392,36 @@ static func capture_hero(ui) -> Dictionary:
 
 static func capture(ui) -> Dictionary:
 	var arena = ui.get_parent()
-	var court = arena.get_node("Court")
 	var player = arena.player
 	var data := capture_hero(ui)
-	# Stock belongs to the current village visit, never to the hero crossing a portal.
+	data.merge(capture_zone(ui))
+	data.zones = arena.zones.duplicate()
+	data.last_map = arena.last_map
+	data.checkpoint = arena.checkpoint
+	data.return_map = ui.town_portal.return_map.duplicate()
 	if ui.panels.trade:
 		data.market_stock = ui.panels.trade.stock.duplicate()
+	elif ui.town_portal.visit_stock is Array:
+		data.visit_stock = ui.town_portal.visit_stock.duplicate()
 	data.merge({
-		"map_id":court.map_id,"map_credited":arena.map_credited,"last_map":arena.last_map,"map_seed":court.map_seed,"layout_state":court.layout_state,
-		"cleared":arena.cleared,"intro":arena.intro,"explored":ui.minimap.snapshot(),
-		"guarding":arena.guarding,"foe":arena.foe.position,"enemy_life":arena.enemy_life,"timer":arena.timer,
 		"position":player.position,"velocity":player.velocity,"travel_time":player.travel_time,
 		"travel_start":player.travel_start,"travel_end":player.travel_end,"facing":player.hero_model.rotation.y
 	})
+	var active = arena.active_controller()
+	if active:
+		Combat.capture(active,data)
+	return data
+
+# Inactive zones never contain another zone or a stale copy of the character.
+static func capture_zone(ui) -> Dictionary:
+	var arena = ui.get_parent()
+	var court = arena.get_node("Court")
+	var data := {
+		"map_id":court.map_id,"map_credited":arena.map_credited,"map_seed":court.map_seed,"layout_state":court.layout_state,
+		"cleared":arena.cleared,"intro":arena.intro,"explored":ui.minimap.snapshot(),
+		"known_roads":court.known_roads.duplicate(),
+		"guarding":arena.guarding,"foe":arena.foe.position,"enemy_life":arena.enemy_life,"timer":arena.timer
+	}
 	var battle = arena.population
 	if battle.court.dungeon:
 		data.open_chests = []
@@ -402,7 +448,6 @@ static func capture(ui) -> Dictionary:
 	var active = arena.active_controller()
 	if not active:
 		return data
-	Combat.capture(active,data)
 	if arena.necromancer:
 		data.corpses = []
 		for body in battle.corpses:
@@ -462,20 +507,22 @@ static func restore(ui, data: Dictionary) -> void:
 	arena.timer = data.timer
 	arena.foe.position = data.foe
 	arena.foe.visible = data.guarding
-	player.position = data.position
+	var arriving: bool = not arena.destination.is_empty()
+	if not arriving:
+		player.position = data.position
+		player.velocity = data.velocity
+		player.travel_time = data.travel_time
+		player.travel_start = data.travel_start
+		player.travel_end = data.travel_end
+		if player.travel_time>0 and player.travel_name in ["Blink","Mist Form"]:
+			player.hide()
+		player.hero_model.rotation.y = data.facing
+	court.known_roads.assign(data.get("known_roads",[]))
 	ui.minimap.restore(data.get("explored",PackedByteArray()))
-	player.velocity = data.velocity
-	player.travel_time = data.travel_time
-	player.travel_start = data.travel_start
-	player.travel_end = data.travel_end
-	if player.travel_time>0 and player.travel_name in ["Blink","Mist Form"]:
-		player.hide()
-	player.hero_model.rotation.y = data.facing
-	# Summons carried back from town arrive beside their owner, in map coordinates.
-	restore_hero(ui,data,data.get("from_town",false))
+	restore_hero(ui,data,arriving)
 	var active = arena.active_controller()
 	_restore_encounter(arena.population,data)
-	if active:
+	if active and not arriving:
 		Combat.restore(active,data)
 	arena.enemy_life = data.enemy_life
 	if court.map_id!=Court.VILLAGE and arena.portal_open():
