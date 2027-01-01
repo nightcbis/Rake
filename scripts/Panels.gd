@@ -406,6 +406,11 @@ func _input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 		return
 	if portal_menu:
+		if portal_menu.reset_prompt:
+			if event.is_action_pressed("ui_cancel") or event.is_action_pressed("world_map"):
+				portal_menu.cancel_reset()
+				get_viewport().set_input_as_handled()
+			return
 		if world_map and event.is_action_pressed("world_map"):
 			_close_portal_menu()
 			_close_map()

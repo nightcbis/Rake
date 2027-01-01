@@ -229,6 +229,15 @@ func run() -> void:
 		await click("Load Game")
 		await click("Load "+who)
 		w = current_scene
+		var fresh = w.get_node("Court")
+		check(fresh.map_id==data.map_id and fresh.map_seed!=data.map_seed and w.zones.is_empty(),who+" menu load reused a map")
+		check(w.cleared==0 and w.player.position.distance_to(fresh.spawn_points[0])<0.2 and w.get_node("GameUI").town_portal.return_map.is_empty(),who+" stale encounter or arrival")
+		check(w.player.bag.snapshot()==data.bag and w.population.level==data.level and w.visited_maps==data.visited_maps and w.life==data.life,who+" reset changed hero")
+		# Exercise exact snapshot restoration separately from the fresh main-menu load.
+		set_meta("rake_resume",data)
+		reload_current_scene()
+		await scene_changed
+		w = current_scene
 		ui = w.get_node("GameUI")
 		var c = w.get_node("Court")
 		var a = w.active_controller()

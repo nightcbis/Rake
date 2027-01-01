@@ -300,7 +300,5 @@ func _resume(id: String) -> void:
 	if data.is_empty():
 		load_status.text = "Could not read the selected save."
 		return
-	get_tree().set_meta("rake_resume",data)
-	if get_tree().reload_current_scene()!=OK:
-		get_tree().remove_meta("rake_resume")
+	if arena.start_fresh_maps(data.map_id,data) != OK:
 		load_status.text = "Could not open the saved map."

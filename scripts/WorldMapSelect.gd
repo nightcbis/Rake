@@ -23,6 +23,8 @@ var country := PackedVector2Array([
 var court
 var available: Array = []
 var browsing := false
+var reset_prompt: ColorRect
+var escape_button: Button
 var hover_card: Panel
 var hover_title: Label
 var hover_detail: Label
@@ -71,7 +73,8 @@ func open(map_court, choose: Callable, close: Callable, unlocked: Array = []) ->
 	var here := Style.label(self,"You are here",Rect2(NODE_CENTERS[court.map_id]+(Vector2(-164,-14) if court.map_id in [4,Court.VILLAGE] else Vector2(-61,36)),Vector2(122,28)),15,Style.IVORY)
 	here.name = "PlayerLocation"
 	here.add_theme_stylebox_override("normal",Style.box(Color("10212b"),Style.GOLD,6))
-	Style.escape_button(self,close)
+	Style.button(self,"Reset all maps",Rect2(940,30,216,48),_confirm_reset).name = "ResetAllMaps"
+	escape_button = Style.escape_button(self,close)
 	Style.ornament(self,Vector2(640,652),260)
 	Style.label(self,"DUNGEONS",Rect2(190,656,150,28),13,Style.SILVER)
 	Style.label(self,"OUTSIDE",Rect2(365,656,150,28),13,Style.SILVER)
@@ -81,12 +84,32 @@ func open(map_court, choose: Callable, close: Callable, unlocked: Array = []) ->
 	Style.label(self,"N",Rect2(1082,506,16,18),13,Style.IVORY,true)
 	queue_redraw()
 
+func _confirm_reset() -> void:
+	if reset_prompt:
+		return
+	escape_button.hide()
+	reset_prompt = ColorRect.new()
+	reset_prompt.color = Color("03090dcc")
+	Style.place(self,reset_prompt,Rect2(Vector2.ZERO,size))
+	var box := Panel.new()
+	box.add_theme_stylebox_override("panel",Style.window_box())
+	Style.place(reset_prompt,box,Rect2(346,226,588,268))
+	Style.label(box,"Reset all maps?",Rect2(20,18,548,50),30,Style.IVORY,true)
+	Style.label(box,"You’ll return to the entrance of this map. All maps will reset.\nUncollected loot, exploration and town portals will be lost.\nYour character and unlocked waypoints will stay.",Rect2(15,77,558,92),16,Style.SILVER)
+	Style.escape_button(box,cancel_reset).grab_focus()
+	Style.button(box,"Reset all maps",Rect2(178,192,232,48),court.get_parent().reset_all_maps,true).name = "ConfirmResetAll"
+
+func cancel_reset() -> void:
+	reset_prompt.queue_free()
+	reset_prompt = null
+	escape_button.show()
+
 func _build_hover_card() -> void:
 	hover_card = Panel.new()
 	hover_card.name = "MapHoverCard"
 	hover_card.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hover_card.add_theme_stylebox_override("panel",Style.box(Color("0b1823ee"),Color("c7a86c"),8))
-	Style.place(self,hover_card,Rect2(620,20,390,78))
+	Style.place(self,hover_card,Rect2(520,20,390,78))
 	hover_title = Style.label(hover_card,"Hover a marker",Rect2(16,8,358,32),21,Style.IVORY,true)
 	hover_detail = Style.label(hover_card,"Select an icon to travel",Rect2(16,42,358,24),13,Style.SILVER)
 	hover_card.hide()

@@ -96,6 +96,23 @@ func run() -> void:
 		await scene_changed
 		check(current_scene.get_node("Court").map_seed==seeds[id],"Zone regenerated after full world load")
 		check(current_scene.zones.size()==Court.COMBAT_COUNT and not current_scene.zones.has(id),"Recursive zone cache")
+	w = current_scene
+	ui = w.get_node("GameUI")
+	ui.panels.open_zone_map()
+	await click(ui.panels.world_map.get_node("BrowseWorld"))
+	var world = ui.panels.portal_menu
+	await click(world.get_node("ResetAllMaps"))
+	check(world.reset_prompt!=null,"Missing all-map confirmation")
+	await press(KEY_ESCAPE)
+	check(paused and not world.reset_prompt and w.zones.size()==Court.COMBAT_COUNT,"Cancel reset changed maps")
+	await click(world.get_node("ResetAllMaps"))
+	await click(world.reset_prompt.find_child("ConfirmResetAll",true,false))
+	w = current_scene
+	check(not paused and w.zones.is_empty() and w.get_node("Court").map_seed!=seeds[Court.OUTDOOR],"All-map reset kept maps")
+	check(w.player.gold==837 and w.visited_maps.size()==Court.NAMES.size(),"All-map reset lost gold or waypoints")
+	w.enter_portal(Court.CASTLE)
+	await scene_changed
+	check(current_scene.get_node("Court").map_seed!=seeds[Court.CASTLE],"Reset reused inactive map")
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(Save.slot_for("Mage")))
 	if not failed:
 		print("PASS: screen discovery, zone map, delayed drops, persistent encounters, save/load, cancel and confirm reset")

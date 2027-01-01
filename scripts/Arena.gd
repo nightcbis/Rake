@@ -373,6 +373,19 @@ func reset_zone() -> void:
 		return
 	_travel_to($Court.map_id)
 
+func reset_all_maps() -> void:
+	if won or life <= 0:
+		return
+	won = true
+	var hero := preload("res://scripts/RunSave.gd").capture_hero($GameUI)
+	if start_fresh_maps($Court.map_id,hero) != OK:
+		won = false
+		status.text = "Could not reset maps. Please try again."
+
+# A fresh arrival restores only the hero, never an old position, portal or encounter.
+func start_fresh_maps(map_id: int, hero: Dictionary) -> Error:
+	return _reload_destination({"id":map_id, "hero":hero.hero, "carry":hero})
+
 func _next_map(next: int, road_from: int) -> void:
 	load_destination({
 		"id":next, "road_from":road_from,
@@ -394,14 +407,19 @@ func load_destination(data: Dictionary, respawning := false) -> void:
 	data.carry = save.capture_hero(ui)
 	if respawning:
 		data.carry.life = max_life
-	var key := "rake_destination"
-	get_tree().set_meta(key,data)
-	if get_tree().reload_current_scene()!=OK:
-		get_tree().remove_meta(key)
+	if _reload_destination(data)!=OK:
 		won = false
 		if inside_exit(player.position):
 			player.position = $Court.spawn_points[0]
 		status.text = "The next map could not load. Please try again."
+
+func _reload_destination(data: Dictionary) -> Error:
+	var tree := get_tree()
+	tree.set_meta("rake_destination",data)
+	var result := tree.reload_current_scene()
+	if result != OK:
+		tree.remove_meta("rake_destination")
+	return result
 
 func _process(delta: float) -> void:
 	var ui := get_node_or_null("GameUI")
