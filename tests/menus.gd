@@ -101,7 +101,7 @@ func setup_run(w, who: String) -> void:
 			a.prepare("Q")
 			a.prepare("Q")
 		"Necromancer":
-			a.raise_skeleton(w.player.position)
+			battle.summon("Skeleton",w.player.position)
 			battle.allies[0].hp = 3
 			battle.infect(battle.enemies[0],4.5)
 			a.souls = 83

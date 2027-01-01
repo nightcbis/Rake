@@ -15,7 +15,7 @@ const BRANCHES := ["Lord of Bones", "Blood Ritualist", "Plaguebringer"]
 const TRAITS := [
 	["Legion", "Increase max skeletons by 2."],
 	["Bone Archers", "Every second skeleton\nwields a bow."],
-	["Ossuary", "Skeletons last until slain."],
+	["Ossuary", "Both raise spells cost\n2 less mana."],
 	["Siphon", "Drain heals 2 life."],
 	["Blood Pact", "Blood Drain restores\n1 HP to each ally."],
 	["Second Heart", "Heal 1 life for every\n25 souls harvested."],
@@ -103,9 +103,25 @@ func take_hit(amount := Battle.MOB_DAMAGE) -> void:
 	invulnerable_time = 0.52
 	arena.damage_player(amount)
 
-func raise_skeleton(at: Vector3, raise_bonus := 0) -> void:
-	raised += 1
-	battle.summon("Archer" if knows("Bone Archers") and raised%2 == 0 else "Skeleton",at,raise_bonus)
+func raise_from_corpse(corpse: Node3D, archer := false, raise_bonus := 0) -> bool:
+	if not corpse or corpse not in battle.corpses:
+		return false
+	var ranged := archer or (knows("Bone Archers") and raised%2 == 1)
+	if not battle.summon("Archer" if ranged else "Skeleton",corpse.position,raise_bonus):
+		return false
+	if not archer:
+		raised += 1
+	battle.consume(corpse)
+	return true
+
+func dismiss_skeleton(kind: String) -> void:
+	if get_tree().paused or arena.won or arena.life<=0:
+		return
+	for ally in battle.allies:
+		if ally.kind == kind:
+			battle.lose_ally(ally)
+			ui.request_autosave()
+			return
 
 func _transform_lich() -> bool:
 	if get_tree().paused or arena.won or arena.life <= 0 or lich_time > 0:
@@ -153,17 +169,17 @@ func _aim(cursor: Vector2, key: String) -> Vector3:
 # Clicking the dock casts too, with a nearby target since the pointer is over UI.
 func dock_cast(slot: String) -> void:
 	var key := loadout.skill_for(slot)
+	if key in ["Q","Archer"]:
+		cast(key,hero.position)
+		return
+	if key == "E":
+		var corpse := battle.nearest_corpse(battle.flat(hero.position))
+		cast(key,corpse.position if corpse else hero.position)
+		return
 	var point: Vector3 = hero.position+Vector3.FORWARD*2
 	var enemy := battle.nearest(hero.position,10.0)
 	if enemy:
 		point = enemy.body.position
-	if key == "E":
-		var best := 10.0
-		for corpse in battle.corpses:
-			var distance := corpse.position.distance_to(hero.position)
-			if distance < best and battle.clear_path(hero.position,corpse.position):
-				best = distance
-				point = corpse.position
 	cast(key,point)
 
 func spear_damage() -> float:
@@ -179,7 +195,8 @@ func drain_healing() -> int:
 	return (2 if knows("Siphon") else 1)+hero.bag.skill_bonus("Necromancer","Blood Drain")
 
 func mana_cost(key: String) -> int:
-	return 0 if lich_time>0 else hero.bag.reduced_cost(BOOK[key].mana)
+	var discount := 2 if key in ["Q","Archer"] and knows("Ossuary") else 0
+	return 0 if lich_time>0 else hero.bag.reduced_cost(BOOK[key].mana-discount)
 
 func cast(key: String, aim: Vector3) -> bool:
 	if not BOOK.has(key) or arena.life <= 0 or arena.won or get_tree().paused:
@@ -210,11 +227,14 @@ func cast(key: String, aim: Vector3) -> bool:
 			for enemy in battle.nearby(point,data.radius):
 				enemy.stun = maxf(enemy.stun,data.stun)
 				battle.hurt(enemy,data.damage)
-		"Archer":
+		"Q","Archer":
 			if battle.allies.size()>=capacity():
 				say("Army at capacity")
 				return false
-			battle.summon("Archer",start+offset.limit_length(2.5))
+			var bonus: int = hero.bag.skill_bonus("Necromancer","Raise Skeleton") if key=="Q" else 0
+			if not raise_from_corpse(battle.nearest_corpse(point),key=="Archer",bonus):
+				say("Need a visible corpse within %d m" % Battle.CORPSE_RANGE)
+				return false
 		"Tap":
 			if souls<data.souls:
 				say("Soul Tap needs %d souls" % data.souls)
@@ -281,15 +301,6 @@ func cast(key: String, aim: Vector3) -> bool:
 			var cloud := effect("Storm",start,start,duration)
 			var follows: bool = hero.bag.skill_modifier("Necromancer","Plague Storm")=="storm_follow"
 			fields.append({"p":start, "velocity":dir*3.1, "time":duration, "tick":0.0, "fx":cloud, "follow":follows, "trail":[]})
-		"Q":
-			var summons := mini(1,capacity()-battle.allies.size())
-			if summons<=0:
-				say("Army at capacity")
-				return false
-			var bonus: int = hero.bag.skill_bonus("Necromancer","Raise Skeleton")
-			for i in summons:
-				var spread := (i-(summons-1)*0.5)*0.8
-				raise_skeleton(start+offset.limit_length(2.5)+Vector3.RIGHT*spread,bonus)
 		"E":
 			if not _explode_corpses(start,point):
 				say("Aim at a fallen enemy")

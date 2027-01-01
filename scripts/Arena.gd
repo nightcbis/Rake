@@ -248,7 +248,7 @@ func _refresh() -> void:
 		if plan.boss_defeated:
 			objective = "Return through the waypoint"
 		elif cleared>=plan.REQUIRED:
-			objective = "Defeat the final boss in the orange circle"
+			objective = "Follow the minimap arrow to the final boss"
 		else:
 			objective = "Defeat any %d guardians to summon the boss" % plan.REQUIRED
 		status.text = "Health   %s / %d      •      Guardians   %d / 5      •      %s" % [String.num(life,2).trim_suffix(".0"),int(max_life),cleared,objective]

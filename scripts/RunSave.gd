@@ -465,7 +465,7 @@ static func capture_zone(ui) -> Dictionary:
 
 static func _fighter(unit) -> Dictionary:
 	var state := {"kind":unit.kind,"at":unit.body.position,"yaw":unit.body.rotation.y,"hp":unit.hp,
-		"delay":unit.delay,"stun":unit.stun,"alert":unit.alert,"expiry":unit.expiry,
+		"delay":unit.delay,"stun":unit.stun,"alert":unit.alert,
 		"plague":unit.plague,"tick":unit.plague_tick,"seal":unit.seal,"home":unit.home,
 		"destination":unit.destination,"rest":unit.rest,"elapsed":unit.elapsed}
 	unit.capture_action(state)
@@ -478,7 +478,6 @@ static func _apply_fighter(unit, state: Dictionary) -> void:
 	unit.delay = state.delay
 	unit.stun = state.stun
 	unit.alert = state.alert
-	unit.expiry = state.expiry
 	unit.plague = state.plague
 	unit.plague_tick = state.tick
 	unit.home = state.get("home",state.at)
@@ -637,7 +636,8 @@ static func _restore_encounter(battle, data: Dictionary) -> void:
 	for state in data.get("enemies",[]):
 		var seal: int = state.get("seal",focused if state.kind=="Guardian" else -1)
 		var is_boss: bool = data.guarding and seal==focused
-		var unit = battle.spawn(state.at, seal, arena.foe if is_boss else null, state.kind)
+		# Survivors may have walked into a portal's spawn exclusion area.
+		var unit = battle._place_enemy(state.at, seal, arena.foe if is_boss else null, state.kind)
 		if is_boss:
 			battle.boss = unit
 		unit.home = state.get("home",state.at)

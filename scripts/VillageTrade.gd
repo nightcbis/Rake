@@ -7,7 +7,9 @@ const MarketPanel = preload("res://scripts/MarketPanel.gd")
 const StashPanel = preload("res://scripts/StashPanel.gd")
 const CraftingPanel = preload("res://scripts/CraftingPanel.gd")
 const GemStation = preload("res://scripts/GemStation.gd")
+const VillageDialog = preload("res://scripts/VillageDialog.gd")
 const HINTS := {"Market":"Open shop","Crafting":"Craft items","Well":"Restore health","Stash":"Shared stash","Gems":"Gem Station"}
+const NPC_HINT := "Talk"
 
 @onready var panels = get_parent()
 @onready var player = panels.player
@@ -46,7 +48,7 @@ func _process(_dt: float) -> void:
 		hint.visible = near or _points_at(bounds,pointer)
 		if hint.visible:
 			hint.position = camera.unproject_position(top)-Vector2(79,44)
-			hint.text = HINTS[site]
+			hint.text = NPC_HINT if site == "Cartographer" else HINTS[site]
 			if not near:
 				hint.text = "Move closer"
 
@@ -63,6 +65,7 @@ func interact(pointer: Vector2) -> bool:
 		# Clicking a distant stall should never fire the player's primary ability.
 		if Village.in_reach(bounds,player.position):
 			match site:
+				"Cartographer": _open_dialog()
 				"Market": _open_market()
 				"Crafting": _open_crafting()
 				"Well": _restore_at_well()
@@ -81,6 +84,9 @@ func close() -> void:
 
 func _open_market() -> void:
 	_open(MarketPanel.new())
+
+func _open_dialog() -> void:
+	_open(VillageDialog.new())
 
 func _open_stash() -> void:
 	_open(StashPanel.new())

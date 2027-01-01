@@ -127,16 +127,16 @@ func run() -> void:
 		if not paused or not panels.portal_menu:
 			check(false,who+" could not open the village portal")
 			break
-		var rows = panels.portal_menu.find_children("*","Button",true,false)
-		check(rows.size()==Court.NAMES.size()+1,"Expected all combat maps and Cancel")
+		var rows = panels.portal_menu.find_children("Map??","Button",true,false)
+		check(rows.size()==Court.NAMES.size() and panels.portal_menu.escape_button.visible,"Expected all destinations and Cancel")
 		for i in Court.COMBAT_COUNT:
 			check(rows[i].text==Court.NAMES[i] and rows[i].is_visible_in_tree(),"Wrong destination at row "+str(i))
 			check(root.get_visible_rect().encloses(rows[i].get_global_rect()),"Destination outside the viewport")
 		if id == 0:
-			await click(rows.back().get_global_rect().get_center())
+			await click(panels.portal_menu.escape_button.get_global_rect().get_center())
 			check(not paused and panels.portal_menu==null and not w.won,"Cancel should return to the village")
 			await click(point)
-			rows = panels.portal_menu.find_children("*","Button",true,false)
+			rows = panels.portal_menu.find_children("Map??","Button",true,false)
 		await click(rows[id].get_global_rect().get_center())
 		await process_frame
 		w = current_scene
@@ -146,6 +146,8 @@ func run() -> void:
 		if who == "Mage":
 			check(w.mage.prepared_spell=="Fireball","Travel lost the prepared spell")
 		var court = w.get_node("Court")
+		for enemy in w.population.enemies:
+			check(court.mob_spawn_clear(enemy.home),"Mob spawned in a portal zone on "+Court.NAMES[id])
 		check(court.travel_portals.size()==court.connected_maps().size(),"Missing road in "+Court.NAMES[id])
 		for portal in court.travel_portals:
 			var spot: Vector3 = portal.position

@@ -71,7 +71,7 @@ func run() -> void:
 			world.mage.prepare("Q")
 			world.mage.prepare("Q")
 		if who=="Necromancer":
-			world.necromancer.raise_skeleton(world.player.position)
+			world.population.summon("Skeleton",world.player.position)
 		await key(KEY_Z)
 		check(portal.remaining>0 and portal.cast_bar.visible,"Z did not start casting")
 		await key(KEY_ESCAPE)
@@ -100,6 +100,9 @@ func run() -> void:
 			break
 		var site: Vector3 = portal.position
 		check(court.walkable(site) and world.population.can_cross(world.player.position,site),"Unreachable portal")
+		var shifted = world.population.spawn(site)
+		check(shifted and shifted.home.distance_to(site)>=Court.MOB_SPAWN_CLEARANCE and court.walkable(shifted.home),"Town portal allowed a mob spawn")
+		shifted.delay = 9999
 		check((site-world.player.position).dot(-world.player.hero_model.global_basis.z)>0,"Portal behind player")
 		# Enter during the 50 ms death-drop delay.
 		world.population.loot_table = FixedLoot.new([1,100,100])

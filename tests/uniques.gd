@@ -94,11 +94,13 @@ func necromancer(a, target) -> void:
 	a._projectiles(0.13)
 	check(is_equal_approx(target.hp,1000-3*4.0),"Actual spear damage")
 	equip("dead_union")
+	a.battle._make_corpse(aim)
 	check(a.cast("Q",aim) and a.battle.allies.size()==1,"Raise Skeleton summon count")
 	var ally = a.battle.allies.front()
-	check(ally.maximum==4 and ally.raise_bonus==25,"Skeleton stats")
+	check(ally.maximum==40 and ally.raise_bonus==25,"Skeleton stats")
 	for i in 5:
-		a.raise_skeleton(aim)
+		a.battle.summon("Skeleton",aim)
+	a.battle._make_corpse(aim)
 	check(a.cast("Q",aim) and a.battle.allies.size()==7,"One open army slot")
 	equip("forecast_rot")
 	check(a.cast("R",aim) and is_equal_approx(a.fields[0].time,6.2),"Storm duration")
@@ -136,16 +138,18 @@ func check_union_limits() -> void:
 	check(a.capacity()==8 and a.capacity(true)==16 and Catalog.modifier_text(id,"Necromancer")=="Increase max skeletons by 4.","Missing Union limits")
 	ui.mana = 999
 	for i in 8:
+		a.battle._make_corpse(aim)
 		check(a.cast("Q",aim),"Could not raise the full army")
 	var mana: float = ui.mana
 	check(a.battle.allies.size()==8 and not a.cast("Q",aim) and not a.cast("Archer",aim) and ui.mana==mana,"Normal army cap")
 	a.souls = 100
 	check(a.cast("T",aim) and a.capacity()==16,"Union Lich limit")
 	for i in 8:
+		a.battle._make_corpse(aim)
 		check(a.cast("Q",aim),"Could not raise the Lich army")
 	check(a.battle.allies.size()==16 and not a.cast("Q",aim),"Lich army cap")
 	a.hud._refresh()
-	check(a.hud.army.text.ends_with("16 / 16") and a.hud.buttons.Q.disabled,"Full army HUD")
+	check(a.hud.army_buttons.Skeleton.tooltip_text.contains("16 / 16") and a.hud.costs.Q.text=="Full","Full army HUD")
 	a._revert()
 	check(a.capacity()==8 and a.battle.allies.size()==8,"Lich expiry did not keep eight skeletons")
 	a.talents.append("Legion")
@@ -153,6 +157,7 @@ func check_union_limits() -> void:
 	a.souls = 100
 	check(a.cast("T",aim) and a.capacity()==20,"Combined Lich limit")
 	for i in 12:
+		a.battle._make_corpse(aim)
 		check(a.cast("Q",aim),"Could not fill combined Lich army")
 	check(a.battle.allies.size()==20,"Combined Lich army cap")
 	a._revert()
@@ -163,13 +168,14 @@ func check_union_limits() -> void:
 func rogue(a, target) -> void:
 	var aim: Vector3 = target.body.position
 	equip("last_laugh")
-	check(a.attack("Detonate",aim) and target.hp==957,"Venom Burst lost base damage")
+	var burst := 21+12+13 # Base, skill bonus and the helmet's leather-scaled damage.
+	check(a.attack("Detonate",aim) and target.hp==1000-burst,"Venom Burst lost base damage")
 	var other = a.battle.spawn(aim+Vector3.RIGHT)
 	other.hp = 200
 	a._poison(other,4)
 	a._poison(other,4)
 	a.cooldowns.Detonate = 0.0
-	check(a.attack("Detonate",aim) and other.hp==125 and a.poisons.is_empty(),"Poison stack damage")
+	check(a.attack("Detonate",aim) and other.hp==200-burst-2*4*4 and a.poisons.is_empty(),"Poison stack damage")
 	equip("seven_sisters")
 	check(a.attack("Q",aim) and a.shots.size()==7 and a.skill_stats("Q").count==7,"Fan mismatch")
 	equip("smoke_and_mirrors")

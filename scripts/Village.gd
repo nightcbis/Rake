@@ -1,9 +1,11 @@
 extends "res://scripts/Fields.gd"
 
 const VillageMesh = preload("res://scripts/VillageMesh.gd")
+const Cartographer = preload("res://assets/models/cartographer-game.glb")
 const EDGE := 17
 const NORTH := 19
 const PLAZA := Vector3(0,0,-1.8)
+const CARTOGRAPHER_POSITION := Vector3(2.3,0.012,-0.7)
 const RETURN_PORTAL := Vector3(7.5,0,-2.8)
 const MARKET := Vector3(5.85,0,1.9)
 const STASH := Vector3(-3.72,0,0.2)
@@ -16,7 +18,8 @@ const TARGETS := {
 	"Stash": AABB(STASH-Vector3(0.94,0,0.57),Vector3(1.88,1.36,1.14)),
 	"Well": AABB(WELL-Vector3(1.05,0,1.05),Vector3(2.1,2.7,2.1)),
 	"Crafting": AABB(WORKBENCH-Vector3(0.8,0,0.6),Vector3(1.6,1.4,1.2)),
-	"Gems": AABB(GEM_STATION-Vector3(1.1,0,1.1),Vector3(2.2,2.55,2.2))
+	"Gems": AABB(GEM_STATION-Vector3(1.1,0,1.1),Vector3(2.2,2.55,2.2)),
+	"Cartographer": AABB(CARTOGRAPHER_POSITION-Vector3(0.65,0,0.65),Vector3(1.3,2.35,1.3))
 }
 
 static func in_reach(target: AABB, at: Vector3) -> bool:
@@ -39,7 +42,20 @@ func build(area: Node3D) -> void:
 	_buildings(village)
 	_gateway(village)
 	village.finish(court, court.surface)
+	_cartographer()
 	_gardens()
+
+func _cartographer() -> void:
+	# Face the plaza from the market side, clear of the main path and shop entrance.
+	var npc := Cartographer.instantiate() as Node3D
+	npc.name = "Cartographer"
+	npc.position = CARTOGRAPHER_POSITION
+	npc.rotation_degrees.y = 163
+	court.add_child(npc)
+	_obstacle(npc.position,Vector3(0.78,1.9,0.78))
+	var animator := npc.find_child("AnimationPlayer",true,false) as AnimationPlayer
+	animator.get_animation("Idle").loop_mode = Animation.LOOP_LINEAR
+	animator.play("Idle")
 
 func _square(mesh: VillageMesh) -> void:
 	var south: int = -court.START_DEPTH

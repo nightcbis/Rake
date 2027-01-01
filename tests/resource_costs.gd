@@ -34,6 +34,8 @@ func run():
 		var base: int = CASES[hero][1]
 		var unit := "Rage" if hero=="Warrior" else "MP"
 		world.population.level = 20
+		if hero=="Necromancer":
+			active.battle._make_corpse(active.hero.position)
 		if hero=="Mage":
 			active.prepare("Q")
 			active.prepare("Q")
@@ -76,6 +78,7 @@ func run():
 		if hero=="Necromancer":
 			active.souls = 100
 			assert(cast_skill(active,"T") and active.souls==0)
+			active.battle._make_corpse(active.hero.position)
 			hud._refresh()
 			assert(hud.costs.Q.text=="Free" and cast_skill(active,"Q") and ui.mana==0)
 			assert(active.mana_cost("Q")==0 and active.mana_cost("M1")==0)

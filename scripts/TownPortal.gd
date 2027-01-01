@@ -110,6 +110,7 @@ func _physics_process(delta: float) -> void:
 
 func _open(spot: Vector3, destination: String) -> void:
 	position = spot
+	court.town_portal = self
 	if not vortex:
 		vortex = court.portal_surface(SIZE,TINT)
 		add_child(vortex)

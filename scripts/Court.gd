@@ -38,6 +38,7 @@ const NAMES = ["Mosslight Grotto", "Embermaw Tunnels", "Glassroot Caverns", "Fro
 const COMBAT_COUNT := 7
 const VILLAGE := COMBAT_COUNT
 const PORTAL_RADIUS := 1.55
+const MOB_SPAWN_CLEARANCE := 4.0
 const ROAD_LINKS := [[0,1],[1,2],[2,3],[3,4],[1,5],[5,4],[2,6],[6,3],[4,7],[5,7]]
 # These mirror the world-map node positions. X is east/west and Y is north/south.
 const MAP_POINTS := [Vector2(216,465),Vector2(366,324),Vector2(564,214),Vector2(738,329),
@@ -76,6 +77,7 @@ var path: Array[Vector3] = []
 var gates: Array[StaticBody3D] = []
 var spawn_points: Array[Vector3] = []
 var patrol_sites: Array[Vector3] = []
+var patrol_leaders: Dictionary[Vector3,Vector3] = {}
 var exit_position: Vector3
 var waypoint_position: Vector3
 var portal := Node3D.new()
@@ -85,6 +87,7 @@ var waypoint_glow := ShaderMaterial.new()
 var waypoint_light: OmniLight3D
 
 var travel_portals: Array[Dictionary] = []
+var town_portal: Node3D
 var known_roads: Array[int] = []
 var rng := RandomNumberGenerator.new()
 var walls := StaticBody3D.new()
@@ -144,25 +147,61 @@ func _ready() -> void:
 		_look()
 		Castle.new(rng).build(self)
 		_seals()
-		_build_travel_portals()
-		return
-	if map_id==OUTDOOR:
+	elif map_id==OUTDOOR:
 		_layout()
 		dungeon = Dungeon.new()
 		Fields.new().build(self)
 		waypoint_position = spawn_points[0]+Vector3(0,0,3.2)
 		dungeon.build_landmarks(self)
 		_build_portal()
-		_build_travel_portals()
-		return
-	_look()
-	dungeon = Dungeon.new()
-	dungeon.generate(self)
-	dungeon.build(self)
-	waypoint_position = spawn_points[0]+Vector3(0,0,3.2)
-	_build_portal()
+	else:
+		_look()
+		dungeon = Dungeon.new()
+		dungeon.generate(self)
+		dungeon.build(self)
+		waypoint_position = spawn_points[0]+Vector3(0,0,3.2)
+		_build_portal()
+		portal.rotation.y = atan2(-dungeon.forward.x,-dungeon.forward.y)
 	_build_travel_portals()
-	portal.rotation.y = atan2(-dungeon.forward.x,-dungeon.forward.y)
+	for i in patrol_sites.size():
+		var site := mob_spawn_site(patrol_sites[i])
+		if site.is_finite() and site!=patrol_sites[i]:
+			_move_patrol_site(i,site)
+	_pair_patrols()
+
+func _move_patrol_site(index: int, site: Vector3) -> void:
+	if dungeon:
+		var elite := dungeon.elites.find(patrol_sites[index])
+		if elite>=0:
+			dungeon.elites[elite] = site
+		dungeon.residents[index] = site
+	patrol_sites[index] = site
+
+func _pair_patrols() -> void:
+	# Homes identify survivors on reload. Use a separate seeded draw so pairing
+	# never changes the map layout, elite sites or the order of the population.
+	var draw := RandomNumberGenerator.new()
+	draw.seed = map_seed ^ 0x7db35
+	var groups := range(0,patrol_sites.size(),3)
+	var wanted := draw.randi_range(2,3)
+	while not groups.is_empty() and patrol_leaders.size()<wanted:
+		var first: int = groups.pop_at(draw.randi_range(0,groups.size()-1))
+		var available := []
+		for i in range(first+1,mini(first+3,patrol_sites.size())):
+			if not dungeon or patrol_sites[i] not in dungeon.elites:
+				available.append(i)
+		if available.is_empty():
+			continue
+		var follower: int = available[draw.randi_range(0,available.size()-1)]
+		var leader := patrol_sites[draw.randi_range(first,follower-1)]
+		var angle := draw.randf_range(0,TAU)
+		for i in 8:
+			var site := leader+Vector3.RIGHT.rotated(Vector3.UP,angle+i*PI/4)*1.65
+			if not walkable(site) or not mob_spawn_clear(site) or not walkable(leader.lerp(site,0.5)):
+				continue
+			_move_patrol_site(follower,site)
+			patrol_leaders[site] = leader
+			break
 
 func _layout() -> void:
 	# Keep the approach to each gate straight. Random mirroring and offsets
@@ -519,8 +558,6 @@ func _seals() -> void:
 				var foot := chamber+Vector3(side*3.2,-0.1,-7.5)
 				frame.formation(foot,Vector3(0.58,2.52,0.64),stone,3)
 		frame.finish(self,surface)
-		var seal := ring(2.55,Color(LIGHT[map_id]),1.2)
-		seal.position = chamber+Vector3.UP*0.065
 		var gate := StaticBody3D.new()
 		gate.name = "Seal%d" % (i+1)
 		add_child(gate)
@@ -574,6 +611,32 @@ func _discover_visible_roads(camera: Camera3D) -> void:
 
 func portal_in_reach(base: Vector3, at: Vector3) -> bool:
 	return at.distance_squared_to(base) <= 3.25*3.25
+
+func mob_spawn_clear(at: Vector3) -> bool:
+	var point := at.slide(Vector3.UP)
+	if point.distance_to(waypoint_position) < MOB_SPAWN_CLEARANCE:
+		return false
+	for road in travel_portals:
+		if point.distance_to(road.position) < MOB_SPAWN_CLEARANCE:
+			return false
+	return not town_portal or point.distance_to(town_portal.position) >= MOB_SPAWN_CLEARANCE
+
+func mob_spawn_site(at: Vector3) -> Vector3:
+	if mob_spawn_clear(at):
+		return at
+	# Search outward on continuous floor, including when a town portal
+	# opens on a dormant boss altar. Keep the road and arrival point fixed.
+	var directions: Array[Vector3] = []
+	for i in 16:
+		directions.append(Vector3.RIGHT.rotated(Vector3.UP,i*TAU/16))
+	for radius in range(1,13):
+		for i in range(directions.size()-1,-1,-1):
+			var site := at.slide(Vector3.UP)+directions[i]*radius
+			if not walkable(site):
+				directions.remove_at(i)
+			elif mob_spawn_clear(site):
+				return site
+	return Vector3.INF
 
 func connected_portal_at(pointer: Vector2, at: Vector3, require_near := true) -> int:
 	for entry in travel_portals:

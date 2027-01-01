@@ -44,7 +44,7 @@ func run() -> void:
 				a.prepare("Q")
 				a.prepare("Q")
 			"Necromancer":
-				a.raise_skeleton(w.player.position)
+				a.battle.summon("Skeleton",w.player.position)
 				a.battle.allies[0].hp = 3
 				a.souls = 33
 			"Druid":

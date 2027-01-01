@@ -30,6 +30,7 @@ func run() -> void:
 		var sections := [0,0,0,0,0]
 		for unit in entries:
 			check(unit.body.is_inside_tree() and court.walkable(unit.home),who+" invalid spawn "+str(unit.home))
+			check(court.mob_spawn_clear(unit.home),who+" spawned inside a portal zone")
 			if unit.seal>=0:
 				seals[unit.seal] = unit
 			elif not court.dungeon:
@@ -46,9 +47,17 @@ func run() -> void:
 		for kind in battle.SENTRIES:
 			check(entries.any(func(unit): return unit.kind == kind), "Missing " + kind + " on " + Court.NAMES[id])
 		var walked := 0
+		var paired := 0
 		for unit in entries:
 			if unit.body.position.distance_to(unit.home)>0.25:
 				walked += 1
+			if unit.patrol_leader:
+				paired += 1
+				var leader = unit.patrol_leader
+				check(unit.seal<0 and leader.seal<0 and not leader.patrol_leader,"Invalid patrol pair")
+				check(unit.body.position.distance_to(leader.body.position)<3.0,"Patrol split up")
+				check(unit.body.position.distance_to(unit.home)>0.25,"Stationary follower")
+		check(paired in [2,3], "Missing randomized patrol pairs")
 		check(walked>=entries.size()-5 and seals[seals.size()-1].body.position.distance_to(seals[seals.size()-1].home)>0.25,"Distant enemies did not patrol")
 		# Put one sentry on a clear approach and measure pursuit, impact and feedback.
 		for unit in entries:
@@ -63,12 +72,12 @@ func run() -> void:
 		check(chaser.alert and chaser.body.position.distance_to(before)>2 and chaser.anim.current_animation=="Stride" and chaser.anim.get_playing_speed()>1.5,who+" did not run")
 		for i in 20:
 			await physics_frame
-		check(w.life==98.5 and w.floating_labels.back().label.text=="1.5",who+" damage or damage text incorrect")
+		check(w.life==w.max_life-battle.MOB_DAMAGE and w.floating_labels.back().label.text==str(int(battle.MOB_DAMAGE)),who+" damage or damage text incorrect")
 		if who=="Necromancer":
 			var ally = w.necromancer.battle.summon("Skeleton",chaser.body.position+Vector3.RIGHT*0.25)
 			chaser.delay = 0
 			await physics_frame
-			check(ally.hp==2.5,"Incorrect damage against summoned ally")
+			check(ally.hp==maxf(0,ally.maximum-battle.MOB_DAMAGE),"Incorrect damage against summoned ally")
 		chaser.delay = 9999
 		if court.dungeon:
 			w.player.position = seals[1].home
@@ -92,6 +101,10 @@ func run() -> void:
 		battle.hurt(seals[1],999)
 		battle.hurt(chaser,999)
 		check(w.cleared==1 and battle.enemies.size()==entries.size()-2,"Killed enemies were replaced")
+		var survivors := {}
+		for unit in battle.enemies:
+			if unit.patrol_leader and unit.patrol_leader.hp>0:
+				survivors[unit.home] = unit.patrol_leader.home
 		var data := Save.capture(ui)
 		set_meta("rake_resume",data)
 		reload_current_scene()
@@ -103,6 +116,14 @@ func run() -> void:
 			var unit = battle.enemies[i]
 			var state: Dictionary = data.enemies[i]
 			check(unit.kind==state.kind and unit.seal==state.seal and unit.home==state.home and unit.destination==state.destination and unit.body.position==state.at,"Lost patrol or guardian on load")
+			check((unit.patrol_leader.home if unit.patrol_leader else null)==survivors.get(unit.home),"Changed patrol pair on reload")
+		court = w.get_node("Court")
+		var centers := [court.waypoint_position]
+		for road in court.travel_portals:
+			centers.append(road.position)
+		for center in centers:
+			var shifted = battle.spawn(center+Vector3.UP*2)
+			check(shifted and court.walkable(shifted.home) and shifted.home.distance_to(center)>=Court.MOB_SPAWN_CLEARANCE,"Spawn at a portal or waypoint")
 		print("Checked ",Court.NAMES[id]," • ",walked," moving at 1.6 s • ",who)
 		root.remove_child(w)
 		w.free()

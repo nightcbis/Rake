@@ -8,6 +8,7 @@ const GoldDrop = preload("res://scripts/GoldDrop.gd")
 const GemDrop = preload("res://scripts/GemDrop.gd")
 const GearDrop = preload("res://scripts/GearDrop.gd")
 const GearPickup = preload("res://scripts/GearPickup.gd")
+const MobInfo = preload("res://scripts/MobInfo.gd")
 const Enemy = preload("res://scripts/mobs/Enemy.gd")
 const Guardian = preload("res://scripts/mobs/Guardian.gd")
 const Archer = preload("res://scripts/mobs/Archer.gd")
@@ -97,6 +98,7 @@ func start(controller, health := 10, damage_scale := 10) -> void:
 	arena._refresh()
 	if court.map_id!=court.VILLAGE:
 		arena.get_node("HUD").add_child(GearPickup.new(self))
+		arena.get_node("HUD").add_child(MobInfo.new(self))
 	if court.map_id == court.VILLAGE or not arena.resume.is_empty():
 		return # RunSave restores survivors in the original combat order.
 	for i in court.patrol_sites.size():
@@ -111,7 +113,16 @@ func start(controller, health := 10, damage_scale := 10) -> void:
 		spawn(court.path[seal*5],seal)
 
 func configure_resident(unit: Enemy) -> void:
-	if not court.dungeon or unit.seal>=0 or unit.home not in court.dungeon.residents:
+	if not unit or unit.seal>=0:
+		return
+	if court.patrol_leaders.has(unit.home):
+		var home: Vector3 = court.patrol_leaders[unit.home]
+		for other in enemies:
+			if other.home==home and other.seal<0:
+				unit.patrol_leader = other
+				unit.delay = other.delay
+				break
+	if not court.dungeon or unit.home not in court.dungeon.residents:
 		return
 	unit.patrol_radius = 3.0
 	if unit.home in court.dungeon.elites:
@@ -137,6 +148,12 @@ func _bar(unit: Fighter, friendly: bool) -> void:
 	unit.bar = bar
 
 func spawn(at: Vector3, seal := -1, model: Node3D = null, kind := "Thrall") -> Enemy:
+	at = court.mob_spawn_site(at)
+	if not at.is_finite():
+		return null
+	return _place_enemy(at,seal,model,kind)
+
+func _place_enemy(at: Vector3, seal: int, model: Node3D, kind: String) -> Enemy:
 	var unit: Enemy
 	if seal >= 0:
 		var final: bool = court.dungeon!=null and seal==court.SEALS
@@ -406,7 +423,32 @@ func _move(unit: Fighter, goal: Vector3, amount: float) -> bool:
 func _attack_interval(_unit: Fighter) -> float:
 	return 1.0
 
+func _follow_patrol(unit: Enemy, dt: float) -> bool:
+	var leader: Enemy = unit.patrol_leader
+	if leader.hp<=0:
+		unit.patrol_leader = null
+		return false
+	var p := unit.body.position
+	if leader.alert or not can_cross(p,leader.body.position):
+		return false
+	# Walk abreast in open space and fall in behind at narrow turns.
+	var goal := leader.destination+(unit.home-leader.home)
+	var reach := 0.37
+	if not court.walkable(goal) or not can_cross(p,goal):
+		goal = leader.body.position
+		reach = 1.35
+	unit.destination = goal
+	if p.distance_to(goal)<=reach:
+		unit.anim.play("Idle",0.17)
+		return true
+	if not _move(unit,goal,dt*WALK_SPEED):
+		return false
+	unit.anim.play("Stride",0.17,0.76)
+	return true
+
 func _wander(unit: Enemy, dt: float) -> void:
+	if unit.patrol_leader and _follow_patrol(unit,dt):
+		return
 	var p := unit.body.position
 	if unit.rest>0:
 		unit.rest -= dt

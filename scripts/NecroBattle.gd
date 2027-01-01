@@ -1,8 +1,22 @@
 extends "res://scripts/Encounter.gd"
 
 const Undead = preload("res://scripts/Undead.gd")
+const CORPSE_RANGE := 10.0
 var corpses: Array[Node3D] = []
 var loot: Array[Dictionary] = []
+
+func nearest_corpse(aim: Vector3) -> Node3D:
+	var chosen: Node3D
+	var best := INF
+	var start := flat(hero.position)
+	for corpse in corpses:
+		var distance := aim.distance_squared_to(corpse.position)
+		if distance >= best or start.distance_squared_to(corpse.position) > CORPSE_RANGE*CORPSE_RANGE:
+			continue
+		if clear_path(start,corpse.position):
+			chosen = corpse
+			best = distance
+	return chosen
 
 func summon(role: String, at: Vector3, raise_bonus := 0) -> Fighter:
 	if allies.size() >= master.capacity():
@@ -15,10 +29,8 @@ func summon(role: String, at: Vector3, raise_bonus := 0) -> Fighter:
 		model.position = flat(hero.position)
 	model.body.scale *= 0.06
 	model.create_tween().tween_property(model.body, "scale", model.body.scale/0.06, 0.36).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	var unit := Fighter.new(model,role,4)
+	var unit := Fighter.new(model,role,40)
 	unit.raise_bonus = raise_bonus
-	if not master.knows("Ossuary"):
-		unit.expiry = 45.0
 	unit.delay = 0.4
 	_bar(unit, true)
 	allies.append(unit)
@@ -79,8 +91,7 @@ func _harvest(dt: float) -> void:
 			if allies.size() >= master.capacity():
 				break
 			if hero.position.distance_to(corpse.position) < 8.5 and clear_path(hero.position, corpse.position):
-				master.raise_skeleton(corpse.position)
-				consume(corpse)
+				master.raise_from_corpse(corpse)
 
 func infect(unit: Fighter, seconds: float) -> void:
 	if unit.hp <= 0 or unit.plague > 0:
@@ -101,11 +112,6 @@ func _disease(unit: Fighter, dt: float) -> void:
 
 func _ally(unit: Fighter, index: int, dt: float) -> void:
 	var model := unit.body as Undead
-	if unit.expiry >= 0:
-		unit.expiry -= dt
-		if unit.expiry <= 0:
-			lose_ally(unit)
-			return
 	var home := flat(hero.position)
 	var angle := index*2.4+0.6
 	var formation := home + Vector3(cos(angle),0,sin(angle))*(1.55+0.19*index)

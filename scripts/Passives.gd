@@ -243,9 +243,6 @@ func sync_training(controller) -> void:
 		controller.levels.assign(ranks)
 	elif controller.arena.necromancer:
 		controller.trim_army()
-		if controller.knows("Ossuary"):
-			for ally in controller.battle.allies:
-				ally.expiry = -1.0
 	else:
 		controller.ranks.assign(ranks)
 	if controller.hud.has_method("_update_details"):

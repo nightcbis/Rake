@@ -231,11 +231,6 @@ func build(court) -> void:
 	build_landmarks(court)
 
 func build_landmarks(court) -> void:
-	for site in guardians:
-		var circle = court.ring(2.55,court.accent,1.2)
-		circle.position = site+Vector3.UP*0.06
-	var altar = court.ring(3.7,Color("ff9861"),1.8)
-	altar.position = boss_site+Vector3.UP*0.06
 	for site in treasures:
 		var chest := Node3D.new()
 		court.add_child(chest)

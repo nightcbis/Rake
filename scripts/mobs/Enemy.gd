@@ -7,6 +7,7 @@ var run_speed := 6.6
 var notice := 9.5
 var reach := 1.59
 var patrol_radius := 6.5
+var patrol_leader: RefCounted
 
 func place(at: Vector3, rng: RandomNumberGenerator) -> void:
 	body.position = at

@@ -10,7 +10,6 @@ var delay := 0.0
 var stun := 0.0
 var plague := 0.0
 var plague_tick := 0.0
-var expiry := -1.0
 var alert := false
 var ranged := false
 var raise_bonus := 0

@@ -3,7 +3,7 @@ extends RefCounted
 # Damage uses the Necromancer encounter's native scale. The book displays HP.
 const BOOK := {
 	"Q":{"title":"Raise Skeleton","mana":14,"tint":"f6dbab",
-		"description":"Summon a fighter near the cursor for 45 seconds.\nNo corpse needed."},
+		"description":"Consume a corpse within 10 m to raise a fighter.\nIt fights until slain or dismissed."},
 	"E":{"title":"Corpse Explosion","mana":8,"tint":"ff8097",
 		"description":"Burst remains near the cursor. Each blast hits\nenemies within 4 metres."},
 	"R":{"title":"Plague Storm","mana":18,"tint":"bded72",
@@ -13,7 +13,7 @@ const BOOK := {
 	"M2":{"title":"Blood Drain","mana":9,"tint":"ff8097"},
 	"Cage":{"title":"Bone Cage","mana":12,"radius":3.0,"stun":2.0,"damage":1,"cooldown":5.0,"tint":"ffdb99"},
 	"Archer":{"title":"Raise Archer","mana":18,"cooldown":4.0,"tint":"8cdbff",
-		"description":"Summon a ranged skeleton for 45 seconds.\nShares your army limit with other skeletons."},
+		"description":"Consume a corpse within 10 m to raise an archer.\nIt shares the army limit and has no time limit."},
 	"Tap":{"title":"Soul Tap","mana":0,"souls":20,"heal":10,"restore":25,"cooldown":8.0,"tint":"79f1c7"},
 	"Rot":{"title":"Grave Rot","mana":15,"radius":3.5,"damage":2,"duration":3.7,"cooldown":6.0,"tint":"c4ef68"},
 	"Pact":{"title":"Death Pact","mana":8,"radius":4.0,"damage":5,"heal":15,"cooldown":7.0,"tint":"fe86b4"}

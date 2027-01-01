@@ -94,7 +94,9 @@ func run() -> void:
 						a._physics_process(0.5)
 					check(first.hp==hp-40 and a.moons.is_empty(),"Frostfall pulses")
 				"Cage": check(hit==1 and first.stun==2,"Bone Cage")
-				"Archer": check(battle.allies.size()==1 and battle.allies[0].ranged,"Raise Archer")
+				"Archer":
+					check(battle.allies.size()==1 and battle.allies[0].ranged and battle.corpses.is_empty(),"Raise Archer")
+					battle._make_corpse(aim)
 				"Tap": check(a.souls==20 and world.life==life+10 and ui.mana==mana+25,"Soul Tap")
 				"Rot": check(hit==4 and first.plague>0,"Grave Rot corpse bonus")
 				"Pact": check(hit==5 and battle.allies.is_empty() and world.life==life+15,"Death Pact")

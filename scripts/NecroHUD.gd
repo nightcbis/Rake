@@ -3,7 +3,7 @@ extends "res://scripts/SkillHUD.gd"
 const Glyph = preload("res://scripts/CasterGlyph.gd")
 const Skills = preload("res://scripts/NecroSkills.gd")
 var prompt: Label
-var army: Label
+var army_buttons := {}
 
 func _ready() -> void:
 	school = "NECROMANCER"
@@ -17,10 +17,13 @@ func _ready() -> void:
 		var icon := _make_icon(skill)
 		_add_slot(slot,master.loadout.catalog[skill].title,icon.tint,icon,master.dock_cast.bind(slot))
 	_update_details()
-	var counters := _panel(self,Rect2(290,526,335,46),backdrop,trim)
+	var counters := _panel(self,Rect2(290,526,252,46),backdrop,trim)
 	_meter(14,6,137,MINT,counters)
-	_place(counters,_make_icon("Q"),Rect2(163,6,34,34))
-	army = _label(counters,"",Rect2(201,1,132,44),15,LIGHT)
+	for kind in ["Skeleton","Archer"]:
+		var icon := _make_icon("Q" if kind=="Skeleton" else "Archer")
+		var button := _button(counters,"",Rect2(161+42*army_buttons.size(),5,36,36),icon.tint,master.dismiss_skeleton.bind(kind))
+		_place(button,icon,Rect2(1,1,34,34))
+		army_buttons[kind] = button
 	prompt = _label(self,"",Rect2(285,487,580,36),18,LIGHT,true)
 	prompt.add_theme_constant_override("outline_size",6)
 	prompt.add_theme_color_override("font_outline_color",Color("071218"))
@@ -46,7 +49,7 @@ func _description(key: String) -> String:
 		return "Drain an enemy to restore %d health.\nAim at its head, body or feet." % master.drain_healing()
 	if key=="Q" and master.has_union_bonus():
 		var bonus: int = master.hero.bag.skill_bonus("Necromancer","Raise Skeleton")
-		return "Raise a skeleton with +%d%% damage.\nMaximum %d skeletons, or %d in Lich Form." % [bonus,master.capacity(false),master.capacity(true)]
+		return "Consume a corpse within 10 m. Deals +%d%% damage.\nMaximum %d skeletons, or %d in Lich Form." % [bonus,master.capacity(false),master.capacity(true)]
 	if key=="T":
 		return "Cast freely and raise nearby dead for 15 seconds.\nCommand up to %d skeletons." % master.capacity(true)
 	if key=="R" and master.hero.bag.skill_modifier("Necromancer","Plague Storm")=="storm_follow":
@@ -61,14 +64,34 @@ func _update_details() -> void:
 		var skill: String = master.loadout.skill_for(slot)
 		var data: Dictionary = master.loadout.catalog[skill]
 		_set_skill(slot,data.title,skill,Color(data.tint),_description(skill))
+		# Leave room between the glyph and the longer "No corpse" status.
+		var raising := skill in ["Q","Archer"]
+		icons[slot].position.x = 39 if raising else 46
+		costs[slot].add_theme_font_size_override("font_size",11 if raising else 12)
+
+func _refresh_army(limit: int) -> void:
+	var counts := {"Skeleton":0,"Archer":0}
+	for ally in master.battle.allies:
+		counts[ally.kind] += 1
+	for kind in army_buttons:
+		var button: Button = army_buttons[kind]
+		button.disabled = counts[kind]==0
+		button.modulate = Color("78828b") if button.disabled else Color.WHITE
+		button.mouse_default_cursor_shape = Control.CURSOR_ARROW if button.disabled else Control.CURSOR_POINTING_HAND
+		var title := "Skeleton fighters" if kind=="Skeleton" else "Skeleton archers"
+		var tooltip := "%s  %d\nArmy  %d / %d" % [title,counts[kind],master.battle.allies.size(),limit]
+		if not button.disabled:
+			tooltip += "\nClick to dismiss one"
+		button.tooltip_text = tooltip
 
 func _refresh() -> void:
 	_refresh_resources()
 	stats[2].text = "Souls   %d / 100" % master.souls
 	bars[2].value = master.souls
 	var limit: int = master.capacity()
-	army.text = "Skeletons  %d / %d" % [master.battle.allies.size(),limit]
+	_refresh_army(limit)
 	prompt.text = master.message if master.message_time>0 else ""
+	var can_raise: bool = master.battle.nearest_corpse(master.hero.position) != null
 	for slot in buttons:
 		var key: String = master.loadout.skill_for(slot)
 		var b: Button = buttons[slot]
@@ -93,10 +116,16 @@ func _refresh() -> void:
 			hue = MINT
 			timers[slot].value = master.lich_time/15.0 if master.lich_time>0 else master.souls/100.0
 		else:
-			var full: bool = key in ["Q","Archer"] and master.battle.allies.size()>=limit
-			var missing: bool = key=="Pact" and master.battle.allies.is_empty()
-			b.disabled = not master.ui.can_pay(mana) or full or missing or master.souls<data.get("souls",0)
-			cost.text = "Full" if full else ("No ally" if missing else _price(data,mana))
+			var reason := ""
+			if key in ["Q","Archer"]:
+				if master.battle.allies.size()>=limit:
+					reason = "Full"
+				elif not can_raise:
+					reason = "No corpse"
+			elif key=="Pact" and master.battle.allies.is_empty():
+				reason = "No ally"
+			b.disabled = not reason.is_empty() or not master.ui.can_pay(mana) or master.souls<data.get("souls",0)
+			cost.text = reason if not reason.is_empty() else _price(data,mana)
 			hue = RED if b.disabled else STEEL
 			timers[slot].value = 0 if b.disabled else 1
 		b.modulate = Color("acb3bc") if b.disabled else Color.WHITE
