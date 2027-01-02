@@ -2,6 +2,8 @@ extends Node3D
 
 const UP := Vector3.UP
 const MOB_DAMAGE := 12.0
+const HP_PER_LEVEL := 0.05
+const DAMAGE_PER_LEVEL := 0.02
 const WALK_SPEED := 1.48
 const Fighter = preload("res://scripts/mobs/Fighter.gd")
 const GoldDrop = preload("res://scripts/GoldDrop.gd")
@@ -26,7 +28,9 @@ const SENTRIES = {
 	"Lantern Wisp": preload("res://scripts/mobs/LanternWisp.gd"),
 	"Bone Reaver": preload("res://scripts/mobs/BoneReaver.gd"),
 }
-# Three residents in each stretch between seals, in Court.patrol_sites order.
+const NORMAL_HP := 60
+const BOSS_HP := 160
+# Resident types in Court.patrol_sites order.
 const PATROL = [
 	"Thrall", "Archer", "Bat",
 	"Spider", "Mage", "Wolf",
@@ -49,7 +53,6 @@ var gem_drops: Array[GemDrop] = []
 var gear_drops: Array[GearDrop] = []
 var last_drop_timer: SceneTreeTimer
 var loot_table := preload("res://scripts/LootTable.gd").new()
-var hp_scale := 10
 var barrier: Callable
 var guardians_defeated := 0
 # Each entry is one level. The Mage substitutes its longer list of recipes.
@@ -59,7 +62,32 @@ const FIRST_LEVEL_XP := 100
 const LEVEL_XP_STEP := 40
 const ENEMY_XP := 5
 const GUARDIAN_XP := 10
-var level := 1
+var level := 1:
+	set(value):
+		if level==value:
+			return
+		level = value
+		if not arena:
+			return
+		arena.guardian_max_life = scaled_hp(NORMAL_HP*2)
+		for unit in enemies:
+			_scale_enemy(unit)
+		if boss and boss.hp>0:
+			focus_health(boss)
+			arena.enemy_life = roundi(boss.hp)
+			arena._refresh()
+
+func scaled_hp(base: int) -> int:
+	return roundi(base*(1.0+HP_PER_LEVEL*(level-1)))
+
+func _scale_enemy(unit: Enemy) -> void:
+	var fraction := unit.hp/unit.maximum
+	unit.maximum = scaled_hp(unit.base_hp)
+	if unit.hp>0:
+		unit.hp = maxi(1,roundi(unit.maximum*fraction))
+	unit.bar.max_value = unit.maximum
+	unit.bar.value = unit.hp
+
 var xp := 0
 var xp_per_level: int:
 	get:
@@ -83,18 +111,18 @@ func _award_xp(amount: int) -> void:
 	if master and master.ui:
 		master.ui.request_autosave()
 
-func start(controller, health := 10, damage_scale := 10) -> void:
-	hp_scale = damage_scale
+func start(controller) -> void:
 	master = controller
 	arena = master.arena if master else get_parent()
 	arena.population = self
 	court = arena.get_node("Court")
 	patrol_rng.seed = court.map_seed ^ 0x617c
 	hero = arena.player
-	arena.guardian_max_life = health
+	arena.guardian_max_life = scaled_hp(NORMAL_HP*2)
 	arena.enemy_life = arena.guardian_max_life
 	arena.enemy_bar.max_value = arena.guardian_max_life
 	arena.enemy_bar.size.y = 8
+	_color_bar(arena.enemy_bar,MobInfo.TINTS.Guardian)
 	arena._refresh()
 	if court.map_id!=court.VILLAGE:
 		arena.get_node("HUD").add_child(GearPickup.new(self))
@@ -115,6 +143,11 @@ func start(controller, health := 10, damage_scale := 10) -> void:
 func configure_resident(unit: Enemy) -> void:
 	if not unit or unit.seal>=0:
 		return
+	unit.in_patrol = court.patrol_leaders.has(unit.home) or unit.home in court.patrol_leaders.values()
+	if unit.in_patrol:
+		unit.base_hp = roundi(unit.base_hp*1.5)
+		_scale_enemy(unit)
+		_color_bar(unit.bar,MobInfo.TINTS.Patrol)
 	if court.patrol_leaders.has(unit.home):
 		var home: Vector3 = court.patrol_leaders[unit.home]
 		for other in enemies:
@@ -126,12 +159,15 @@ func configure_resident(unit: Enemy) -> void:
 		return
 	unit.patrol_radius = 3.0
 	if unit.home in court.dungeon.elites:
-		unit.maximum *= 2
-		unit.hp = unit.maximum
-		unit.bar.max_value = unit.maximum
-		unit.bar.value = unit.hp
+		unit.base_hp *= 2
+		_scale_enemy(unit)
 		unit.body.scale *= 1.22
 		unit.bar.modulate = Color("ffc059")
+
+func _color_bar(bar: ProgressBar, tint: Color) -> void:
+	var fill := bar.get_theme_stylebox("fill").duplicate() as StyleBoxFlat
+	fill.bg_color = tint
+	bar.add_theme_stylebox_override("fill",fill)
 
 func _bar(unit: Fighter, friendly: bool) -> void:
 	var bar := arena.enemy_bar.duplicate() as ProgressBar
@@ -142,9 +178,9 @@ func _bar(unit: Fighter, friendly: bool) -> void:
 	bar.value = unit.hp
 	bar.hide()
 	if friendly:
-		var fill := bar.get_theme_stylebox("fill").duplicate() as StyleBoxFlat
-		fill.bg_color = Color("57e3b2")
-		bar.add_theme_stylebox_override("fill", fill)
+		_color_bar(bar,Color("57e3b2"))
+	elif unit.seal<0:
+		_color_bar(bar,Color("cd5139"))
 	unit.bar = bar
 
 func spawn(at: Vector3, seal := -1, model: Node3D = null, kind := "Thrall") -> Enemy:
@@ -157,28 +193,39 @@ func _place_enemy(at: Vector3, seal: int, model: Node3D, kind: String) -> Enemy:
 	var unit: Enemy
 	if seal >= 0:
 		var final: bool = court.dungeon!=null and seal==court.SEALS
-		unit = Guardian.new(seal,arena.guardian_max_life*(2 if final else 1),model)
+		var life: int = NORMAL_HP*2
+		if seal==court.SEALS:
+			life = BOSS_HP
+		unit = Guardian.new(seal,life,model)
 		if final:
 			unit.body.scale *= 1.5
 			unit.attack_interval = 1.0
 	else:
 		var sentry: Script = SENTRIES.get(kind, SENTRIES.Thrall)
-		unit = sentry.new(30 / hp_scale)
+		unit = sentry.new(NORMAL_HP)
 	if not unit.body.get_parent():
 		add_child(unit.body)
 	unit.place(at, patrol_rng)
 	_bar(unit,false)
+	unit.base_hp = roundi(unit.maximum)
+	_scale_enemy(unit)
+	if seal>=0:
+		_color_bar(unit.bar,MobInfo.TINTS.Boss if seal==court.SEALS else MobInfo.TINTS.Guardian)
 	if court.dungeon and seal>=0:
-		unit.bar.modulate = Color("ffc060") if seal==court.SEALS else Color("ea9aff")
 		unit.bar.size.x = 110 if seal==court.SEALS else 82
 	enemies.append(unit)
 	return unit
+
+func focus_health(unit: Enemy) -> void:
+	arena.enemy_bar.max_value = unit.maximum
+	_color_bar(arena.enemy_bar,MobInfo.TINTS.Boss if unit.seal==court.SEALS else MobInfo.TINTS.Guardian)
 
 func _guard() -> void:
 	# Hand the guardian HUD to the existing resident. No model is spawned or moved.
 	for unit in enemies:
 		if unit.seal==arena.cleared+1:
 			boss = unit
+			focus_health(unit)
 			arena.foe = unit.body
 			arena.anim = unit.anim
 			arena.enemy_life = ceili(unit.hp)
@@ -304,23 +351,20 @@ func hurt(unit: Fighter, amount: float, ally := false) -> void:
 			return
 		_guard()
 	var passives = hero.passives
-	# Resolve bonuses in displayed HP. One Necromancer health unit represents 10 HP.
-	var before := roundi(unit.hp*hp_scale)
-	var actual := mini(before,passives.damage(hero.bag.hit_damage(amount,hp_scale)*hp_scale,ally))
+	var before := roundi(unit.hp)
+	var actual := mini(before,passives.damage(hero.bag.hit_damage(amount),ally))
 	if not ally and passives.count("drain"):
 		arena.restore_life(actual*0.02*passives.count("drain"))
-	var previous_units := ceili(unit.hp)
-	unit.hp = float(before-actual)/hp_scale
-	var units_lost := previous_units-ceili(unit.hp)
+	unit.hp = before-actual
 	unit.alert = true
 	var p := unit.body.position
 	if unit == boss:
-		arena.hit_guardian(actual, units_lost)
-		_on_boss_hit(units_lost)
+		arena.hit_guardian(actual)
+		_on_boss_hit(before,actual)
 	else:
 		unit.bar.value = unit.hp
 		if court.dungeon and unit.seal>=0:
-			_on_boss_hit(units_lost)
+			_on_boss_hit(before,actual)
 		arena._show_damage(unit.body, actual, Color.YELLOW)
 		unit.react_to_hit()
 	unit.delay = maxf(unit.delay, 0.27)
@@ -337,7 +381,7 @@ func hurt(unit: Fighter, amount: float, ally := false) -> void:
 	var landing := p+Vector3(0.72,0,0.18)
 	var elite: bool = court.dungeon!=null and unit.home in court.dungeon.elites
 	var gold_amount := randi_range(5,8) if elite else randi_range(1,3)
-	var item := loot_table.roll(unit.seal,court.SEALS,elite,level)
+	var item := loot_table.roll(unit.seal,court.SEALS,elite,level,hero.bag.magic_find())
 	var gear_site := p+Vector3(-0.75,0,0.2)
 	if not court.walkable(gear_site) or not can_cross(p,gear_site):
 		gear_site = p
@@ -398,7 +442,7 @@ func wait_for_drops() -> void:
 func _on_kill(_unit: Fighter, _point: Vector3) -> void:
 	pass
 
-func _on_boss_hit(_damage: int) -> void:
+func _on_boss_hit(_before: int, _damage: int) -> void:
 	pass
 
 func _move(unit: Fighter, goal: Vector3, amount: float) -> bool:
@@ -518,16 +562,17 @@ func _enemy_turn(unit: Enemy, dt: float) -> void:
 	unit.engage(self, goal, distance, victim, dt)
 
 func hit_target(victim: Fighter) -> void:
+	var damage := MOB_DAMAGE*(1.0+DAMAGE_PER_LEVEL*(level-1))
 	if victim:
-		victim.hp = maxf(0, victim.hp - MOB_DAMAGE)
+		victim.hp = maxf(0, victim.hp - damage)
 		victim.bar.value = victim.hp
 		if victim.hp <= 0:
 			lose_ally(victim)
 	elif hero.position.y < 0.7:
 		if master:
-			master.take_hit(MOB_DAMAGE)
+			master.take_hit(damage)
 		else:
-			arena.damage_player(MOB_DAMAGE)
+			arena.damage_player(damage)
 
 func launch(attack: Node3D) -> void:
 	add_child(attack)
@@ -546,6 +591,9 @@ func advance(dt: float) -> void:
 			if chest.visible and hero.position.distance_to(chest.position)<1.9:
 				chest.hide()
 				drop_gold(chest.position,8)
+				var magic_find: int = hero.bag.magic_find()
+				drop_gear(chest.position+Vector3(-0.75,0,0.2),loot_table.roll_chest(level,magic_find))
+				drop_gear(chest.position+Vector3(0.75,0,0.2),loot_table.roll_chest(level,magic_find))
 				if master and master.ui:
 					master.ui.request_autosave()
 	for drops in [gold_drops,gem_drops]:

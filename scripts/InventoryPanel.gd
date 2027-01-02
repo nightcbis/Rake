@@ -104,16 +104,20 @@ func _build_profile() -> void:
 	Style.place(frame,editor,Rect2(CENTER-145,307,290,43))
 	editor.hide()
 	Style.ornament(frame,Vector2(CENTER,359),416)
-	var names := ["Health","Rage" if hero=="Warrior" else "Mana","Damage","Armor","Move speed","Skill cost reduction","Cooldown reduction"]
+	var names := ["Health","Rage" if hero=="Warrior" else "Mana","Damage","Armor","Move speed","Skill cost reduction","Cooldown reduction","Magic Find"]
 	var colors := [Color("de6269"),Color("f6ae57" if hero=="Warrior" else "61b5ef")]
 	for i in names.size():
-		var y: int = [366,411,455,485,515,545,575][i]
-		var label := Style.label(frame,names[i],Rect2(LEFT,y,217,30),16,Style.SILVER)
+		var y: int = [366,411,455,480,505,530,555,580][i]
+		var height := 30 if i<2 else 25
+		var label := Style.label(frame,names[i],Rect2(LEFT,y,217,height),16,Style.SILVER)
 		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 		captions.append(label)
-		var value := Style.label(frame,"",Rect2(305,y,151,30),17,Style.IVORY)
+		var value := Style.label(frame,"",Rect2(305,y,151,height),17,Style.IVORY)
 		value.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		values.append(value)
+		if names[i]=="Magic Find":
+			label.tooltip_text = "Each gear rarity roll has this chance to get a second roll. The higher rarity wins."
+			label.mouse_filter = Control.MOUSE_FILTER_STOP
 		if i<2:
 			var bar := ProgressBar.new()
 			bar.show_percentage = false
@@ -281,14 +285,14 @@ func refresh() -> void:
 		bars[i].value = amounts[i]
 		values[i].text = "%s / %d" % [String.num(amounts[i],2).trim_suffix(".0"),caps[i]]
 	var skill := _attack(active)
-	var scale: int = active.battle.hp_scale
 	captions[2].text = "Damage  ·  "+skill.title
-	values[2].text = str(bag.displayed_damage(skill.damage,scale))
+	values[2].text = str(bag.displayed_damage(skill.damage))
 	values[3].text = "%s%%" % String.num(arena.armor_rating(),1).trim_suffix(".0")
 	values[4].text = String.num(panels.player.movement_speed(),2).trim_suffix(".0")
 	var resource := "Rage" if arena.warrior else ("HP" if panels.ui.blood_magic() else "MP")
 	values[5].text = "%d %s" % [bag.resource_reduction(),resource]
 	values[6].text = "%d%%" % bag.gems.reduction()
+	values[7].text = "%d%%" % bag.magic_find()
 	for i in slots.size():
 		slots[i].display(bag.slots[i],panels.potion_stacks)
 	for kind in equipment:

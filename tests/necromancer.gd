@@ -81,11 +81,17 @@ func run() -> void:
 	await key(KEY_ESCAPE)
 	var target: Vector3 = world.foe.position
 	var spare = battle.enemies[0]
+	# Keep the guardian alive through three hits to test the finishing explosion.
+	battle.boss.maximum = 100
+	battle.boss.hp = 100
+	world.enemy_life = 100
+	spare.hp = 30
 	var start_pos: Vector3 = world.player.position
 	var screen := root.get_camera_3d().unproject_position(target+Vector3.UP)
 	spare.body.position = target + (target-start_pos).normalized()*1.14
 	# Place a second sentry in the blast radius but outside the spear's line.
 	battle.enemies[1].body.position = target+Vector3.RIGHT*1.94+Vector3.BACK*0.72
+	battle.enemies[1].hp = 50
 	check(not necro.cast("QR",target) and not necro.cast("E",target) and necro.ui.mana==80, "Invalid casts spent resources")
 	necro.ui.mana = 0
 	await mouse(MOUSE_BUTTON_LEFT,screen)
@@ -94,11 +100,11 @@ func run() -> void:
 	check(necro.shots.size()==1 and necro.hud.buttons.M1.disabled,"Dock bypassed Bone Spear cooldown")
 	check(not necro.cast("M1",target),"Repeated spear before cooldown")
 	await frames(36)
-	check(battle.boss.hp==8 and spare.hp==1 and necro.souls==6, "Spear failed to pierce or charge souls")
+	check(battle.boss.hp==80 and spare.hp==10 and necro.souls==6, "Spear failed to pierce or charge souls")
 	necro.ui.mana = 80
 	world.life = 2
 	await mouse(MOUSE_BUTTON_RIGHT,screen)
-	check(is_equal_approx(world.life,3.0) and battle.boss.hp==6 and necro.ui.mana<72, "Mouse 2 did not drain")
+	check(is_equal_approx(world.life,3.0) and battle.boss.hp==60 and necro.ui.mana<72, "Mouse 2 did not drain")
 	await mouse(MOUSE_BUTTON_LEFT,screen)
 	await frames(38)
 	check(battle.corpses.size()==1,"Missing corpse")
@@ -113,7 +119,7 @@ func run() -> void:
 	await key(KEY_R)
 	check(necro.fields.size()==1 and necro.ui.mana<63, "R did not cast Plague Storm")
 	await frames(99)
-	check(battle.boss.hp<10 and battle.boss.plague>0,"Moving storm missed its aim or did not infect")
+	check(battle.boss.hp<battle.boss.maximum and battle.boss.plague>0,"Moving storm missed its aim or did not infect")
 	await start()
 	check(not necro.cast("Q",target) and not necro.cast("Archer",target),"Raised without a corpse")
 	check(necro.ui.mana==80 and necro.cooldowns.Archer==0 and necro.raised==0,"Failed raise spent resources")
@@ -126,6 +132,15 @@ func run() -> void:
 	check(necro.cast("Archer",target) and battle.allies[0].ranged,"Could not raise an archer")
 	check(battle.corpses.size()==1 and battle.corpses[0].position==battle.flat(near_body),"Wrong corpse consumed")
 	check(necro.cast("Q",near_body) and battle.corpses.is_empty(),"Fighter did not consume the last corpse")
+	# Resolve one attack from each skill at its own range, without waiting for movement.
+	check(battle.SKELETON_DAMAGE==2.5,"Wrong skeleton base damage")
+	for i in battle.allies.size():
+		var minion = battle.allies[i]
+		minion.body.position = target.move_toward(start_pos,4.0 if minion.ranged else 1.0)
+		minion.delay = 0.0
+		var before: float = battle.boss.hp
+		battle._ally(minion,i,0.0)
+		check(before-battle.boss.hp in [2.0,3.0],minion.kind+" should round 2.5 to 2 or 3")
 	check(not necro.cast("E",near_body) and not necro.cast("Q",near_body),"Spent corpse reused")
 	battle._make_corpse(near_body)
 	check(necro.cast("Q",near_body),"Could not raise second fighter")
@@ -154,7 +169,14 @@ func run() -> void:
 	await key(KEY_Q)
 	check(battle.allies.size()==4 and not necro.cast("Q",target) and battle.corpses.size()==1, "Summon limit bypassed or corpse wasted")
 	battle.consume(battle.corpses.front())
-	await frames(415)
+	# Keep the fight and the resulting corpse within Lich Form's raising range.
+	world.foe.position = world.player.position+Vector3.FORWARD*4.0
+	# The collinear summons can block one another. Allow two front fighters
+	# to finish even if every hit rounds down to 2 damage.
+	for i in 3600:
+		if not world.guarding:
+			break
+		await physics_frame
 	check(not battle.corpses.is_empty() and not world.guarding, "Allies failed to attack")
 	necro.souls=99
 	await key(KEY_T)
@@ -211,8 +233,8 @@ func run() -> void:
 	necro.cast("R",target)
 	check(necro.fields[0].time==5.2,"Long storm missing")
 	battle.infect(victim,5.0)
-	battle.hurt(victim,3)
-	check(battle.boss.hp==8,"Rupture did not burst")
+	battle.hurt(victim,victim.hp)
+	check(battle.boss.hp==battle.boss.maximum-20,"Rupture did not burst")
 	battle.infect(battle.boss,5.0)
 	world.foe.position = world.player.position+Vector3.FORWARD
 	battle.boss.delay = 0

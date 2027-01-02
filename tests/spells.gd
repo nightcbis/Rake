@@ -86,7 +86,7 @@ func run() -> void:
 		await click(screen)
 		check(mage.casts.is_empty() and world.get_child_count()==old_size,"Unprepared click spawned a spell")
 	await frames(36)
-	check(boss.hp==40 and mage.ui.mana==100 and mage.hud.buttons.M1.disabled,"Empty primary attack affected combat")
+	check(boss.hp==60 and mage.ui.mana==100 and mage.hud.buttons.M1.disabled,"Empty primary attack affected combat")
 	# One key can start the next pair, but must never arm or cast a spell.
 	for letter in Catalog.KEYS:
 		reset_target()
@@ -127,10 +127,10 @@ func run() -> void:
 			"Fire Shield":
 				check(fx.lifetime==60.0 and mage.hud.status.text.contains("60 s"),"EQ shield does not last 60 seconds")
 				var before: float = mage.fire_time()
-				mage.take_hit()
+				mage.take_hit(1.5)
 				check(world.life==97.25 and is_equal_approx(mage.fire_time(),before-3.0),"EQ failed to halve a 1.5 HP hit or lost the wrong duration")
 				check(world.floating_labels[-1].label.text=="0.75","Fractional hit displayed incorrectly")
-				mage.take_hit()
+				mage.take_hit(1.5)
 				check(is_equal_approx(mage.fire_time(),before-3.0),"Ignored hit shortened the shield")
 				await frames(32)
 				before = mage.fire_time()
@@ -138,7 +138,7 @@ func run() -> void:
 				check(world.life==93.75 and is_equal_approx(mage.fire_time(),before-3.0),"Second hit did not remove three seconds")
 			"Earth Shield":
 				check(world.life==world.MAX_LIFE and mage.blocks==1,"Missing healing or ward")
-				mage.take_hit()
+				mage.take_hit(1.5)
 				check(world.life==world.MAX_LIFE and mage.blocks==0,"Shield did not absorb damage")
 			"Stone Wall":
 				boss.delay = 0
@@ -172,10 +172,10 @@ func run() -> void:
 	check(mage.fire_time()>59.8 and not is_instance_valid(first),"Recasting did not refresh the shield")
 	await frames(3450)
 	check(mage.fire_time()>2.0 and mage.fire_time()<3.0,"Fire Shield ended early")
-	mage.take_hit()
+	mage.take_hit(1.5)
 	check(world.life==97.25 and mage.fire_time()==0,"Final hit was not reduced or failed to deplete the shield")
 	await frames(32)
-	mage.take_hit()
+	mage.take_hit(1.5)
 	check(world.life==95.75 and mage.hud.status.text.is_empty(),"Reduction persisted after expiry")
 	reset_target()
 	world.life = 1

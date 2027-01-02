@@ -54,7 +54,7 @@ func reset_targets() -> void:
 	rogue.ui.mana = 60
 	for unit in rogue.battle.enemies:
 		unit.body.position = origin+Vector3.FORWARD*17
-		unit.hp = unit.maximum
+		unit.hp = 40 if unit.seal>=0 else 30
 		unit.delay = 9999
 	for id in rogue.cooldowns:
 		rogue.cooldowns[id] = 0.0
@@ -69,7 +69,7 @@ func gesture(id: String) -> void:
 func test_controls() -> void:
 	var hud = rogue.hud
 	check(hud.buttons.keys()==["Q","E","R","T","M1","M2"] and hud.flask_buttons.size()==2,"Dock layout")
-	check(rogue.battle.enemies.size()==20 and world.enemy_life==40,"Expected the full encounter")
+	check(rogue.battle.enemies.size()==20 and world.enemy_life==60,"Expected the full encounter")
 	reset_targets()
 	world.life = 1
 	rogue.ui.mana = 0
@@ -86,10 +86,12 @@ func test_controls() -> void:
 	await key(KEY_SPACE)
 	check(rogue.shots.is_empty() and hero.travel_time==0 and rogue.ui.mana==45,"Played through guide")
 	await key(KEY_ESCAPE)
+	rogue.battle.level = 9 # No passive points before level ten.
 	await key(KEY_K)
 	check(paused and hud.page=="Talents" and rogue.points()==0,"Talents missing")
 	check(hud.overlay.get_child(0).learn.disabled,"Skipped a talent prerequisite")
 	await key(KEY_K)
+	rogue.battle.level = rogue.battle.unlocks.size()
 	await key(KEY_ESCAPE)
 	check(paused and rogue.panels.pause_panel.visible,"Escape menu missing")
 	await key(KEY_ESCAPE)
@@ -170,8 +172,10 @@ func test_dash() -> void:
 	a.body.position = origin+Vector3.FORWARD*3.4+Vector3.RIGHT*0.68
 	b.body.position = origin+Vector3.FORWARD*2.0+Vector3.LEFT*1.32
 	Input.action_press("forward")
+	Input.action_press("right") # Camera faces northwest. Dash due north.
 	await key(KEY_SPACE)
 	Input.action_release("forward")
+	Input.action_release("right")
 	gesture("Dash")
 	check(hero.visible and hero.travel_time>0 and hero.position.y<0.05,"Dash should stay visible on the floor")
 	var pos: Vector3 = hero.position
@@ -202,8 +206,10 @@ func test_dash() -> void:
 	await frames(17)
 	check(a.hp==26,"Knife hit through a cave wall")
 	Input.action_press("forward")
+	Input.action_press("right") # Camera faces northwest. Dash due north.
 	await key(KEY_SPACE)
 	Input.action_release("forward")
+	Input.action_release("right")
 	await frames(18)
 	check(hero.position.z-wall.z>0.72 and hero.position.z-wall.z<1.12 and a.hp==26,"Dash crossed a wall or damaged through it")
 
@@ -229,7 +235,7 @@ func test_talents() -> void:
 	await key(KEY_T)
 	check(not world.guarding and boss.hp==0 and rogue.battle.boss==null,"Execution failed to finish a wounded guardian")
 	rogue.take_hit()
-	check(world.life==world.MAX_LIFE-1.5,"Rogue incoming damage")
+	check(world.life==world.MAX_LIFE-rogue.battle.MOB_DAMAGE,"Rogue incoming damage")
 	world.life = 0
 	world._refresh()
 	await key(KEY_Q)

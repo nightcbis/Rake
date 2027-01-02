@@ -1,6 +1,6 @@
 extends "res://scripts/ClassController.gd"
 const Battle = preload("res://scripts/NecroBattle.gd")
-const SPEAR_DAMAGE := 2
+const SPEAR_DAMAGE := 20
 const Undead = preload("res://scripts/Undead.gd")
 const FX = preload("res://scripts/NecroFX.gd")
 const HUD = preload("res://scripts/NecroHUD.gd")
@@ -183,7 +183,7 @@ func dock_cast(slot: String) -> void:
 	cast(key,point)
 
 func spear_damage() -> float:
-	return SPEAR_DAMAGE+float(hero.bag.skill_bonus("Necromancer","Bone Spear"))/battle.hp_scale
+	return SPEAR_DAMAGE+float(hero.bag.skill_bonus("Necromancer","Bone Spear"))
 
 func storm_duration() -> float:
 	return (5.2 if knows("Contagion") else 3.2)+hero.bag.skill_bonus("Necromancer","Plague Storm")
@@ -290,7 +290,7 @@ func cast(key: String, aim: Vector3) -> bool:
 				say("Aim closer to an enemy")
 				return false
 			effect("Drain", victim.body.position+UP, muzzle, 0.72, hero)
-			battle.hurt(victim, 2)
+			battle.hurt(victim, 20)
 			_heal(drain_healing())
 			if knows("Blood Pact"):
 				for ally in battle.allies:
@@ -334,7 +334,7 @@ func _explode_corpses(start: Vector3, point: Vector3) -> bool:
 			var killed := false
 			for enemy in battle.nearby(at,radius):
 				if enemy.hp>0:
-					battle.hurt(enemy,5)
+					battle.hurt(enemy,50)
 					killed = killed or enemy.hp<=0
 			if not chain or not killed:
 				break
@@ -397,7 +397,7 @@ func _poison(dt: float) -> void:
 				effect("Rot",field.p,field.p+Vector3.RIGHT*1.8,1.46)
 			for enemy in targets:
 				battle.infect(enemy,2.3)
-				battle.hurt(enemy,1)
+				battle.hurt(enemy,10)
 		if field.time <= 0.0:
 			fields.erase(field)
 

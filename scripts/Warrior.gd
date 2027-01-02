@@ -33,7 +33,7 @@ func _ready() -> void:
 	reset_cooldowns(Skills.BOOK)
 	_build_gestures()
 	add_child(battle)
-	battle.start(self,40,1)
+	battle.start(self)
 	loadout = SkillLoadout.new(Skills.BOOK,battle)
 	hud = HUD.new()
 	hud.master = self

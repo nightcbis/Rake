@@ -11,7 +11,7 @@ const RETIRED := {
 	"moonwell":{"name":"Moonwell Pendant","slot":"Charm","mods":{"health":22,"armor":5,"Fireball":6,"Healing Waters":10}},
 	"wind_steps":{"name":"Windrunner Boots","slot":"Shoes","mods":{"speed":1,"health":16,"recovery":1,"Quick Slash":4}},
 	"thorn_circlet":{"name":"Thorn Circlet","slot":"Helmet","mods":{"armor":8,"recovery":2,"Fang":7,"Thorn Dart":7}},
-	"gilded_legs":{"name":"Gilded Legguards","slot":"Legs","mods":{"armor":11,"health":18,"damage":2,"speed":1}},
+	"gilded_legs":{"name":"Gilded Legguards","slot":"Legs","mods":{"armor":11,"health":18,"damage":2,"recovery":1}},
 }
 
 # Prototype accessories may already be worn beside gear occupying the new slot.
@@ -44,5 +44,10 @@ static func decode(id: String, items: Dictionary, types: Dictionary, tiers: Arra
 	if rank>=3:
 		mods.resource_reduction = 1
 	if rank>=4:
-		mods.speed = 1
+		if slot=="Shoes":
+			mods.speed = 1
+		elif slot=="Weapon":
+			mods.armor = 4
+		else:
+			mods.damage = 2
 	return {"name":tiers[rank]+" "+title,"slot":slot,"type":kind,"tier":rank,"mods":mods}

@@ -363,7 +363,7 @@ func _portal_hint_at(pointer: Vector2) -> int:
 func _input(event: InputEvent) -> void:
 	if arena.life <= 0:
 		return
-	if cheats.visible:
+	if cheats.visible or cheats.reset_prompt:
 		if event.is_action_pressed("ui_cancel"):
 			cheats.close()
 			get_viewport().set_input_as_handled()

@@ -34,6 +34,8 @@ var pool: Array[String] = []
 var potion_index := -1
 var map_unlock := OptionButton.new()
 var particles: Button
+var reset_button: Button
+var reset_prompt: Panel
 
 func _init(owner_panels) -> void:
 	panels = owner_panels
@@ -131,6 +133,10 @@ func _init(owner_panels) -> void:
 		particles.get_theme_stylebox(state).content_margin_right = 20
 	for i in Gems.COLORS.size():
 		Style.place(particles,GemIcon.new(Gems.COLORS.keys()[i]),Rect2(16+i*29,8,27,27))
+	reset_button = Style.button(self,"Reset game",Rect2(514,599,190,43),_ask_reset)
+	reset_button.name = "ResetGame"
+	reset_button.add_theme_color_override("font_color",Color("ffafa1"))
+	reset_button.add_theme_stylebox_override("hover",Style.box(Color("572a29"),Color("f2aa98")))
 	Style.escape_button(self,close,14)
 
 func _label(value: String, rect: Rect2, pixels: int, hue: Color, parent: Control = self) -> Label:
@@ -144,9 +150,48 @@ func open() -> void:
 	_choose_item()
 
 func close() -> void:
+	if reset_prompt:
+		_cancel_reset()
+		return
 	_discard_roll()
 	hide()
 	panels.pause_frame.show()
+
+func _ask_reset() -> void:
+	if reset_prompt:
+		return
+	hide()
+	reset_prompt = Panel.new()
+	reset_prompt.name = "ResetGameConfirmation"
+	reset_prompt.add_theme_stylebox_override("panel",Style.window_box())
+	Style.place(panels.pause_panel,reset_prompt,Rect2(340,188,600,344))
+	Style.label(reset_prompt,"Reset game?",Rect2(0,16,600,50),34,Style.IVORY,true)
+	Style.ornament(reset_prompt,Vector2(300,78),260)
+	Style.label(reset_prompt,"This permanently deletes every character and all progress,\nincluding the shared stash, its gold and all extra tabs.",Rect2(16,93,568,58),17,Style.IVORY)
+	Style.label(reset_prompt,"Camera and crosshair settings will reset.\nYour controls and graphics settings will stay the same.",Rect2(16,159,568,54),16,Style.SILVER)
+	Style.label(reset_prompt,"This cannot be undone.",Rect2(16,220,568,26),16,Color("ffafa1"))
+	var cancel := Style.button(reset_prompt,"Cancel",Rect2(48,266,205,50),_cancel_reset)
+	var confirm := Style.button(reset_prompt,"Delete all progress",Rect2(269,266,283,50),_confirm_reset)
+	confirm.name = "ConfirmResetGame"
+	confirm.add_theme_stylebox_override("normal",Style.box(Color("442424"),Color("bc7568")))
+	confirm.add_theme_stylebox_override("hover",Style.box(Color("672d2a"),Color("f2aa98")))
+	cancel.grab_focus()
+
+func _cancel_reset() -> void:
+	reset_prompt.hide()
+	reset_prompt.queue_free()
+	reset_prompt = null
+	show()
+	reset_button.grab_focus()
+
+func _confirm_reset() -> void:
+	if not reset_prompt:
+		return
+	if panels.ui.reset_game()!=OK:
+		_cancel_reset()
+		status.text = "Reset failed. Check your save folder and try again."
+		return
+	_discard_roll()
 
 func _refresh() -> void:
 	var player = panels.player

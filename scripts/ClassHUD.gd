@@ -241,7 +241,7 @@ func _cooldown_seconds(duration: float) -> float:
 	return duration/master.hero.passives.rate("haste",0.05)
 
 func _damage(base: float) -> int:
-	return master.hero.bag.displayed_damage(base,master.battle.hp_scale)
+	return master.hero.bag.displayed_damage(base)
 
 func _build_xp() -> void:
 	var fill := Color("327f79")

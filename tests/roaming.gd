@@ -41,23 +41,34 @@ func run() -> void:
 		if court.dungeon:
 			check(entries.size()==20 and seals.size()==5 and court.gates.is_empty(),"Incorrect dungeon residents")
 		else:
-			check(entries.size()==21 and seals.size()==6 and sections==[3,3,3,3,3],"Missing residents at map entry")
+			check(entries.size()==21 and seals.size()==6 and sections.min()>=1,"Missing residents at map entry")
 		for i in 96:
 			await physics_frame
 		for kind in battle.SENTRIES:
 			check(entries.any(func(unit): return unit.kind == kind), "Missing " + kind + " on " + Court.NAMES[id])
 		var walked := 0
-		var paired := 0
+		var groups := {}
 		for unit in entries:
 			if unit.body.position.distance_to(unit.home)>0.25:
 				walked += 1
 			if unit.patrol_leader:
-				paired += 1
+				groups[unit.patrol_leader] = groups.get(unit.patrol_leader,1)+1
 				var leader = unit.patrol_leader
-				check(unit.seal<0 and leader.seal<0 and not leader.patrol_leader,"Invalid patrol pair")
+				check(unit.in_patrol and unit.seal<0 and leader.seal<0 and not leader.patrol_leader,"Invalid patrol follower")
 				check(unit.body.position.distance_to(leader.body.position)<3.0,"Patrol split up")
 				check(unit.body.position.distance_to(unit.home)>0.25,"Stationary follower")
-		check(paired in [2,3], "Missing randomized patrol pairs")
+			if unit.seal==Court.SEALS:
+				check(roundi(unit.maximum)==160,"Boss HP differs for "+who+" on "+Court.NAMES[id])
+				continue
+			var hp := 90 if unit.kind=="Rune Golem" else 60
+			if unit.seal>=0 or (court.dungeon and unit.home in court.dungeon.elites):
+				hp *= 2
+			elif unit.in_patrol:
+				hp = roundi(hp*1.5)
+			check(roundi(unit.maximum)==hp,"Wrong HP for "+unit.kind)
+		check(groups.size()==2,"Missing patrol")
+		for leader in groups:
+			check(leader.in_patrol and groups[leader] in [4,5],"Invalid patrol size")
 		check(walked>=entries.size()-5 and seals[seals.size()-1].body.position.distance_to(seals[seals.size()-1].home)>0.25,"Distant enemies did not patrol")
 		# Put one sentry on a clear approach and measure pursuit, impact and feedback.
 		for unit in entries:
@@ -116,7 +127,7 @@ func run() -> void:
 			var unit = battle.enemies[i]
 			var state: Dictionary = data.enemies[i]
 			check(unit.kind==state.kind and unit.seal==state.seal and unit.home==state.home and unit.destination==state.destination and unit.body.position==state.at,"Lost patrol or guardian on load")
-			check((unit.patrol_leader.home if unit.patrol_leader else null)==survivors.get(unit.home),"Changed patrol pair on reload")
+			check((unit.patrol_leader.home if unit.patrol_leader else null)==survivors.get(unit.home),"Changed patrol leader on reload")
 		court = w.get_node("Court")
 		var centers := [court.waypoint_position]
 		for road in court.travel_portals:

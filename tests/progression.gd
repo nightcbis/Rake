@@ -88,13 +88,13 @@ func check_opening(who: String, active) -> void:
 		await click(target)
 		for i in 30:
 			await physics_frame
-		check(world.enemy_life==40 and active.ui.mana==100 and active.casts.is_empty() and hud.buttons.M1.disabled,"Empty Mage click after clearing elements")
+		check(world.enemy_life==60 and active.ui.mana==100 and active.casts.is_empty() and hud.buttons.M1.disabled,"Empty Mage click after clearing elements")
 		await key(KEY_Q)
 		await key(KEY_Q)
 		await click(target)
 		for i in 40:
 			await physics_frame
-		check(world.enemy_life==15 and active.ui.mana==80 and not hud.buttons.M1.disabled and active.prepared_spell=="Fireball","Level 1 QQ Fireball")
+		check(world.enemy_life==35 and active.ui.mana==80 and not hud.buttons.M1.disabled and active.prepared_spell=="Fireball","Level 1 QQ Fireball")
 	else:
 		var button: Button = hud.buttons.Q
 		await click(button.get_global_rect().get_center())

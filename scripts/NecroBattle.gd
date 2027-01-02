@@ -2,6 +2,7 @@ extends "res://scripts/Encounter.gd"
 
 const Undead = preload("res://scripts/Undead.gd")
 const CORPSE_RANGE := 10.0
+const SKELETON_DAMAGE := 1.1
 var corpses: Array[Node3D] = []
 var loot: Array[Dictionary] = []
 
@@ -37,15 +38,16 @@ func summon(role: String, at: Vector3, raise_bonus := 0) -> Fighter:
 	master.effect("Rise", at, at, 0.83)
 	return unit
 
-func _on_boss_hit(damage: int) -> void:
-	master.collect(damage*3)
+func _on_boss_hit(before: int, damage: int) -> void:
+	# Award three souls for each ten HP removed, including partial hits across attacks.
+	master.collect(3*(ceili(before/10.0)-ceili((before-damage)/10.0)))
 
 func _on_kill(unit: Fighter, p: Vector3) -> void:
 	_drop(p, 18 if unit.kind == "Guardian" else 12)
 	if unit.plague > 0 and master.knows("Rupture"):
 		master.effect("Rupture", p, p, 0.6)
 		for other in nearby(p, 3.2):
-			hurt(other, 2)
+			hurt(other, 20)
 
 func _drop(p: Vector3, amount: int) -> void:
 	_make_corpse(p)
@@ -108,7 +110,7 @@ func _disease(unit: Fighter, dt: float) -> void:
 		for other in nearby(unit.body.position, 4.8 if master.knows("Contagion") else 3.3):
 			if other != unit:
 				infect(other, 3.7)
-		hurt(unit, 1)
+		hurt(unit, 10)
 
 func _ally(unit: Fighter, index: int, dt: float) -> void:
 	var model := unit.body as Undead
@@ -138,7 +140,7 @@ func _ally(unit: Fighter, index: int, dt: float) -> void:
 			model.swing = 0.43
 			if unit.ranged:
 				master.effect("Arrow", model.position+UP*1.3, goal+UP*1.04, 0.23)
-			hurt(prey,1.0+unit.raise_bonus/100.0,true)
+			hurt(prey,SKELETON_DAMAGE*(1.0+unit.raise_bonus/100.0),true)
 
 func _attack_interval(unit: Fighter) -> float:
 	return 2.0 if unit.plague > 0 and master.knows("Wither") else 1.0

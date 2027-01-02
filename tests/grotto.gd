@@ -69,7 +69,7 @@ func run() -> void:
 	check(ui.minimap.explored[ui.minimap._cell(location)]==0,"Treasure visible at spawn")
 	current_scene.player.position = location
 	battle.advance(0.01)
-	check(not plan.chests[0].visible and battle.gold_drops.size()==1,"Chest did not open")
+	check(not plan.chests[0].visible and battle.gold_drops.size()==1 and battle.gear_drops.size()==2,"Chest did not open")
 	var data := Save.capture(ui)
 	check(not Save._validated_run(data).is_empty(),"Reward invalidated save")
 	set_meta("rake_resume",data)
@@ -80,7 +80,7 @@ func run() -> void:
 	elite = battle.enemies.filter(func(e): return e.home==plan.elites[0]).front()
 	check(plan.treasures[0]==location and hash(plan.floor_cells)==floor_hash,"Layout changed on resume")
 	check(elite.maximum==maximum and elite.hp==maximum-1,"Elite reset")
-	check(not plan.chests[0].visible and battle.gold_drops.size()==1,"Chest reset")
+	check(not plan.chests[0].visible and battle.gold_drops.size()==1 and battle.gear_drops.size()==2,"Chest reset")
 	for frame in 60:
 		await physics_frame
 	check(current_scene.player.gold==8 and battle.gold_drops.is_empty(),"Treasure lost or duplicated")

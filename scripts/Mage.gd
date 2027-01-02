@@ -35,7 +35,7 @@ func _ready() -> void:
 	_build_gestures()
 	add_child(battle)
 	battle.unlocks = Catalog.UNLOCKS
-	battle.start(self,40,1)
+	battle.start(self)
 	battle.barrier = _blocked
 	hud = MageHUD.new()
 	hud.master = self

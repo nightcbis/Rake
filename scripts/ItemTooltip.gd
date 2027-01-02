@@ -12,7 +12,8 @@ var affordable := true
 const LOSS := Color("ff9387")
 const STAT_NAMES := {
 	"damage":"Damage per hit", "health":"Max health", "speed":"Move speed",
-	"recovery":"Health per kill", "armor":"Armor", "resource_reduction":"Skill cost reduction"
+	"recovery":"Health per kill", "armor":"Armor", "resource_reduction":"Skill cost reduction",
+	"magic_find":"Magic Find"
 }
 const SLOT_NAMES := {"Armor":"Chest armor", "Shoes":"Boots"}
 

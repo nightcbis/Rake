@@ -1,6 +1,7 @@
 extends "res://tests/menus.gd"
 
 const Items = preload("res://scripts/ItemCatalog.gd")
+const GameUI = preload("res://scripts/GameUI.gd")
 
 const WEARABLE := {
 	"Mage":["Cloth","Staff"],"Necromancer":["Cloth","Scythe"],
@@ -10,6 +11,7 @@ var combinations := 0
 
 func run() -> void:
 	Save.legacy_slot = "user://test-cheats-%s.save" % Time.get_ticks_usec()
+	GameUI.settings_path = Save.legacy_slot.get_basename()+".cfg"
 	var w = Main.instantiate()
 	w.get_node("Court").map_id = Court.VILLAGE
 	root.add_child(w)
@@ -72,8 +74,9 @@ func run() -> void:
 	await click("Continue")
 	await test_delete()
 	await test_other_classes()
+	await test_reset()
 	if not failed:
-		print("PASS: gold, gem particles, level bounds, talents, %d gear combinations, potions, save/load and confirmed character deletion" % combinations)
+		print("PASS: gold, gem particles, level bounds, talents, %d gear combinations, potions, save/load, character deletion and complete game reset" % combinations)
 	quit(1 if failed else 0)
 
 func test_items(panel, hero: String) -> void:
@@ -210,3 +213,73 @@ func test_other_classes() -> void:
 		await escape()
 		await click("Main Menu")
 		await click("Continue")
+
+func test_reset() -> void:
+	var ui = current_scene.get_node("GameUI")
+	ui.choose("Mage")
+	await process_frame
+	ui.mouse_sensitivity = 135
+	ui.graphics_glow = false
+	ui.graphics_scale = 80
+	ui.overhead = false
+	ui.crosshair_size = 160
+	var draft := GameUI.Bindings.current()
+	draft.inventory = InputEventKey.new()
+	draft.inventory.keycode = KEY_J
+	check(ui.save_controls(draft)==OK,"Set up custom controls and graphics")
+	await escape()
+	await click("Cheats")
+	await click("Unlock all maps")
+	await click("Add gold")
+	check(ui.autosave_now()==OK,"Save before reset")
+	var hero: Dictionary = Save.saved_runs().Mage
+	check(Save._write_file(Save.legacy_slot,hero)==OK,"Legacy save for reset")
+	var other := hero.duplicate(true)
+	other.slot = 27
+	check(Save._write_file(Save.slot_for("Mage-27"),other)==OK,"Numbered save for reset")
+	var stash := Save.read_stash()
+	stash.gold = 345
+	stash.extra_tabs = [{"potions":[2,0,0],"slots":Save.Stash.initial_slots([2,0,0])}]
+	stash.slots[0] = "triune_ember"
+	stash.pending = other
+	check(Save._write_file(Save.stash_path(),stash)==OK,"Set up shared stash")
+	var unrelated := Save.slot_for("unrelated")
+	var incomplete := Save.slot_for("Mage-2")+".tmp"
+	for path in [unrelated,incomplete,Save.slot_for("Rogue-9")]:
+		var file := FileAccess.open(path,FileAccess.WRITE)
+		file.store_string("fixture")
+		file.close()
+	var before := Save.saved_runs()
+	check(before.size()==Save.CLASSES.size()+1 and Save.read_stash()==stash,"Expected multiple classes and a pending transfer")
+	var panel = ui.panels.cheats
+	await click("Reset game")
+	check(paused and root.gui_get_focus_owner()==button("Cancel"),"Reset must focus the safe action")
+	await escape()
+	await click("Reset game")
+	await click("Cancel")
+	check(panel.is_visible_in_tree() and Save.saved_runs()==before and Save.read_stash()==stash,"Cancel changed game data")
+	# A failed settings write must roll back every staged file and keep this game open.
+	var config := GameUI.settings_path
+	GameUI.settings_path = config+"/missing.cfg"
+	await click("Reset game")
+	await click("Delete all progress")
+	GameUI.settings_path = config
+	check(panel.is_visible_in_tree() and panel.status.text.contains("failed") and Save.saved_runs()==before and Save.read_stash()==stash,"Reset failed to roll back")
+	ui.request_autosave()
+	await click("Reset game")
+	await click("Delete all progress")
+	for i in 190:
+		await process_frame
+	ui = current_scene.get_node("GameUI")
+	check(paused and ui.chosen_class=="" and button("Load Game").disabled and not button("New Game").disabled,"Reset did not reach an empty main menu")
+	check(Save.saved_runs().is_empty() and Save.next_slot("Mage")==1 and not FileAccess.file_exists(Save.stash_path()),"Saves returned after reset")
+	check(not FileAccess.file_exists(incomplete) and not FileAccess.file_exists(Save.slot_for("Rogue-9")) and FileAccess.file_exists(unrelated),"Reset affected the wrong files")
+	check(ui.mouse_sensitivity==135 and GameUI.Bindings.label("inventory")=="J" and not ui.graphics_glow and ui.graphics_scale==80,"Lost controls or graphics")
+	check(ui.overhead and ui.crosshair_size==100,"Camera settings did not reset")
+	ui.choose("Mage")
+	await process_frame
+	check(current_scene.player.gold==0 and current_scene.population.level==1 and current_scene.waypoint_destinations().is_empty(),"New character inherited progress")
+	var fresh := Save.read_stash()
+	check(fresh.gold==0 and fresh.slots.count("")==Save.Stash.CAPACITY and Save.Stash.tab_count(fresh)==1,"New character inherited stash contents")
+	for path in [unrelated,config,Save.slot_for("Mage")]:
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(path))

@@ -28,6 +28,8 @@ func hover(unit, title: String, rank: String) -> void:
 	check(popup.title.text==title and popup.rank_label.text==rank.to_upper(),"Wrong title or rank for "+rank)
 	check(popup.get_theme_stylebox("panel").border_color==popup.TINTS[rank],"Wrong popup color for "+rank)
 	check(popup.health.value==unit.hp and popup.health.max_value==unit.maximum,"Wrong health for "+rank)
+	check(popup.level_label.text=="Lv. %d"%current_scene.population.level,"Wrong level")
+	check(popup.hp_label.text=="%d / %d HP"%[unit.hp,unit.maximum],"Wrong HP text")
 	check(not popup.get_global_rect().intersects(current_scene.status.get_global_rect()),"Popup overlaps objective")
 	check(not popup.get_global_rect().intersects(current_scene.heading.get_global_rect()),"Popup overlaps heading")
 
@@ -56,7 +58,7 @@ func run() -> void:
 		var mage = battle.enemies.filter(func(e): return e.kind=="Mage").front()
 		mage.body.position = Vector3(-3,0,-2)
 		battle.hurt(mage,1)
-		await hover(mage,"Mage","Normal")
+		await hover(mage,"Mage","Patrol" if mage.in_patrol else "Normal")
 		battle.hurt(mage,0.5 if id==0 else 5.0)
 		await process_frame
 		await process_frame
@@ -65,7 +67,19 @@ func run() -> void:
 		await process_frame
 		await process_frame
 		check(not popup.visible,"Dead enemy kept the popup open")
+		var patrol = battle.enemies.filter(func(e): return e.in_patrol).front()
+		patrol.body.position = Vector3(-3,0,-2)
+		await hover(patrol,patrol.kind,"Patrol")
 		await hover(guardian,"Revenant","Guardian")
+		battle.hurt(guardian,30)
+		battle.level = 11
+		await process_frame
+		await process_frame
+		check(guardian.maximum==180 and guardian.hp==135 and world.enemy_life==135,"Lost health ratio")
+		check(popup.level_label.text=="Lv. 11" and popup.hp_label.text=="135 / 180 HP","Stale hover after leveling")
+		var before: float = world.life
+		battle.hit_target(null)
+		check(is_equal_approx(before-world.life,14.4),"Incorrect level 11 damage")
 		paused = true
 		await process_frame
 		await process_frame
@@ -83,11 +97,12 @@ func run() -> void:
 			check(not popup.visible,"Hovered a boss through a castle pillar")
 		boss.body.position = Vector3(2,0,-4)
 		await hover(boss,"Revenant","Boss")
+		check(boss.maximum==240,"Incorrect scaled boss HP")
 		await move_pointer(Vector2(640,150))
 		check(not popup.visible,"Popup remained over empty ground")
 		await battle.wait_for_drops()
 		root.remove_child(world)
 		world.free()
 	if not failed:
-		print("PASS: mob hover, live health, three ranks, menus and ground markers across caves, fields and castle")
+		print("PASS: mob hover, live health, mob ranks, menus and ground markers across caves, fields and castle")
 	quit(int(failed))

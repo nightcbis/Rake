@@ -56,7 +56,7 @@ func _description(key: String) -> String:
 		return "A cloud follows you for %.1f s, leaving\na trail of plague." % master.storm_duration()
 	if key=="E" and master.hero.bag.skill_modifier("Necromancer","Corpse Explosion")=="corpse_chain":
 		return "Blast enemies within %.1f m. Kills ignite\nthe nearest corpse within 6 m." % master.blast_radius()
-	return Skills.describe(key,master.battle.hp_scale,int(master.hero.bag.bonus("damage")))
+	return Skills.describe(key,int(master.hero.bag.bonus("damage")))
 
 func _update_details() -> void:
 	super()

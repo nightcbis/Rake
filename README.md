@@ -15,9 +15,16 @@ keeps existing level 20 characters with those names and preserves other saves.
 Edit [scripts/LootTable.gd](scripts/LootTable.gd). `DROP_CHANCE` sets the chance
 of one equipment drop per enemy type. On success, `RARITY_ROLLS` sets how many
 times that enemy rolls for rarity. `RARITY_CHANCE` sets the percentages for
-each roll, with the remainder going to Common. The game keeps the highest
-tier and picks one item uniformly from it in [ItemCatalog.gd](scripts/ItemCatalog.gd),
-excluding starter items. Gold and Necromancer souls are separate.
+each roll, with the remainder going to Common. Each chest gives two gear
+pieces, each using the normal enemy rarity rolls.
+
+Magic Find on an equipped ring and charm adds together. With 10% Magic Find,
+each base rarity roll has a 10% chance to get one extra roll. The game keeps
+the highest tier across all rolls for that item. Magic Find leaves drop
+chances, item levels, gold, and gem particles unchanged.
+
+[ItemCatalog.gd](scripts/ItemCatalog.gd) limits movement speed bonuses to
+boots, rings, and charms. Only rings and charms can roll Magic Find.
 
 ## Controls
 - **Movement**: WASD (Q/E alternative bindings)

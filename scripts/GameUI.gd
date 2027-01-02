@@ -42,14 +42,15 @@ var mana_regen = 0.1
 var reserve_elapsed := 0.0
 var regen_elapsed := 0.0
 
-func save_controls(draft: Dictionary = {}) -> Error:
+func save_controls(draft: Dictionary = {}, reset_camera := false) -> Error:
 	var settings := ConfigFile.new()
 	settings.set_value("mouse","sensitivity",mouse_sensitivity)
-	settings.set_value("camera","overhead",overhead)
-	settings.set_value("camera","overhead_distance",overhead_distance)
-	settings.set_value("camera","distance",camera_distance)
-	settings.set_value("crosshair","visible",show_crosshair)
-	settings.set_value("crosshair","size",crosshair_size)
+	if not reset_camera:
+		settings.set_value("camera","overhead",overhead)
+		settings.set_value("camera","overhead_distance",overhead_distance)
+		settings.set_value("camera","distance",camera_distance)
+		settings.set_value("crosshair","visible",show_crosshair)
+		settings.set_value("crosshair","size",crosshair_size)
 	settings.set_value("graphics","ssao",graphics_ssao)
 	settings.set_value("graphics","glow",graphics_glow)
 	settings.set_value("graphics","shadows",graphics_shadows)
@@ -69,6 +70,26 @@ func save_controls(draft: Dictionary = {}) -> Error:
 	if result == OK and not draft.is_empty():
 		Bindings.apply(draft)
 		bindings_changed.emit()
+	return result
+
+func reset_game() -> Error:
+	return RunSave.reset_progress(_restart_after_reset)
+
+func _restart_after_reset() -> Error:
+	var result := save_controls({},true)
+	if result!=OK:
+		return result
+	# Reload directly, bypassing the pause menu's save-on-leave path.
+	var tree := get_tree()
+	for key in ["rake_resume","rake_destination"]:
+		if tree.has_meta(key):
+			tree.remove_meta(key)
+	result = tree.reload_current_scene()
+	if result==OK:
+		chosen_class = ""
+		autosave_pending = false
+	else:
+		save_controls()
 	return result
 
 func apply_graphics() -> void:

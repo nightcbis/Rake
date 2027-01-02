@@ -3,6 +3,7 @@ extends SceneTree
 const Court = preload("res://scripts/Court.gd")
 const Save = preload("res://scripts/RunSave.gd")
 const FixedLoot = preload("res://tests/FixedLoot.gd")
+const Catalog = preload("res://scripts/ItemCatalog.gd")
 const MOVE := ["left", "right", "forward", "back"]
 
 func _initialize() -> void:
@@ -114,7 +115,12 @@ func _open_dungeon(game, court, who: String) -> void:
 		assert(not hero.move_and_collide(court.exit_position-plan.boss_site))
 		assert(not game.portal_open())
 	hero.position = Vector3.ZERO
-	battle.loot_table = FixedLoot.new([10,1,50,100,11,100])
+	# A 5% ring improves the first guardian drop and both chest pieces.
+	var ring := "loot_0_1_5_0_12"
+	assert(Catalog.ensure_generated(ring))
+	hero.bag.slots[2] = ring
+	assert(hero.bag.toggle(ring,-1,2,who) and hero.bag.magic_find()==5)
+	battle.loot_table = FixedLoot.new([10, 100,5,1, 50,6, 100,6, 11,100, 100,5,10, 100,5,2])
 	for id in [4,2,1]:
 		battle.hurt(guardians[id],9999)
 		assert(not game.portal_open())
@@ -125,9 +131,12 @@ func _open_dungeon(game, court, who: String) -> void:
 	var hp: float = final.hp
 	hero.position = plan.treasures[0]
 	battle.advance(0.01)
-	assert(not plan.chests[0].visible and battle.gold_drops.back().amount==8)
+	assert(not plan.chests[0].visible and battle.gold_drops.back().amount==8 and battle.gear_drops.size()==2)
+	assert(Catalog.tier(battle.gear_drops[0].item)==2 and Catalog.tier(battle.gear_drops[1].item)==3)
+	assert(battle.loot_table.rolls.is_empty())
 	hero.position = Vector3.ZERO
 	await battle.wait_for_drops()
+	assert(battle.gear_drops.size()==3 and Catalog.tier(battle.gear_drops.back().item)==4)
 	var saved := Save.capture(game.get_node("GameUI"))
 	assert(not Save._validated_run(saved).is_empty())
 	set_meta("rake_resume",saved)
@@ -140,12 +149,11 @@ func _open_dungeon(game, court, who: String) -> void:
 	assert(not court.dungeon.chests[0].visible and court.dungeon.chests[1].visible)
 	assert(final.seal==5 and final.hp==hp and game.cleared==3 and not game.portal_open())
 	assert(battle.enemies.filter(func(e): return e.seal in [0,3]).size()==2)
-	assert(battle.gear_drops.size()==1)
-	battle.loot_table = FixedLoot.new([75,100,100,100,2])
+	assert(battle.gear_drops.size()==3 and game.player.bag.magic_find()==5)
+	battle.loot_table = FixedLoot.new([100, 100,6, 100,6, 100,6, 100,5,2])
 	battle.hurt(final,9999)
 	await battle.wait_for_drops()
-	assert(battle.gear_drops.size()==2)
-	assert(preload("res://scripts/ItemCatalog.gd").tier(battle.gear_drops.back().item)==3)
+	assert(battle.gear_drops.size()==4 and Catalog.tier(battle.gear_drops.back().item)==3)
 	assert(game.portal_open() and court.portal.visible)
 	assert(game.maps_cleared==1 and game.result.text=="MAP COMPLETED")
 	game.player.position = court.waypoint_position
@@ -213,8 +221,10 @@ func run() -> void:
 					push_error("Map %d failed at %d: %s to %s, seals %d, life %s, movement frames %d" % [id,i,hero.position,route[i],game.cleared,game.life,frames-start])
 					quit(1)
 					return
-				if who=="Rogue" and game.life<=game.MAX_LIFE*0.4 and game.rogue.panels.flasks[0].charges>0:
+				if game.life<=game.MAX_LIFE*0.4 and game.active_controller().panels.flasks[0].charges>0:
 					await _press_key(KEY_1)
+				if who=="Mage" and game.mage.ui.mana<20 and game.mage.panels.flasks[1].charges>0:
+					await _press_key(KEY_2)
 				if who=="Rogue":
 					attack_distance = 6.0 if game.rogue.battle.unlocked("M2") else 2.3
 				if game.guarding and hero.position.distance_to(game.foe.position) < attack_distance:

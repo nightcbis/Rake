@@ -73,6 +73,47 @@ static func saved_runs() -> Dictionary:
 		runs[run_id(stash.pending)] = stash.pending
 	return runs
 
+static func _is_progress_file(filename: String) -> bool:
+	# Include interrupted writes and unreadable slots, which still reserve a name.
+	var name := filename.trim_suffix(".tmp")
+	if name==legacy_slot.get_file() or name==stash_path().get_file():
+		return true
+	var prefix := legacy_slot.get_file().get_basename()+"-"
+	if not name.begins_with(prefix) or not name.ends_with(".save"):
+		return false
+	var parts := name.trim_prefix(prefix).trim_suffix(".save").split("-",true,1)
+	var hero := parts[0].capitalize()
+	if not CLASSES.has(hero):
+		return false
+	var slot := parts[1].to_int() if parts.size()==2 else 1
+	return slot>=1 and slot_for(character_id(hero,slot)).get_file()==name
+
+static func reset_progress(restart: Callable) -> Error:
+	var directory := DirAccess.open(legacy_slot.get_base_dir())
+	if not directory:
+		return DirAccess.get_open_error()
+	# Move all saves out of the loader's view together, including pending stash
+	# transfers. Keep them recoverable until the menu reload has been accepted.
+	var suffix := ".reset-%d" % Time.get_ticks_usec()
+	var staged := PackedStringArray()
+	var result := OK
+	for name in directory.get_files():
+		if not _is_progress_file(name):
+			continue
+		result = directory.rename(name,name+suffix)
+		if result!=OK:
+			break
+		staged.append(name)
+	if result==OK:
+		result = restart.call()
+	for name in staged:
+		if result!=OK:
+			if directory.rename(name+suffix,name)!=OK:
+				push_error("Could not restore "+name+" after a failed reset.")
+		elif directory.remove(name+suffix)!=OK:
+			push_warning("Could not remove the retired save "+name+suffix)
+	return result
+
 static func delete_run(expected: Dictionary) -> Error:
 	# A slot can be reused. Only delete the character shown in the prompt.
 	if _validated_run(expected).is_empty():
@@ -468,6 +509,7 @@ static func _fighter(unit) -> Dictionary:
 		"delay":unit.delay,"stun":unit.stun,"alert":unit.alert,
 		"plague":unit.plague,"tick":unit.plague_tick,"seal":unit.seal,"home":unit.home,
 		"destination":unit.destination,"rest":unit.rest,"elapsed":unit.elapsed}
+	state.maximum = unit.maximum
 	unit.capture_action(state)
 	return state
 
@@ -523,7 +565,7 @@ static func restore(ui, data: Dictionary) -> void:
 	_restore_encounter(arena.population,data)
 	if active and not arriving:
 		Combat.restore(active,data)
-	arena.enemy_life = data.enemy_life
+	arena.enemy_life = roundi(arena.population.boss.hp) if arena.population.boss else data.enemy_life
 	if court.map_id!=Court.VILLAGE and arena.portal_open():
 		# Older saves deferred the award until travel. Never credit a restored kill twice.
 		arena.map_credited = data.get("map_credited",false)
@@ -640,9 +682,13 @@ static func _restore_encounter(battle, data: Dictionary) -> void:
 		var unit = battle._place_enemy(state.at, seal, arena.foe if is_boss else null, state.kind)
 		if is_boss:
 			battle.boss = unit
+			battle.focus_health(unit)
 		unit.home = state.get("home",state.at)
 		battle.configure_resident(unit)
 		_apply_fighter(unit,state)
+		if state.get("maximum",0)>0 and state.maximum!=unit.maximum and state.hp>0:
+			unit.hp = maxi(1,roundi(unit.maximum*state.hp/state.maximum))
+			unit.bar.value = unit.hp
 		if unit.plague>0:
 			active.effect("Blight",state.at,state.at,unit.plague,unit.body)
 	for attack in data.get("enemy_attacks", []):

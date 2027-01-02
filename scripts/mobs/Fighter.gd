@@ -5,7 +5,7 @@ var body: Node3D
 var bar: ProgressBar
 var anim: AnimationPlayer
 var hp: float
-var maximum: int
+var maximum: float
 var delay := 0.0
 var stun := 0.0
 var plague := 0.0

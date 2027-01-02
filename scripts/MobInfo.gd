@@ -3,13 +3,15 @@ extends Panel
 const Enemy = preload("res://scripts/mobs/Enemy.gd")
 const RiggedEnemy = preload("res://scripts/mobs/RiggedEnemy.gd")
 const Style = preload("res://scripts/MenuStyle.gd")
-const TINTS := {"Normal":Color("bec4cc"), "Guardian":Color("62b9ff"), "Boss":Color("ffcc62")}
+const TINTS := {"Normal":Color("bec4cc"), "Patrol":Color("62b9ff"), "Guardian":Color("ffef39"), "Boss":Color("ffcc62")}
 
 var battle
 var target: Enemy
 var title: Label
 var rank_label: Label
 var health := ProgressBar.new()
+var level_label: Label
+var hp_label: Label
 
 func _init(encounter) -> void:
 	battle = encounter
@@ -18,15 +20,18 @@ func _init(encounter) -> void:
 	process_priority = 2 # Pick after the camera has followed the player.
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	z_index = 1
-	size = Vector2(268,48)
+	size = Vector2(332,48)
 	title = Style.label(self,"",Rect2(12,3,155,25),17,Color("fff9ed"))
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	rank_label = Style.label(self,"",Rect2(172,6,84,20),12,Color.WHITE)
+	level_label = Style.label(self,"",Rect2(168,4,62,22),13,Color("eee9db"))
+	rank_label = Style.label(self,"",Rect2(236,5,84,20),12,Color.WHITE)
+	hp_label = Style.label(self,"",Rect2(216,25,104,19),13,Color.WHITE)
+	hp_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	health.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	health.show_percentage = false
 	health.step = 0.0
 	health.add_theme_stylebox_override("background",Style.box(Color("080b0f"),Color("050709"),3))
-	Style.place(self,health,Rect2(12,31,244,8))
+	Style.place(self,health,Rect2(12,31,202,8))
 	hide()
 
 func _process(_delta: float) -> void:
@@ -46,6 +51,8 @@ func _process(_delta: float) -> void:
 		_show_enemy(unit)
 	health.max_value = unit.maximum
 	health.value = unit.hp
+	level_label.text = "Lv. %d" % battle.level
+	hp_label.text = "%d / %d HP" % [unit.hp,unit.maximum]
 	# Long castle room names can extend into the middle of the heading row.
 	var heading: Label = arena.heading
 	var centered := (get_viewport().get_visible_rect().size.x-size.x)*0.5
@@ -54,7 +61,7 @@ func _process(_delta: float) -> void:
 
 func _show_enemy(unit: Enemy) -> void:
 	# Encounter.boss tracks the focused guardian, including the opening fight.
-	var rank := "Normal"
+	var rank := "Patrol" if unit.in_patrol else "Normal"
 	if unit.seal>=0:
 		rank = "Boss" if unit.seal==battle.court.SEALS else "Guardian"
 	var tint: Color = TINTS[rank]

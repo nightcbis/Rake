@@ -41,7 +41,7 @@ func engage(battle, goal: Vector3, distance: float, victim, dt: float) -> void:
 	var healed := minf(patient.maximum-patient.hp,ceilf(patient.maximum*0.2))
 	patient.hp += healed
 	patient.bar.value = patient.hp
-	battle.arena.show_floating_text(patient.body,"+%d" % (healed*battle.hp_scale),LIGHT)
+	battle.arena.show_floating_text(patient.body,"+%d" % healed,LIGHT)
 	var ray := Parts.rod(battle,body.position+Vector3.UP*altitude,patient.body.position+Vector3.UP,0.09,LIGHT,"shaft",2)
 	var tween := ray.create_tween()
 	tween.tween_property(ray,"scale",Vector3(0.001,ray.scale.y,0.001),0.4)

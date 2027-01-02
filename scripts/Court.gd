@@ -167,7 +167,7 @@ func _ready() -> void:
 		var site := mob_spawn_site(patrol_sites[i])
 		if site.is_finite() and site!=patrol_sites[i]:
 			_move_patrol_site(i,site)
-	_pair_patrols()
+	_form_patrols()
 
 func _move_patrol_site(index: int, site: Vector3) -> void:
 	if dungeon:
@@ -177,30 +177,43 @@ func _move_patrol_site(index: int, site: Vector3) -> void:
 		dungeon.residents[index] = site
 	patrol_sites[index] = site
 
-func _pair_patrols() -> void:
-	# Homes identify survivors on reload. Use a separate seeded draw so pairing
-	# never changes the map layout, elite sites or the order of the population.
+func _form_patrols() -> void:
+	# Keep elite sites intact and leave a solo resident in each castle stage.
+	# An independent seeded draw reconstructs group homes on reload.
 	var draw := RandomNumberGenerator.new()
 	draw.seed = map_seed ^ 0x7db35
-	var groups := range(0,patrol_sites.size(),3)
-	var wanted := draw.randi_range(2,3)
-	while not groups.is_empty() and patrol_leaders.size()<wanted:
-		var first: int = groups.pop_at(draw.randi_range(0,groups.size()-1))
-		var available := []
-		for i in range(first+1,mini(first+3,patrol_sites.size())):
-			if not dungeon or patrol_sites[i] not in dungeon.elites:
-				available.append(i)
-		if available.is_empty():
+	var pool: Array[int] = []
+	for i in patrol_sites.size():
+		if (dungeon and patrol_sites[i] in dungeon.elites) or (not dungeon and i%3==0):
 			continue
-		var follower: int = available[draw.randi_range(0,available.size()-1)]
-		var leader := patrol_sites[draw.randi_range(first,follower-1)]
-		var angle := draw.randf_range(0,TAU)
-		for i in 8:
-			var site := leader+Vector3.RIGHT.rotated(Vector3.UP,angle+i*PI/4)*1.65
-			if not walkable(site) or not mob_spawn_clear(site) or not walkable(leader.lerp(site,0.5)):
+		pool.insert(draw.randi_range(0,pool.size()),i)
+	for group in 2:
+		var count := draw.randi_range(4,5)
+		for index in pool:
+			var center := patrol_sites[index]
+			var sites: Array[Vector3] = [center]
+			var angle := draw.randf_range(0,TAU)
+			for i in 8:
+				var site := center+Vector3.RIGHT.rotated(Vector3.UP,angle+i*PI/4)*1.65
+				if not walkable(site) or not mob_spawn_clear(site) or not walkable(center.lerp(site,0.5)):
+					continue
+				if patrol_sites.any(func(p): return p.distance_to(site)<1.0):
+					continue
+				sites.append(site)
+				if sites.size()==count:
+					break
+			if sites.size()<count or pool.size()<count:
 				continue
-			_move_patrol_site(follower,site)
-			patrol_leaders[site] = leader
+			pool.erase(index)
+			var members := [index]
+			while members.size()<count:
+				members.append(pool.pop_back())
+			# Spawn the leader before its followers, including on reload.
+			members.sort()
+			for i in members.size():
+				_move_patrol_site(members[i],sites[i])
+				if i>0:
+					patrol_leaders[sites[i]] = center
 			break
 
 func _layout() -> void:

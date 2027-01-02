@@ -180,7 +180,7 @@ func other_class(hero: String) -> void:
 	check(view.preview.model and view.name_button.text==hero and w.player.bag.worn.is_empty(),hero+" preview or bag leaked between characters")
 	var damage := int(view.values[2].text)
 	await click(view.slots[2])
-	check(damage>0 and int(view.values[2].text)==damage+(10 if hero=="Necromancer" else 2),hero+" damage")
+	check(damage>0 and int(view.values[2].text)==damage+2,hero+" damage")
 	if hero=="Warrior":
 		await click(view.slots[1])
 		check(w.warrior.rage==25 and view.values[1].text=="25 / 100","Rage potion")

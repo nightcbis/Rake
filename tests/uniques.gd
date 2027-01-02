@@ -89,10 +89,10 @@ func mage(a, target) -> void:
 func necromancer(a, target) -> void:
 	var aim: Vector3 = target.body.position
 	equip("threefold_agony")
-	check(is_equal_approx(a.spear_damage()*a.battle.hp_scale,28.0),"Truncated spear bonus")
+	check(is_equal_approx(a.spear_damage(),28.0),"Truncated spear bonus")
 	check(a.cast("M1",aim) and a.shots.size()==3,"Missing spears")
 	a._projectiles(0.13)
-	check(is_equal_approx(target.hp,1000-3*4.0),"Actual spear damage")
+	check(is_equal_approx(target.hp,1000-3*40.0),"Actual spear damage")
 	equip("dead_union")
 	a.battle._make_corpse(aim)
 	check(a.cast("Q",aim) and a.battle.allies.size()==1,"Raise Skeleton summon count")
@@ -114,7 +114,7 @@ func necromancer(a, target) -> void:
 	a.battle._make_corpse(aim)
 	a.battle._make_corpse(aim+Vector3.RIGHT)
 	var before: float = target.hp
-	check(a.cast("E",aim) and is_equal_approx(before-target.hp,10.0),"Duplicate explosion")
+	check(a.cast("E",aim) and is_equal_approx(before-target.hp,100.0),"Duplicate explosion")
 	a.battle._make_corpse(aim)
 	a.battle._make_corpse(aim+Vector3.RIGHT*5)
 	check(a.cast("E",aim) and a.battle.corpses.size()==1,"Chained without a kill")

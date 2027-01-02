@@ -239,7 +239,9 @@ func _refresh() -> void:
 	if zone==$Court.CASTLE and cleared<$Court.SEALS:
 		objective = "Find the seal in the "+$Court.Castle.ROOMS[$Court.Castle.GUARDS[cleared]]
 	if guarding:
-		objective = "Guardian   %d / %d" % [enemy_life, guardian_max_life]
+		var rank := "Boss" if cleared+1==$Court.SEALS and not intro else "Guardian"
+		var remaining: float = population.boss.hp if population and population.boss else enemy_life
+		objective = "%s   %d / %d" % [rank,roundi(remaining),roundi(enemy_bar.max_value)]
 	elif cleared == $Court.SEALS:
 		objective = "Return to Hearthvale through the waypoint"
 	status.text = "Health   %s / %d      •      Seals   %d / 5      •      %s" % [String.num(life,2).trim_suffix(".0"),int(max_life),cleared,objective]
@@ -284,10 +286,10 @@ func _strike() -> void:
 		if victim:
 			population.hurt(victim,1)
 
-func hit_guardian(damage: int, hp_loss := -1) -> void:
+func hit_guardian(damage: int) -> void:
 	if not guarding:
 		return
-	enemy_life = maxi(0, enemy_life - (maxi(1, damage / 10) if hp_loss < 0 else hp_loss))
+	enemy_life = maxi(0, enemy_life - damage)
 	_show_damage(foe, damage, Color.YELLOW)
 	anim.play("Fall" if enemy_life == 0 else "Stagger", 0.08)
 	timer = 0.36

@@ -37,7 +37,7 @@ func _ready() -> void:
 	reset_cooldowns(Skills.BOOK)
 	add_child(battle)
 	battle.unlocks.assign(["M1","Q","Space","M2","E","R","T"])
-	battle.start(self,40,1)
+	battle.start(self)
 	loadout = SkillLoadout.new(Skills.BOOK,battle)
 	hud = HUD.new()
 	hud.master = self

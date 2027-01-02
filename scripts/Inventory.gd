@@ -142,6 +142,9 @@ func bonus(key: String) -> float:
 func resource_reduction() -> int:
 	return int(bonus("resource_reduction"))
 
+func magic_find() -> int:
+	return int(bonus("magic_find"))
+
 func reduced_cost(base: int) -> int:
 	return maxi(0,base-resource_reduction())
 
@@ -175,14 +178,13 @@ func enhance(hero: String, data: Dictionary, spell := "") -> Dictionary:
 		data[Catalog.SKILLS[skill][1]] += amount
 	return data
 
-func hit_damage(base: float, scale: int) -> float:
+func hit_damage(base: float) -> float:
 	if base<=0:
 		return base
-	# Gear is expressed in displayed HP. Necromancer combat uses ten HP per unit.
-	return base+bonus("damage")/scale
+	return base+bonus("damage")
 
-func displayed_damage(base: float, scale: int) -> int:
-	return roundi(hit_damage(base,scale)*scale)
+func displayed_damage(base: float) -> int:
+	return roundi(hit_damage(base))
 
 func snapshot() -> Dictionary:
 	return {"version":3,"slots":slots.duplicate(),"worn":worn.duplicate(),"name":character_name}

@@ -222,7 +222,7 @@ func check_station() -> void:
 	for label in tooltip.find_children("*","Label",true,false):
 		labels.append(label.text)
 	check(labels.has("Sockets   ·   0 / 2 filled") and labels.has("Sockets   ·   1 / 2 filled"),"Gear comparison omitted sockets")
-	check(labels.has("+20") and labels.has("-20"),"Comparison missed gem health bonus")
+	check(labels.has("-20") and labels.has("36") and "\n".join(labels).contains("+20 max health"),"Comparison missed gem health bonus")
 	tooltip.free()
 	await check_drags(inventory,hero.bag)
 	world.mage.hud.close()
@@ -378,7 +378,7 @@ func check_combat_bonuses(world, who: String) -> void:
 	var target = battle.spawn(world.player.position+Vector3.FORWARD*2)
 	var before: float = target.hp
 	battle.hurt(target,1)
-	check(roundi((before-target.hp)*battle.hp_scale)==battle.hp_scale+2,who+" outgoing damage")
+	check(before-target.hp==3,who+" outgoing damage")
 	hud._update_details()
 	match who:
 		"Mage":

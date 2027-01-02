@@ -59,7 +59,7 @@ func reset() -> void:
 	a.invulnerable = 0.0
 	for unit in a.battle.enemies:
 		unit.body.position = origin+Vector3.FORWARD*17
-		unit.hp = unit.maximum
+		unit.hp = 40 if unit.seal>=0 else 30
 		unit.delay = 9999
 		unit.stun = 0
 	for id in a.cooldowns:

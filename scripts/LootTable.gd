@@ -57,19 +57,23 @@ func roll_particles(seal: int, final_seal: int, elite: bool) -> Dictionary:
 		return {}
 	return {"color":Gems.COLORS.keys().pick_random(),"amount":drop.amount}
 
-func roll(seal: int, final_seal: int, elite: bool, character_level := 1) -> String:
+func roll(seal: int, final_seal: int, elite: bool, character_level := 1, magic_find := 0) -> String:
 	var category := _category(seal,final_seal,elite)
 	if _percent()>DROP_CHANCE[category]:
 		return ""
+	return _roll_gear(RARITY_ROLLS[category],character_level,magic_find)
 
-	# 2. Catalog tiers run from Common (0) up to Legendary.
+func roll_chest(character_level := 1, magic_find := 0) -> String:
+	return _roll_gear(RARITY_ROLLS.Normal,character_level,magic_find)
+
+func _roll_gear(rolls: int, character_level: int, magic_find: int) -> String:
+	# Each base roll independently gets a chance at one extra roll. Keep the best tier.
 	var tier := 0
-	for i in RARITY_ROLLS[category]:
+	for i in rolls:
 		tier = maxi(tier,_roll_tier())
+		if magic_find>0 and _percent()<=magic_find:
+			tier = maxi(tier,_roll_tier())
 
-	# 3. Common, Uncommon, and Rare gear are generated from generic affixes.
-	# Unique items continue using fixed catalog entries. Legendary items are
-	# generated randomly, including their slot, subtype, affixes, and skill.
 	var item_level := maxi(1,character_level+randi_range(-2,2))
 	if tier<=Catalog.TIERS.find("Rare"):
 		return Catalog.random_item(tier,item_level)
